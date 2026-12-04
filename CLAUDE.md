@@ -127,14 +127,16 @@ works end to end.
       detected as squad games, report posted into the server's report channel. Only games
       started within `POST_FRESHNESS_MS` (3 hours) auto-post, and an existing `squad_games`
       row means already reported — so a `rescore` never re-posts old games. Full Squad mode
-      is written and unit-tested but not yet seen live (needs 5 linked players).
+      was first **witnessed live 2026-12-04**, once a second server with 5 linked
+      players existed: `FULL SQUAD` title, its own caster lines, five badges.
       **Auto-post witnessed live 2026-12-04**: the poller found a fresh ranked solo game on
       its own and posted the report unprompted — a loss, reported entirely positively.
 - [x] **M5 — Duo synergy.** ✅ Verified 2026-12-03: `/duo` and `/stack` registered and
       serving, with both embeds rendered from the 2 real squad games. Pairs come from every 2-combination inside a squad game, counting
       only players on the squad's own team. A pair needs 3 games together to be crowned, and
       pairs below an even record are counted but never listed — there is no worst duo.
-      Full Squad has no live data yet (needs 5 linked players).
+      Full Squad got its first live data 2026-12-04: 5 full-squad games in the second
+      server, enough to crown a Best Five.
 - [x] **M6 — Highlights, records, milestones.** ✅ Verified 2026-12-03: 103 tests. Backfill
       from `matches.raw` set all 4 records, 7 milestones and both players' rank snapshots
       without one Riot call or one post. `/records` and `/profile` registered and serving. Rank comes from
@@ -217,6 +219,8 @@ src/features/duoRules.ts      pure pair/lineup math: crowning, the no-worst-duo 
 src/sessions/sessions.ts      session grouping, recaps, stale-recap guard
 src/sessions/sessionRules.ts  pure: the session gap, Carry of the Night
 src/discord/client.ts         the Discord client (Guilds intent only)
+src/discord/health.ts         event-loop lag, gateway drops, interaction age
+src/discord/permissions.ts    pure: what posting needs + the matching invite
 src/discord/commands/         one file per slash command, registered in index.ts
 src/discord/caster/lines.ts   hype-caster templates, random pick
 src/discord/embeds.ts         reports, alerts, recaps
@@ -237,6 +241,17 @@ so `npm run typecheck` and `npm test` pass as the project fills out.
 
 ## Rules that keep the bot cheap and correct
 
+- **Every per-server aggregate filters by `guild_members`, not just by match.** A
+  `performances` row exists for anyone linked in *any* server, so a query scoped only
+  by match id leaks players who never ran `/link` here. `/duo` and `/stack` did exactly
+  that until 2026-12-04, and it was invisible while one server held everybody.
+- **The app is user-installable, so a command can run in a server the bot is not in.**
+  `interaction.guild` is null there. `/setchannel` checks that, and checks the bot can
+  actually post in the channel, before writing the row — a channel it cannot reach
+  would leave the database looking configured and the channel silent for good.
+- **"Recently played" is measured from when a game ENDED**, like session boundaries. A
+  game is invisible until it finishes, so a start-based window drops a player to the
+  slow cadence while they are most likely to queue again.
 - **Only `/link` and the poller may call Riot.** Every slash command reads Postgres, so
   commands answer instantly. If a new command needs a Riot call, that's a design smell.
 - **Dedup before fetching.** Check `matches` for the match ID first, so a 5-stack game costs

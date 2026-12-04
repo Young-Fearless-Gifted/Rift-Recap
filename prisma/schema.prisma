@@ -91,7 +91,8 @@ model Player {
 
   /// When the poller should next check this account. Indexed — it is the poll order.
   nextPollAt  DateTime  @default(now()) @map("next_poll_at") @db.Timestamptz(6)
-  /// Start time of the most recent match seen. Decides Active vs Idle cadence.
+  /// When the most recent match seen ENDED. Decides Active vs Idle cadence; a
+  /// game is invisible until it finishes, so the start time would be misleading.
   lastMatchAt DateTime? @map("last_match_at") @db.Timestamptz(6)
 
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)

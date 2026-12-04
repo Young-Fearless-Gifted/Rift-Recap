@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest'
-import { MinHeap, byNextPollAt, type PollEntry } from '../src/poller/minHeap.ts'
+import {
+  ACTIVE_POLL_MS,
+  ACTIVE_WINDOW_MS,
+  IDLE_POLL_MS,
+  MinHeap,
+  byNextPollAt,
+  pollIntervalFor,
+  type PollEntry,
+} from '../src/poller/minHeap.ts'
 
 const numbers = (): MinHeap<number> => new MinHeap<number>((a, b) => a - b)
 
@@ -69,5 +77,44 @@ describe('MinHeap', () => {
     heap.clear()
     expect(heap.size).toBe(0)
     expect(heap.peek()).toBeUndefined()
+  })
+})
+
+/**
+ * These assert that the window runs from when a game ENDED, not when it began.
+ * They are written against a long game on purpose: with a 45-minute game the two
+ * readings disagree, and the start-based one drops the player to the slow
+ * cadence while they are still most likely to queue again.
+ */
+describe('pollIntervalFor', () => {
+  const now = Date.UTC(2026, 11, 4, 12, 0, 0)
+  const minutesAgo = (n: number): Date => new Date(now - n * 60_000)
+
+  it('polls fast for a game that just ended', () => {
+    expect(pollIntervalFor(minutesAgo(1), now)).toBe(ACTIVE_POLL_MS)
+  })
+
+  it('polls slowly for a player who has never been seen', () => {
+    expect(pollIntervalFor(null, now)).toBe(IDLE_POLL_MS)
+  })
+
+  it('polls slowly once the window has passed', () => {
+    expect(pollIntervalFor(minutesAgo(61), now)).toBe(IDLE_POLL_MS)
+  })
+
+  it('keeps a long game active that measuring from its start would not', () => {
+    // A 45-minute game that ended 20 minutes ago: it STARTED 65 minutes ago,
+    // which is already outside the window. Measured from the end it is active.
+    const ended = minutesAgo(20)
+    const started = new Date(ended.getTime() - 45 * 60_000)
+
+    expect(now - started.getTime()).toBeGreaterThan(ACTIVE_WINDOW_MS)
+    expect(pollIntervalFor(ended, now)).toBe(ACTIVE_POLL_MS)
+    expect(pollIntervalFor(started, now)).toBe(IDLE_POLL_MS)
+  })
+
+  it('treats the window edge as no longer active', () => {
+    expect(pollIntervalFor(new Date(now - ACTIVE_WINDOW_MS), now)).toBe(IDLE_POLL_MS)
+    expect(pollIntervalFor(new Date(now - ACTIVE_WINDOW_MS + 1), now)).toBe(ACTIVE_POLL_MS)
   })
 })

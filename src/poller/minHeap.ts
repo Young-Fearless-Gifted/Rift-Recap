@@ -91,3 +91,17 @@ export const byNextPollAt = (a: PollEntry, b: PollEntry): number => a.nextPollAt
 export const ACTIVE_POLL_MS = 2 * 60_000
 export const IDLE_POLL_MS = 20 * 60_000
 export const ACTIVE_WINDOW_MS = 60 * 60_000
+
+/**
+ * How long until this player should be polled again.
+ *
+ * The window runs from when the last game *ended*, not when it began. Measured
+ * from the start, a 45-minute game would leave a player "active" for only the
+ * 15 minutes after they actually stopped playing — exactly when they are most
+ * likely to queue again — and the next game would then wait up to 20 minutes
+ * to be noticed instead of 2.
+ */
+export function pollIntervalFor(lastMatchEndedAt: Date | null, now: number): number {
+  if (!lastMatchEndedAt) return IDLE_POLL_MS
+  return now - lastMatchEndedAt.getTime() < ACTIVE_WINDOW_MS ? ACTIVE_POLL_MS : IDLE_POLL_MS
+}

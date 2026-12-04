@@ -1,6 +1,7 @@
 import { Events, MessageFlags } from 'discord.js'
 import { createDiscordClient } from './discord/client.ts'
 import { commandsByName } from './discord/commands/index.ts'
+import { INTERACTION_BUDGET_MS, logGatewayHealth, watchEventLoopLag } from './discord/health.ts'
 import { setPosterClient } from './discord/poster.ts'
 import { env } from './env.ts'
 import { scheduler } from './poller/scheduler.ts'
@@ -9,6 +10,8 @@ import { logger } from './logger.ts'
 async function main(): Promise<void> {
   const client = createDiscordClient()
   setPosterClient(client)
+  logGatewayHealth(client)
+  watchEventLoopLag()
 
   client.once(Events.ClientReady, (ready) => {
     logger.info({ user: ready.user.tag, guilds: ready.guilds.cache.size }, 'Rift Recap online')
@@ -23,10 +26,24 @@ async function main(): Promise<void> {
       return
     }
 
+    // How long the interaction spent getting here. Handlers defer before any
+    // database work, so this is the whole of the delay.
+    const ageMs = Date.now() - interaction.createdTimestamp
+
+    // Past Discord's 3-second window the token is dead: deferring would only
+    // earn a 10062 and bury the real cause under a REST stack trace.
+    if (ageMs > INTERACTION_BUDGET_MS) {
+      logger.warn(
+        { command: interaction.commandName, ageMs },
+        'interaction expired before it reached us',
+      )
+      return
+    }
+
     try {
       await command.execute(interaction)
     } catch (error) {
-      logger.error({ error, command: interaction.commandName }, 'command failed')
+      logger.error({ error, command: interaction.commandName, ageMs }, 'command failed')
 
       const message = error instanceof Error ? error.message : 'Something went wrong.'
       // A deferred interaction has already been acknowledged, so it needs editReply.

@@ -1,7 +1,7 @@
 import type { Prisma } from '../generated/client.ts'
 import { prisma } from '../db.ts'
 import { logger } from '../logger.ts'
-import { ACTIVE_POLL_MS, ACTIVE_WINDOW_MS, IDLE_POLL_MS } from '../poller/minHeap.ts'
+import { pollIntervalFor } from '../poller/minHeap.ts'
 import { riot } from '../riot/riot.ts'
 import { matchSummary } from '../riot/schemas.ts'
 import { recordPerformances } from './performances.ts'
@@ -48,6 +48,9 @@ export async function pollPlayer(puuid: string): Promise<PollResult> {
     }
 
     const startedAt = new Date(match.info.gameStartTimestamp ?? match.info.gameCreation)
+    // A game is invisible until it ends, so "recently played" is measured from
+    // the end. Same rule as session boundaries.
+    const endedAt = new Date(startedAt.getTime() + match.info.gameDuration * 1_000)
 
     await prisma.match.upsert({
       where: { matchId },
@@ -77,9 +80,9 @@ export async function pollPlayer(puuid: string): Promise<PollResult> {
     await prisma.player.updateMany({
       where: {
         puuid: { in: playedAt },
-        OR: [{ lastMatchAt: null }, { lastMatchAt: { lt: startedAt } }],
+        OR: [{ lastMatchAt: null }, { lastMatchAt: { lt: endedAt } }],
       },
-      data: { lastMatchAt: startedAt, nextPollAt: new Date() },
+      data: { lastMatchAt: endedAt, nextPollAt: new Date() },
     })
   }
 
@@ -87,16 +90,15 @@ export async function pollPlayer(puuid: string): Promise<PollResult> {
   return { nextPollAt, newMatchIds: stored }
 }
 
-/** Active (a game in the last hour) polls every 2 minutes; idle every 20. */
+/** A game ended in the last hour polls every 2 minutes; otherwise every 20. */
 async function scheduleNextPoll(puuid: string): Promise<Date> {
   const player = await prisma.player.findUnique({
     where: { puuid },
     select: { lastMatchAt: true },
   })
 
-  const lastMatchAt = player?.lastMatchAt?.getTime() ?? 0
-  const isActive = Date.now() - lastMatchAt < ACTIVE_WINDOW_MS
-  const nextPollAt = new Date(Date.now() + (isActive ? ACTIVE_POLL_MS : IDLE_POLL_MS))
+  const now = Date.now()
+  const nextPollAt = new Date(now + pollIntervalFor(player?.lastMatchAt ?? null, now))
 
   await prisma.player.update({ where: { puuid }, data: { nextPollAt } })
   return nextPollAt
