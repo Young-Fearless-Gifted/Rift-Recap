@@ -161,7 +161,9 @@ src/matches/squad.ts          pure squad rules: tracked queues, sizes, post fres
 src/matches/scoreLeague.ts    percentile scoring, ROLE_WEIGHTS
 src/matches/scoreTft.ts       placement-based scoring
 src/matches/badges.ts         MVP + badge assignment
-src/features/                 highlights, records, milestones, duo, awards
+src/features/                 highlights, records, milestones, awards
+src/features/duo.ts           duo + Full Squad queries over squad_games
+src/features/duoRules.ts      pure pair/lineup math: crowning, the no-worst-duo cut
 src/sessions/sessions.ts      30-minute grouping + recap trigger
 src/discord/client.ts         the Discord client (Guilds intent only)
 src/discord/commands/         one file per slash command, registered in index.ts
@@ -171,7 +173,7 @@ src/discord/poster.ts         send an embed to a guild's report channel
 scripts/registerCommands.ts   push command definitions to Discord
 scripts/rescore.ts            recompute scores after a formula change
 scripts/testPost.ts           post one stored game's report, to check the Discord path
-tests/                        limiter, heap, scoring, badges, caster, embeds, squad rules
+tests/                        limiter, heap, scoring, badges, caster, embeds, squad + duo rules
 tests/fakeClock.ts            controllable clock for limiter tests (not a test file)
 tests/factories.ts            participant/match builders for scoring tests
 ```

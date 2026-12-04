@@ -6,9 +6,16 @@
  * a loss — Riot's policy bans shaming players on any performance metric, and a
  * losing squad gets encouragement rather than a punchline.
  *
- * Placeholders: {name} {champ} {kda} {score}
+ * Placeholders: {name} {champ} {kda} {score} {duo} {record} {lineup}
  */
-export type LineEvent = 'MVP' | 'WIN' | 'LOSS' | 'FULL_SQUAD_WIN' | 'FULL_SQUAD_LOSS'
+export type LineEvent =
+  | 'MVP'
+  | 'WIN'
+  | 'LOSS'
+  | 'FULL_SQUAD_WIN'
+  | 'FULL_SQUAD_LOSS'
+  | 'DUO_CROWN'
+  | 'BEST_FIVE'
 
 export const LINES: Record<LineEvent, readonly string[]> = {
   MVP: [
@@ -43,6 +50,17 @@ export const LINES: Record<LineEvent, readonly string[]> = {
     'Full squad ran it. They will run it again.',
     'Five stack takes this one on the chin and comes right back.',
     'The whole crew was in it together. Next one is theirs.',
+  ],
+  DUO_CROWN: [
+    '{duo} are the best duo in this server. {record} together.',
+    'Best duo in the building: {duo}, {record} when they queue up.',
+    'Nobody pairs up like {duo}. {record} together and counting.',
+    '{duo} have the chemistry. {record} side by side.',
+  ],
+  BEST_FIVE: [
+    'Best Five: {lineup}. {record} with all of them on the map.',
+    'The lineup to beat is {lineup} — {record} together.',
+    'When it is {lineup}, it is {record}. That is the Best Five.',
   ],
 }
 

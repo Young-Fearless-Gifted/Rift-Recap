@@ -142,3 +142,125 @@ export function squadReport(view: SquadReportView): EmbedBuilder {
     .setColor(view.win ? 0x4ade80 : 0x94a3b8)
     .setFooter({ text: `“${view.casterLine}” · performance scores for this game` })
 }
+
+export interface DuoPairView {
+  readonly nameA: string
+  readonly nameB: string
+  readonly games: number
+  readonly wins: number
+  readonly losses: number
+  readonly avgScore: number
+}
+
+export interface DuoBoardView {
+  /** Already filtered and ranked by the caller. */
+  readonly pairs: readonly DuoPairView[]
+  readonly crowned: DuoPairView | null
+  readonly minGamesToCrown: number
+  /** Caster call for the best duo, when there is one. */
+  readonly casterLine: string | null
+}
+
+const record = (view: { wins: number; losses: number }): string =>
+  `${view.wins}W ${view.losses}L`
+
+const pairName = (view: DuoPairView): string => `${view.nameA} + ${view.nameB}`
+
+/**
+ * Duo synergy across the server.
+ *
+ * The best duo is named. Nothing here calls out a worst pair: the caller only
+ * passes pairs at or above an even record, so the bottom of this list is never
+ * a callout.
+ */
+export function duoBoardEmbed(view: DuoBoardView): EmbedBuilder {
+  const rows = view.pairs
+    .map(
+      (pair) =>
+        `**${pairName(pair)}** — ${record(pair)} · ${pair.avgScore.toFixed(1)} avg together`,
+    )
+    .join('\n')
+
+  const body =
+    view.pairs.length === 0
+      ? 'No duos to show yet. Queue up together and your pairs land here.'
+      : rows
+
+  return new EmbedBuilder()
+    .setTitle('🤝 Duo Synergy')
+    .setDescription([view.casterLine, body].filter((part) => part !== null).join('\n\n'))
+    .setColor(0x60a5fa)
+    .setFooter({
+      text: `A pair needs ${view.minGamesToCrown} games together to be crowned · performance scores, averaged over their games together`,
+    })
+}
+
+export interface DuoDetailView extends DuoPairView {
+  /** Their best shared game, by the two scores averaged. */
+  readonly bestAvgScore: number | null
+}
+
+/** One pair's own record together — their shared stat, not a ranking. */
+export function duoDetailEmbed(view: DuoDetailView): EmbedBuilder {
+  return new EmbedBuilder()
+    .setTitle(`🤝 ${pairName(view)}`)
+    .setDescription(
+      `**${record(view)}** together across ${view.games} game${view.games === 1 ? '' : 's'}.`,
+    )
+    .setColor(0x60a5fa)
+    .addFields(
+      { name: 'Average together', value: view.avgScore.toFixed(1), inline: true },
+      ...(view.bestAvgScore === null
+        ? []
+        : [{ name: 'Best game together', value: view.bestAvgScore.toFixed(1), inline: true }]),
+    )
+    .setFooter({ text: 'Performance scores, averaged over their games together' })
+}
+
+export interface StackView {
+  readonly games: number
+  readonly wins: number
+  readonly losses: number
+  readonly avgScore: number
+  readonly bestFive: {
+    readonly names: readonly string[]
+    readonly games: number
+    readonly wins: number
+    readonly losses: number
+    readonly avgScore: number
+  } | null
+  readonly minGamesToCrown: number
+  /** Caster call for the Best Five, when one is crowned. */
+  readonly casterLine: string | null
+}
+
+/** The Full Squad picture: 5-stack record, average team score, Best Five. */
+export function stackEmbed(view: StackView): EmbedBuilder {
+  if (view.games === 0) {
+    return new EmbedBuilder()
+      .setTitle('🖐 Full Squad')
+      .setDescription(
+        'No Full Squad games yet. Once five linked players queue on the same team, the 5-stack record and the Best Five lineup show up here.',
+      )
+      .setColor(0x94a3b8)
+      .setFooter({ text: 'Full Squad means all five players in the game are linked here' })
+  }
+
+  const bestFive = view.bestFive
+    ? [
+        `**Best Five** — ${view.bestFive.names.join(', ')}`,
+        `${record(view.bestFive)} · ${view.bestFive.avgScore.toFixed(1)} avg across ${view.bestFive.games} game${view.bestFive.games === 1 ? '' : 's'}`,
+      ].join('\n')
+    : `No Best Five yet — a lineup needs ${view.minGamesToCrown} games together to be crowned.`
+
+  return new EmbedBuilder()
+    .setTitle('🖐 Full Squad')
+    .setDescription([view.casterLine, bestFive].filter((part) => part !== null).join('\n\n'))
+    .setColor(0x4ade80)
+    .addFields(
+      { name: '5-stack record', value: record(view), inline: true },
+      { name: 'Games', value: String(view.games), inline: true },
+      { name: 'Average team score', value: view.avgScore.toFixed(1), inline: true },
+    )
+    .setFooter({ text: 'Performance scores, averaged across every Full Squad game' })
+}
