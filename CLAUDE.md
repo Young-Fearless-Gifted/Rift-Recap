@@ -154,6 +154,14 @@ works end to end.
       marked, and the number always called a performance score. `/squad` is ordered by games
       played, not score, so the server has exactly one ranked view.
 - [ ] **M8 — Deploy.** Running 24/7 on Railway with the personal key.
+      Repo is deploy-ready and the whole path was verified locally against a real
+      production-only install (`npm install --omit=dev`): `prisma generate` runs without
+      `typescript`, `db:deploy` applies migrations, `npm start` connects, and SIGTERM
+      shuts down cleanly. **`tsx` and `prisma` are runtime dependencies, not dev ones** —
+      native Node cannot run this code (it uses TypeScript parameter properties, which
+      strip-only mode rejects), and the Prisma CLI runs on install and pre-deploy.
+      Still to do: create the Railway service, set the four variables, deploy, and find
+      out whether Railway reaches Supabase over IPv6 or needs the session pooler.
 - [ ] **M9 — Show it off.** Next.js leaderboard page, README screenshots, demo video.
 
 Keep the checkboxes current — tick a milestone only when it runs, not when the code is typed.
@@ -236,6 +244,10 @@ so `npm run typecheck` and `npm test` pass as the project fills out.
   session recaps all check the 3-hour window, so a `rescore` or a backfill leaves the
   database correct and the channel silent. A new auto-post without this guard will dump
   history into Discord the first time it runs.
+- **Nothing at startup may depend on a devDependency.** A production install has none,
+  and a missing one is a crash loop, not a warning. `src/logger.ts` picks its pretty
+  transport by resolving `pino-pretty` rather than by reading NODE_ENV, because Railway
+  does not set NODE_ENV and the bot died on boot when it was trusted to.
 - **After a schema change, run `npm run db:generate`.** `db:migrate` applies the migration
   but leaves the generated client stale, and the failure is a `PrismaClientValidationError`
   at runtime that typecheck does not catch.

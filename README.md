@@ -83,6 +83,44 @@ npm run dev
 
 ---
 
+## Deploying to Railway
+
+The bot is one always-on process, so it runs as a Railway service with no public
+domain and no port. `railway.json` holds the deploy config; everything else is
+done once in the dashboard.
+
+1. **New Project → Deploy from GitHub repo**, and pick this repository.
+2. **Variables** — add these four. Railway injects them into the process; `.env`
+   is gitignored and never leaves your machine.
+
+   | Variable | Where it comes from |
+   | --- | --- |
+   | `RIOT_API_KEY` | Riot Developer Portal, your personal project |
+   | `DISCORD_TOKEN` | Discord Developer Portal → Bot |
+   | `DISCORD_CLIENT_ID` | Discord Developer Portal → General Information |
+   | `DATABASE_URL` | Supabase → Connect → Direct connection |
+
+   `LOG_LEVEL` is optional and defaults to `info`.
+3. **Deploy.** Railway runs `npm ci`, which triggers `prisma generate` through
+   `postinstall`, then `npm run db:deploy` as the pre-deploy command, then
+   `npm start`.
+
+That is the whole deployment. A few things worth knowing:
+
+- **Slash commands do not need registering from Railway.** `npm run commands:register`
+  talks to Discord's REST API, so running it once from your laptop registers the
+  commands for the application wherever the bot happens to be running. Re-run it
+  only when a command's name, description or options change.
+- **If the pre-deploy step fails with `P1001`**, Railway cannot reach Supabase over
+  IPv6. Swap `DATABASE_URL` for the **Session pooler** string in the same Connect
+  panel and redeploy — no code change is needed.
+- **Run the bot in one place at a time.** Two instances on the same token both poll
+  and both post, so you get doubled reports. Stop the local `npm run dev` once
+  Railway is live.
+- **A long outage loses games.** Each poll asks Riot for a player's last 5 matches,
+  so if the service is down while your group plays more than five, the oldest fall
+  outside the window and are never ingested.
+
 ## Commands
 
 | Script | What it does |
