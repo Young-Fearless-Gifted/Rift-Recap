@@ -275,7 +275,7 @@ model Milestone {
 
 // ---------------------------------------------------------------- sessions
 
-/// A run of games with gaps under 30 minutes.
+/// A run of games with gaps under SESSION_GAP_MS (src/sessions/sessionRules.ts).
 model Session {
   id      String @id @default(cuid())
   guildId String @map("guild_id")

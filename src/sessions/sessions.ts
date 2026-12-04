@@ -1,5 +1,5 @@
 /**
- * Sessions: a run of squad games with gaps under 30 minutes.
+ * Sessions: a run of squad games with gaps under SESSION_GAP_MS.
  *
  * `recordSessionGame` attaches each squad game as it is processed;
  * `closeIdleSessions` runs on every poll tick, finds sessions that have gone
@@ -32,8 +32,11 @@ export { SESSION_GAP_MS } from './sessionRules.ts'
 export async function recordSessionGame(guildId: string, matchId: string): Promise<string> {
   const match = await prisma.match.findUniqueOrThrow({
     where: { matchId },
-    select: { startedAt: true },
+    select: { startedAt: true, durationS: true },
   })
+
+  // Session boundaries are measured from when a game ended, not when it began.
+  const endedAt = new Date(match.startedAt.getTime() + match.durationS * 1000)
 
   const existing = await prisma.sessionMatch.findFirst({
     where: { matchId, session: { guildId } },
@@ -53,7 +56,7 @@ export async function recordSessionGame(guildId: string, matchId: string): Promi
       data: {
         // A backfilled game can sit either side of the session's current edges.
         startedAt: match.startedAt < open.startedAt ? match.startedAt : open.startedAt,
-        lastGameAt: match.startedAt > open.lastGameAt ? match.startedAt : open.lastGameAt,
+        lastGameAt: endedAt > open.lastGameAt ? endedAt : open.lastGameAt,
       },
     })
     await prisma.sessionMatch.create({ data: { sessionId: open.id, matchId } })
@@ -61,7 +64,7 @@ export async function recordSessionGame(guildId: string, matchId: string): Promi
   }
 
   const session = await prisma.session.create({
-    data: { guildId, startedAt: match.startedAt, lastGameAt: match.startedAt },
+    data: { guildId, startedAt: match.startedAt, lastGameAt: endedAt },
   })
   await prisma.sessionMatch.create({ data: { sessionId: session.id, matchId } })
   logger.debug({ guildId, sessionId: session.id, matchId }, 'session started')

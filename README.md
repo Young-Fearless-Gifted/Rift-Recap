@@ -111,9 +111,10 @@ That is the whole deployment. A few things worth knowing:
   talks to Discord's REST API, so running it once from your laptop registers the
   commands for the application wherever the bot happens to be running. Re-run it
   only when a command's name, description or options change.
-- **If the pre-deploy step fails with `P1001`**, Railway cannot reach Supabase over
-  IPv6. Swap `DATABASE_URL` for the **Session pooler** string in the same Connect
-  panel and redeploy — no code change is needed.
+- **IPv6 is switched on in `railway.json`** (`ipv6EgressEnabled`), because Supabase's
+  direct connection is IPv6-only. If the pre-deploy step still fails with `P1001`,
+  swap `DATABASE_URL` for the **Session pooler** string in the same Connect panel
+  and redeploy — no code change is needed.
 - **Run the bot in one place at a time.** Two instances on the same token both poll
   and both post, so you get doubled reports. Stop the local `npm run dev` once
   Railway is live.

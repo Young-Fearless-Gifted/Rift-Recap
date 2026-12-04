@@ -128,6 +128,8 @@ works end to end.
       started within `POST_FRESHNESS_MS` (3 hours) auto-post, and an existing `squad_games`
       row means already reported — so a `rescore` never re-posts old games. Full Squad mode
       is written and unit-tested but not yet seen live (needs 5 linked players).
+      **Auto-post witnessed live 2026-12-04**: the poller found a fresh ranked solo game on
+      its own and posted the report unprompted — a loss, reported entirely positively.
 - [x] **M5 — Duo synergy.** ✅ Verified 2026-12-03: `/duo` and `/stack` registered and
       serving, with both embeds rendered from the 2 real squad games. Pairs come from every 2-combination inside a squad game, counting
       only players on the squad's own team. A pair needs 3 games together to be crowned, and
@@ -146,7 +148,16 @@ works end to end.
       spam the channel. `/squad`, `/leaderboard` and `/recap` registered and serving; the
       Sunday awards embed renders and correctly **omitted** Biggest Climb and Most Improved
       because neither had a positive candidate. Awards run on the poll tick, Sunday 18:00
-      server-local, `awards_posted_at` written before posting. Needed one additive column
+      server-local, `awards_posted_at` written before posting.
+      **Session recap witnessed live 2026-12-04**, which exposed a real bug: session
+      boundaries were measured from when a game *started*, so a 37-minute game was
+      recapped 49 seconds after it ended and every session held exactly one game. Now
+      measured from the end (`startedAt + durationS`). `SESSION_GAP_MS` is **90 minutes**,
+      not the doc's 30: the window has to contain a whole next game, because a game is
+      invisible until it ends — real games ran up to 39 minutes while the breaks between
+      them were only 4-22. The cost is recap latency; the recap lands 90 minutes after the
+      last game ends. Keep it below `POST_FRESHNESS_MS` or recaps stop posting entirely —
+      a test pins that. Needed one additive column
       (`guilds.awards_posted_at`) — still 11 tables.
       **`/leaderboard` is the one place the doc and the Riot guardrails conflict** (the doc
       wants players ranked by averaged score; the guardrails say the score is never a rating
@@ -204,7 +215,7 @@ src/features/rank.ts          rank snapshots + promotion detection (the only ext
 src/features/duo.ts           duo + Full Squad queries over squad_games
 src/features/duoRules.ts      pure pair/lineup math: crowning, the no-worst-duo cut
 src/sessions/sessions.ts      session grouping, recaps, stale-recap guard
-src/sessions/sessionRules.ts  pure: the 30-minute gap, Carry of the Night
+src/sessions/sessionRules.ts  pure: the session gap, Carry of the Night
 src/discord/client.ts         the Discord client (Guilds intent only)
 src/discord/commands/         one file per slash command, registered in index.ts
 src/discord/caster/lines.ts   hype-caster templates, random pick

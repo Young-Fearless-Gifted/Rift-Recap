@@ -5,23 +5,48 @@
  * fixtures rather than against a live database and a real clock.
  */
 
-/** Games within 30 minutes of each other belong to the same session. */
-export const SESSION_GAP_MS = 30 * 60_000
+/**
+ * Games within this much of each other belong to the same session, and a
+ * session this quiet is over and owed a recap. One number does both jobs: the
+ * recap cannot go out until we are confident no further game is coming, and a
+ * game is invisible until it ends.
+ *
+ * It therefore has to exceed a whole game's length, not just the break between
+ * games. Measured over real tracked games: breaks ran 4-22 minutes but games
+ * ran up to 39, so grouping two back-to-back games needs roughly
+ * queue + game + poll lag ≈ 50 minutes. 90 leaves room for a longer one.
+ *
+ * The cost of raising it is recap latency — the recap lands this long after the
+ * last game ends. Raising it past POST_FRESHNESS_MS would stop recaps posting
+ * at all; a test pins that.
+ */
+export const SESSION_GAP_MS = 90 * 60_000
 
 /**
  * Whether a game joins the session that is currently open.
  *
+ * Measured from when the previous game *ended* to when this one started — the
+ * gap the players actually experienced. Measuring start-to-start instead adds
+ * the whole length of the previous game to every gap, which splits back-to-back
+ * games into separate sessions.
+ *
  * Absolute difference on purpose: a backfill can hand these over out of order,
- * and a game 10 minutes *before* the session's last game is just as much part
- * of that night as one 10 minutes after it.
+ * and a game 10 minutes *before* the session is just as much part of that night
+ * as one 10 minutes after it.
  */
-export function joinsSession(lastGameAt: Date, gameStartedAt: Date): boolean {
-  return Math.abs(gameStartedAt.getTime() - lastGameAt.getTime()) <= SESSION_GAP_MS
+export function joinsSession(lastGameEndedAt: Date, gameStartedAt: Date): boolean {
+  return Math.abs(gameStartedAt.getTime() - lastGameEndedAt.getTime()) <= SESSION_GAP_MS
 }
 
-/** A session with no game for 30 minutes is over and owed a recap. */
-export function isDueForRecap(lastGameAt: Date, now: number): boolean {
-  return now - lastGameAt.getTime() >= SESSION_GAP_MS
+/**
+ * A session quiet for SESSION_GAP_MS is over and owed a recap.
+ *
+ * Takes the moment the last game *ended*. Given a start time it would count the
+ * game's own duration as idle time, and recap a 37-minute game seconds after it
+ * finished — which is exactly what it used to do.
+ */
+export function isDueForRecap(lastGameEndedAt: Date, now: number): boolean {
+  return now - lastGameEndedAt.getTime() >= SESSION_GAP_MS
 }
 
 export interface SessionPlayerStat {

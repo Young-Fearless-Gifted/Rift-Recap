@@ -23,7 +23,7 @@ export const recap: Command = {
     const sessionId = await latestRecappedSession(guildId)
     if (!sessionId) {
       await interaction.editReply(
-        'No session has been recapped yet. One posts automatically 30 minutes after a squad game.',
+        'No session has been recapped yet. One posts automatically once a squad session goes quiet.',
       )
       return
     }
