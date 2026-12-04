@@ -3,8 +3,13 @@
 // Prisma 7: no connection URL lives here. The CLI reads it from prisma.config.ts
 // and the app passes it through the pg driver adapter in src/db.ts.
 //
-// The 11 tables land in M1: guilds, players, guild_members, matches, performances,
-// squad_games, rank_snapshots, records, milestones, sessions, session_matches.
+// Conventions:
+//   - Models are PascalCase, tables and columns snake_case via @map / @@map.
+//   - Enums are used where *we* define the vocabulary (badges, roles, record keys).
+//     Values Riot defines (champion, tier, division, queue type) are stored as
+//     String, so Riot adding one never breaks a write.
+//   - Discord ids are snowflakes and exceed 2^53, so they are String, never Int.
+//   - Every timestamp is timestamptz. Session grouping depends on correct instants.
 
 generator client {
   provider = "prisma-client"
@@ -13,4 +18,284 @@ generator client {
 
 datasource db {
   provider = "postgresql"
+}
+
+// ---------------------------------------------------------------- enums
+
+enum Game {
+  LOL
+  TFT
+}
+
+enum Role {
+  TOP
+  JUNGLE
+  MIDDLE
+  BOTTOM
+  UTILITY
+}
+
+/// Every badge is positive. There is no badge for the lowest anything.
+enum Badge {
+  MVP
+  DAMAGE_DEALER
+  VISION_KING
+  FRONTLINE
+  OBJECTIVE_HUNTER
+  PLAYMAKER
+  FARM_LORD
+}
+
+/// Bests only — never a worst-of list.
+enum RecordKey {
+  HIGHEST_SCORE
+  MOST_KILLS
+  LONGEST_WIN_STREAK
+  MOST_MVPS
+}
+
+enum MilestoneKey {
+  TENTH_MVP
+  HUNDREDTH_GAME
+  FIRST_WIN_ON_CHAMPION
+}
+
+// ---------------------------------------------------------------- core
+
+/// One Discord server. report_channel_id is set by /setchannel.
+model Guild {
+  id              String  @id
+  reportChannelId String? @map("report_channel_id")
+
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  members    GuildMember[]
+  squadGames SquadGame[]
+  records    ServerRecord[]
+  milestones Milestone[]
+  sessions   Session[]
+
+  @@map("guilds")
+}
+
+/// One Riot account. Drives the poller: the scheduler always takes the
+/// smallest next_poll_at.
+model Player {
+  puuid    String @id
+  gameName String @map("game_name")
+  tagLine  String @map("tag_line")
+
+  /// When the poller should next check this account. Indexed — it is the poll order.
+  nextPollAt  DateTime  @default(now()) @map("next_poll_at") @db.Timestamptz(6)
+  /// Start time of the most recent match seen. Decides Active vs Idle cadence.
+  lastMatchAt DateTime? @map("last_match_at") @db.Timestamptz(6)
+
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  memberships   GuildMember[]
+  performances  Performance[]
+  rankSnapshots RankSnapshot[]
+  records       ServerRecord[]
+  milestones    Milestone[]
+
+  @@index([nextPollAt])
+  @@map("players")
+}
+
+/// Opt-in link between a Discord user and a Riot account, per server.
+/// Only players with a row here are tracked.
+model GuildMember {
+  guildId       String @map("guild_id")
+  discordUserId String @map("discord_user_id")
+  puuid         String
+
+  linkedAt DateTime @default(now()) @map("linked_at") @db.Timestamptz(6)
+
+  guild  Guild  @relation(fields: [guildId], references: [id], onDelete: Cascade)
+  player Player @relation(fields: [puuid], references: [puuid], onDelete: Cascade)
+
+  @@id([guildId, discordUserId])
+  /// One Riot account cannot be claimed by two Discord users in the same server.
+  @@unique([guildId, puuid])
+  @@index([puuid])
+  @@map("guild_members")
+}
+
+// ---------------------------------------------------------------- matches
+
+/// Every processed match, fetched exactly once. `raw` keeps the full payload so
+/// scores can be recomputed after a formula change.
+model Match {
+  matchId   String   @id @map("match_id")
+  game      Game
+  queueId   Int      @map("queue_id")
+  startedAt DateTime @map("started_at") @db.Timestamptz(6)
+  durationS Int      @map("duration_s")
+  raw       Json
+
+  processedAt DateTime @default(now()) @map("processed_at") @db.Timestamptz(6)
+
+  performances   Performance[]
+  squadGames     SquadGame[]
+  sessionMatches SessionMatch[]
+  records        ServerRecord[]
+
+  @@index([startedAt])
+  @@map("matches")
+}
+
+/// One row per linked player per match. Unlinked players are never stored here —
+/// their stats stay inside Match.raw and are used only for lobby percentiles.
+model Performance {
+  matchId String @map("match_id")
+  puuid   String
+
+  teamId   Int    @map("team_id")
+  win      Boolean
+  champion String
+  role     Role?
+
+  kills   Int
+  deaths  Int
+  assists Int
+
+  damageToChampions  Int @map("damage_to_champions")
+  damageTaken        Int @map("damage_taken")
+  visionScore        Int @map("vision_score")
+  creepScore         Int @map("creep_score")
+  goldEarned         Int @map("gold_earned")
+  objectiveTakedowns Int @map("objective_takedowns")
+
+  /// Derived at scoring time and stored for display.
+  killParticipation Float  @map("kill_participation")
+  damageShare       Float  @map("damage_share")
+  csPerMinute       Float  @map("cs_per_minute")
+  goldPerMinute     Float  @map("gold_per_minute")
+  visionPerMinute   Float  @map("vision_per_minute")
+
+  /// TFT placement, 1-8. Null for League.
+  placement Int?
+
+  /// Performance score for THIS GAME, 0-10. Never a player rating, MMR or Elo.
+  score Float
+  badge Badge?
+  isMvp Boolean @default(false) @map("is_mvp")
+
+  match  Match  @relation(fields: [matchId], references: [matchId], onDelete: Cascade)
+  player Player @relation(fields: [puuid], references: [puuid], onDelete: Cascade)
+
+  @@id([matchId, puuid])
+  @@index([puuid])
+  /// Signature champ: best average score on a champion with 5+ games.
+  @@index([puuid, champion])
+  @@map("performances")
+}
+
+/// A match where 2+ linked members of one server were on the same team.
+/// Feeds /duo, /stack and Best Five.
+model SquadGame {
+  guildId String @map("guild_id")
+  matchId String @map("match_id")
+
+  teamId      Int     @map("team_id")
+  size        Int
+  isFullSquad Boolean @default(false) @map("is_full_squad")
+
+  guild Guild @relation(fields: [guildId], references: [id], onDelete: Cascade)
+  match Match @relation(fields: [matchId], references: [matchId], onDelete: Cascade)
+
+  @@id([guildId, matchId])
+  @@index([guildId])
+  @@map("squad_games")
+}
+
+// ---------------------------------------------------------------- progress
+
+/// Rank per queue over time. A change in tier or division fires a rank-up alert.
+model RankSnapshot {
+  id    String @id @default(cuid())
+  puuid String
+
+  /// Riot's queueType string, e.g. RANKED_SOLO_5x5.
+  queue      String
+  tier       String
+  division   String
+  lp         Int
+  capturedAt DateTime @default(now()) @map("captured_at") @db.Timestamptz(6)
+
+  player Player @relation(fields: [puuid], references: [puuid], onDelete: Cascade)
+
+  @@index([puuid, queue, capturedAt])
+  @@map("rank_snapshots")
+}
+
+/// Current holder of each server record. One row per (guild, record).
+model ServerRecord {
+  guildId   String    @map("guild_id")
+  recordKey RecordKey @map("record_key")
+
+  puuid   String
+  matchId String? @map("match_id")
+  value   Float
+  setAt   DateTime @default(now()) @map("set_at") @db.Timestamptz(6)
+
+  guild  Guild  @relation(fields: [guildId], references: [id], onDelete: Cascade)
+  player Player @relation(fields: [puuid], references: [puuid], onDelete: Cascade)
+  match  Match? @relation(fields: [matchId], references: [matchId], onDelete: SetNull)
+
+  @@id([guildId, recordKey])
+  @@map("records")
+}
+
+/// Milestones already announced, so each fires exactly once.
+model Milestone {
+  id      String       @id @default(cuid())
+  guildId String       @map("guild_id")
+  puuid   String
+  key     MilestoneKey
+
+  /// Qualifier for milestones that can repeat per subject, e.g. the champion for
+  /// FIRST_WIN_ON_CHAMPION. Empty string for one-off milestones — not null, so the
+  /// unique constraint below actually holds (Postgres treats NULLs as distinct).
+  detail String @default("")
+
+  reachedAt DateTime @default(now()) @map("reached_at") @db.Timestamptz(6)
+
+  guild  Guild  @relation(fields: [guildId], references: [id], onDelete: Cascade)
+  player Player @relation(fields: [puuid], references: [puuid], onDelete: Cascade)
+
+  @@unique([guildId, puuid, key, detail])
+  @@index([guildId, puuid])
+  @@map("milestones")
+}
+
+// ---------------------------------------------------------------- sessions
+
+/// A run of games with gaps under 30 minutes.
+model Session {
+  id      String @id @default(cuid())
+  guildId String @map("guild_id")
+
+  startedAt     DateTime  @default(now()) @map("started_at") @db.Timestamptz(6)
+  lastGameAt    DateTime  @map("last_game_at") @db.Timestamptz(6)
+  recapPostedAt DateTime? @map("recap_posted_at") @db.Timestamptz(6)
+
+  guild   Guild          @relation(fields: [guildId], references: [id], onDelete: Cascade)
+  matches SessionMatch[]
+
+  /// Finding the open session, and finding sessions due a recap.
+  @@index([guildId, recapPostedAt, lastGameAt])
+  @@map("sessions")
+}
+
+model SessionMatch {
+  sessionId String @map("session_id")
+  matchId   String @map("match_id")
+
+  session Session @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  match   Match   @relation(fields: [matchId], references: [matchId], onDelete: Cascade)
+
+  @@id([sessionId, matchId])
+  @@index([matchId])
+  @@map("session_matches")
 }

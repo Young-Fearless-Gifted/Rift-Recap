@@ -72,17 +72,22 @@ with a library, even a better one.
 ```prisma
 generator client {
   provider = "prisma-client"
-  output   = "../src/generated/client"
+  output   = "../src/generated"
 }
 ```
 
-Import from the generated output path and pass an adapter — not from `@prisma/client`:
+Import from the generated output path and pass an adapter — not from `@prisma/client`.
+Relative imports carry a `.ts` extension in this project (see `tsconfig.json`):
 
 ```ts
-import { PrismaClient } from './generated/client'
+import { PrismaClient } from './generated/client.ts'
 import { PrismaPg } from '@prisma/adapter-pg'
-const prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL }) })
+const prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString: env.DATABASE_URL }) })
 ```
+
+Models are PascalCase, tables and columns snake_case via `@map` / `@@map`. Enums cover
+vocabulary *we* define (badges, roles, record keys); anything Riot defines (champion, tier,
+division, queue type) is stored as `String` so a new Riot value never breaks a write.
 
 Pin `prisma` and `@prisma/client` to the same 7.x version. The `prisma` CLI's npm `latest`
 tag points at an 8.0 release candidate; never install it unpinned.
@@ -103,8 +108,10 @@ works end to end.
       Register the key as a *personal* project the same day: the auto-generated development
       key expires every 24 hours. The script reads `RIOT_API_KEY` directly rather than going
       through `src/env.ts`, so it runs before a Discord app or database exists.
-- [ ] **M1 — Database + `/link`.** Prisma schema (11 tables), Supabase connected, bot online
-      in the server, `/link` persists a player.
+- [x] **M1 — Database + `/link`.** ✅ Verified 2026-12-03: 11 tables live on Supabase,
+      bot online, `/link` and `/setchannel` write real rows. Direct connection (IPv6) is in
+      use; if Railway turns out to be IPv4-only in M8, switch DATABASE_URL to the session
+      pooler — no code change.
 - [ ] **M2 — Rate limiter + poller.** Sliding-window limiter with fake-clock tests, min-heap
       scheduler, new matches written to `matches` exactly once.
 - [ ] **M3 — Scoring, badges + `/rate`.** Scoring and badge functions with tests; tune the
