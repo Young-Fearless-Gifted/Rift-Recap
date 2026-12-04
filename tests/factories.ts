@@ -1,0 +1,42 @@
+import type { MatchParticipant, MatchSummary } from '../src/riot/schemas.ts'
+
+export function participant(overrides: Partial<MatchParticipant> = {}): MatchParticipant {
+  return {
+    puuid: 'p',
+    championName: 'Jinx',
+    kills: 0,
+    deaths: 0,
+    assists: 0,
+    win: true,
+    teamId: 100,
+    teamPosition: 'BOTTOM',
+    totalDamageDealtToChampions: 0,
+    totalDamageTaken: 0,
+    damageSelfMitigated: 0,
+    visionScore: 0,
+    totalMinionsKilled: 0,
+    neutralMinionsKilled: 0,
+    goldEarned: 0,
+    dragonKills: 0,
+    baronKills: 0,
+    turretTakedowns: 0,
+    ...overrides,
+  }
+}
+
+export function match(
+  participants: readonly MatchParticipant[],
+  overrides: Partial<MatchSummary['info']> = {},
+): MatchSummary {
+  return {
+    metadata: { matchId: 'NA1_TEST' },
+    info: {
+      queueId: 420,
+      gameCreation: 1_700_000_000_000,
+      gameStartTimestamp: 1_700_000_000_000,
+      gameDuration: 1_800,
+      participants: [...participants],
+      ...overrides,
+    },
+  }
+}

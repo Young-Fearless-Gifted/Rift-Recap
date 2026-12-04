@@ -4,6 +4,7 @@ import { logger } from '../logger.ts'
 import { ACTIVE_POLL_MS, ACTIVE_WINDOW_MS, IDLE_POLL_MS } from '../poller/minHeap.ts'
 import { riot } from '../riot/riot.ts'
 import { matchSummary } from '../riot/schemas.ts'
+import { recordPerformances } from './performances.ts'
 import { TRACKED_QUEUE_IDS } from './processMatch.ts'
 
 /** How far back a single poll looks. Five covers a long session between polls. */
@@ -60,6 +61,11 @@ export async function pollPlayer(puuid: string): Promise<PollResult> {
       update: {},
     })
     stored.push(matchId)
+
+    const scored = await recordPerformances(matchId, match)
+    if (scored > 0) {
+      logger.debug({ matchId, scored }, 'scored linked players')
+    }
 
     // Everyone linked who played in this game becomes Active, not just whoever
     // we happened to poll. That is how the whole squad speeds up together.

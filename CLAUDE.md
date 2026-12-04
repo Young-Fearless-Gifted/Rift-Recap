@@ -115,8 +115,11 @@ works end to end.
 - [x] **M2 — Rate limiter + poller.** ✅ Verified 2026-12-03: limiter + heap under 17 tests,
       poller ingested 5 real matches, a second poll cost one request and stored nothing.
       `/live` forces an immediate check.
-- [ ] **M3 — Scoring, badges + `/rate`.** Scoring and badge functions with tests; tune the
-      role weights against your own last 10 games.
+- [x] **M3 — Scoring, badges + `/rate`.** ✅ Verified 2026-12-03: 37 tests, all 5 stored
+      games scored, `/rate` live in Discord. Remakes under 5 minutes are stored but not
+      scored. **Weights are still the doc's starting values — not yet tuned against games
+      you remember.** `npm run rescore` recomputes everything from `matches.raw`, so
+      changing a weight costs one command and no Riot calls.
 - [ ] **M4 — Caster squad report.** Squad detection, Full Squad mode, caster line templates,
       auto-posted report.
 - [ ] **M5 — Duo synergy.** `squad_games`, `/duo`, `/stack`.
@@ -149,6 +152,7 @@ src/riot/rateLimiter.ts       sliding windows, one pair per routing value
 src/poller/minHeap.ts         hand-written heap + poll intervals
 src/poller/scheduler.ts       poll loop, backoff, Sunday awards job
 src/matches/ingest.ts         poll a player, dedup, store matches.raw
+src/matches/performances.ts   score a stored match, write performances rows
 src/matches/processMatch.ts   queue filter, squad + full-squad detection
 src/matches/scoreLeague.ts    percentile scoring, ROLE_WEIGHTS
 src/matches/scoreTft.ts       placement-based scoring
@@ -163,6 +167,7 @@ scripts/registerCommands.ts   push command definitions to Discord
 scripts/rescore.ts            recompute scores after a formula change
 tests/                        limiter, heap, scoring, badges, sessions
 tests/fakeClock.ts            controllable clock for limiter tests (not a test file)
+tests/factories.ts            participant/match builders for scoring tests
 ```
 
 Stubs throw `Error('... not implemented — M<n>')` with the milestone that fills them in,

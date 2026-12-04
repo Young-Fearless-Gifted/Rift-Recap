@@ -49,6 +49,21 @@ export const matchSummary = z.object({
         assists: z.number(),
         win: z.boolean(),
         teamId: z.number(),
+
+        /** "TOP" | "JUNGLE" | "MIDDLE" | "BOTTOM" | "UTILITY", or "" on a remake. */
+        teamPosition: z.string(),
+
+        totalDamageDealtToChampions: z.number(),
+        totalDamageTaken: z.number(),
+        damageSelfMitigated: z.number(),
+        visionScore: z.number(),
+        totalMinionsKilled: z.number(),
+        neutralMinionsKilled: z.number(),
+        goldEarned: z.number(),
+
+        dragonKills: z.number(),
+        baronKills: z.number(),
+        turretTakedowns: z.number(),
       }),
     ),
   }),
