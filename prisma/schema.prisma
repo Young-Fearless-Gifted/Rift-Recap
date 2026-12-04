@@ -67,6 +67,10 @@ model Guild {
   id              String  @id
   reportChannelId String? @map("report_channel_id")
 
+  /// When the Sunday awards last went out. Written before posting, so a restart
+  /// on a Sunday cannot post them twice.
+  awardsPostedAt DateTime? @map("awards_posted_at") @db.Timestamptz(6)
+
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
 
   members    GuildMember[]

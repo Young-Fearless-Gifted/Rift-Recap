@@ -1,0 +1,39 @@
+import { MessageFlags, SlashCommandBuilder } from 'discord.js'
+import { buildSessionRecap, latestRecappedSession } from '../../sessions/sessions.ts'
+import type { Command } from './index.ts'
+
+/** Postgres only — rebuilds the latest recap rather than storing the embed. */
+export const recap: Command = {
+  data: new SlashCommandBuilder()
+    .setName('recap')
+    .setDescription('Re-post the most recent session recap'),
+
+  async execute(interaction) {
+    const guildId = interaction.guildId
+    if (!guildId) {
+      await interaction.reply({
+        content: 'Run this in a server, not a DM.',
+        flags: MessageFlags.Ephemeral,
+      })
+      return
+    }
+
+    await interaction.deferReply()
+
+    const sessionId = await latestRecappedSession(guildId)
+    if (!sessionId) {
+      await interaction.editReply(
+        'No session has been recapped yet. One posts automatically 30 minutes after a squad game.',
+      )
+      return
+    }
+
+    const embed = await buildSessionRecap(sessionId)
+    if (!embed) {
+      await interaction.editReply('That session has no scored games to recap.')
+      return
+    }
+
+    await interaction.editReply({ embeds: [embed] })
+  },
+}

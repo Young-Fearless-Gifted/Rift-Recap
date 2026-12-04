@@ -7,6 +7,7 @@ import type { MatchSummary } from '../riot/schemas.ts'
 import type { BadgeKey } from './badges.ts'
 import { recordPerformances } from './performances.ts'
 import { runAlerts } from '../features/alerts.ts'
+import { recordSessionGame } from '../sessions/sessions.ts'
 import { FULL_SQUAD_SIZE, MIN_SQUAD_SIZE, isFreshEnoughToPost } from './squad.ts'
 
 export {
@@ -69,6 +70,9 @@ export async function processMatch(
         create: { guildId, matchId, teamId, size: squadPuuids.length, isFullSquad },
         update: { teamId, size: squadPuuids.length, isFullSquad },
       })
+
+      // Sessions are built from squad games, whether or not we post anything.
+      await recordSessionGame(guildId, matchId)
 
       // Already recorded means already reported: never post the same game twice.
       if (!options.post || existing) continue

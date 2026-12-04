@@ -384,3 +384,169 @@ export function profileEmbed(view: ProfileView): EmbedBuilder {
 
   return embed.setFooter({ text: 'Performance scores, averaged over tracked games' })
 }
+
+export interface SessionPlayerView {
+  readonly gameName: string
+  readonly games: number
+  readonly wins: number
+  readonly losses: number
+  readonly avgScore: number
+  readonly mvps: number
+  readonly isCarry: boolean
+}
+
+export interface SessionRecapView {
+  readonly games: number
+  readonly startedAt: Date
+  readonly endedAt: Date
+  readonly players: readonly SessionPlayerView[]
+  /** Caster call for Carry of the Night. */
+  readonly carryLine: string | null
+}
+
+const clock = (date: Date): string =>
+  date.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })
+
+/**
+ * The night's recap. Carry of the Night is named, the same way the MVP is;
+ * everyone else's line is their own stats, not a placing.
+ */
+export function sessionRecap(view: SessionRecapView): EmbedBuilder {
+  const roster = view.players
+    .map((player) => {
+      const carry = player.isCarry ? ' 🌙 Carry of the Night' : ''
+      const mvps = player.mvps > 0 ? ` · ${player.mvps} MVP${player.mvps === 1 ? '' : 's'}` : ''
+      return `**${player.avgScore.toFixed(1)}** · ${player.gameName} — ${player.games} game${player.games === 1 ? '' : 's'}, ${player.wins}W ${player.losses}L${mvps}${carry}`
+    })
+    .join('\n')
+
+  return new EmbedBuilder()
+    .setTitle(
+      `🌙 Session Recap — ${view.games} game${view.games === 1 ? '' : 's'} (${clock(view.startedAt)}–${clock(view.endedAt)})`,
+    )
+    .setDescription([view.carryLine, roster].filter((part) => part !== null).join('\n\n'))
+    .setColor(0xa78bfa)
+    .setFooter({ text: 'Average performance score across the session' })
+    .setTimestamp(view.endedAt)
+}
+
+export interface AwardRowView {
+  readonly emoji: string
+  readonly label: string
+  readonly subject: string
+  readonly value: string
+}
+
+export interface WeeklyAwardsView {
+  readonly rows: readonly AwardRowView[]
+  readonly casterLine: string
+}
+
+/**
+ * The Sunday awards. Awards only: an award nobody earned this week is left out
+ * rather than given to whoever did least badly.
+ */
+export function weeklyAwardsEmbed(view: WeeklyAwardsView): EmbedBuilder {
+  if (view.rows.length === 0) {
+    return new EmbedBuilder()
+      .setTitle('🏅 Weekly Awards')
+      .setDescription('A quiet week — no tracked games to hand out awards for.')
+      .setColor(0x94a3b8)
+  }
+
+  return new EmbedBuilder()
+    .setTitle('🏅 Weekly Awards')
+    .setDescription(view.casterLine)
+    .setColor(0xfacc15)
+    .addFields(
+      view.rows.map((row) => ({
+        name: `${row.emoji} ${row.label}`,
+        value: `**${row.subject}** — ${row.value}`,
+        inline: false,
+      })),
+    )
+    .setFooter({ text: 'Last 7 days · performance scores are per game' })
+}
+
+export interface SquadRowView {
+  readonly gameName: string
+  readonly games: number
+  readonly wins: number
+  readonly losses: number
+  readonly avgScore: number
+  readonly mvps: number
+}
+
+/**
+ * The season table: every linked player, ordered by games played.
+ *
+ * Ordered by participation on purpose. `/leaderboard` is the server's one
+ * ranked view, and a second table sorted by score would quietly become another.
+ */
+export function squadTableEmbed(view: { readonly rows: readonly SquadRowView[] }): EmbedBuilder {
+  if (view.rows.length === 0) {
+    return new EmbedBuilder()
+      .setTitle('📋 Squad')
+      .setDescription('Nobody has tracked games yet. Run `/link` and play a ranked game.')
+      .setColor(0x94a3b8)
+  }
+
+  const rows = view.rows
+    .map(
+      (row) =>
+        `**${row.gameName}** — ${row.games} game${row.games === 1 ? '' : 's'}, ${row.wins}W ${row.losses}L · ${row.avgScore.toFixed(1)} avg${row.mvps > 0 ? ` · ${row.mvps} MVP${row.mvps === 1 ? '' : 's'}` : ''}`,
+    )
+    .join('\n')
+
+  return new EmbedBuilder()
+    .setTitle('📋 Squad')
+    .setDescription(rows)
+    .setColor(0x38bdf8)
+    .setFooter({ text: 'Tracked games this season · performance scores are per game' })
+}
+
+export interface LeaderboardRowView {
+  readonly gameName: string
+  readonly games: number
+  readonly avgScore: number
+}
+
+export interface LeaderboardView {
+  readonly rows: readonly LeaderboardRowView[]
+  readonly minGames: number
+}
+
+const PLACE = ['🥇', '🥈', '🥉']
+
+/**
+ * Average performance score across tracked games, best first.
+ *
+ * Deliberately top-only: the list is capped by the caller and no last place is
+ * marked, so this never becomes a worst-player table. The score is always
+ * described as a performance score — never a rating, skill rating or rank.
+ */
+export function leaderboardEmbed(view: LeaderboardView): EmbedBuilder {
+  if (view.rows.length === 0) {
+    return new EmbedBuilder()
+      .setTitle('⭐ Leaderboard')
+      .setDescription(
+        `Nobody has ${view.minGames} tracked games yet. Play a few more and this fills in.`,
+      )
+      .setColor(0x94a3b8)
+  }
+
+  const rows = view.rows
+    .map(
+      (row, index) =>
+        `${PLACE[index] ?? '　'} **${row.avgScore.toFixed(1)}** · ${row.gameName} — ${row.games} games`,
+    )
+    .join('\n')
+
+  return new EmbedBuilder()
+    .setTitle('⭐ Leaderboard')
+    .setDescription(rows)
+    .setColor(0xfbbf24)
+    .setFooter({
+      text: `Average performance score, minimum ${view.minGames} tracked games`,
+    })
+}

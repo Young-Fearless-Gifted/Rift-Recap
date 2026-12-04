@@ -22,6 +22,8 @@ export type LineEvent =
   | 'RANK_UP'
   | 'RECORD'
   | 'MILESTONE'
+  | 'CARRY'
+  | 'WEEKLY'
 
 export const LINES: Record<LineEvent, readonly string[]> = {
   MVP: [
@@ -97,6 +99,18 @@ export const LINES: Record<LineEvent, readonly string[]> = {
     'Milestone unlocked: {name}, {label}.',
     'Put it on the board — {name} hits {label}.',
     '{label} for {name}. One for the history books.',
+  ],
+  CARRY: [
+    '{name} carried the night — {score} average across the session.',
+    'Carry of the Night goes to {name}. {score} average.',
+    'Nobody was steadier than {name} tonight. {score} average.',
+    '{name} set the tone all night long. {score} average.',
+  ],
+  WEEKLY: [
+    'That is the week. Here is who ran it.',
+    'Week in the books. The awards go to:',
+    'Seven days, plenty of highlights. Here is how it shook out.',
+    'Awards time. This is the week that was.',
   ],
 }
 

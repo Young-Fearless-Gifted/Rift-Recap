@@ -117,9 +117,12 @@ works end to end.
       `/live` forces an immediate check.
 - [x] **M3 — Scoring, badges + `/rate`.** ✅ Verified 2026-12-03: 37 tests, all 5 stored
       games scored, `/rate` live in Discord. Remakes under 5 minutes are stored but not
-      scored. **Weights are still the doc's starting values — not yet tuned against games
-      you remember.** `npm run rescore` recomputes everything from `matches.raw`, so
-      changing a weight costs one command and no Riot calls.
+      scored. **Weights validated 2026-12-03**: all 10 tracked performances were reviewed
+      against the games as they actually felt and the scores matched — including a
+      15-minute 2/0/7 support game at 8.4, which holds `HIGHEST_SCORE` and was confirmed
+      correct. The weight table is pinned by a test, so changing it has to be deliberate.
+      `npm run rescore` recomputes everything from `matches.raw`, so a re-tune costs one
+      command and no Riot calls.
 - [x] **M4 — Caster squad report.** ✅ Verified 2026-12-03: 56 tests, 2 real flex games
       detected as squad games, report posted into the server's report channel. Only games
       started within `POST_FRESHNESS_MS` (3 hours) auto-post, and an existing `squad_games`
@@ -137,8 +140,19 @@ works end to end.
       refreshed only after a new ranked game is ingested, never on a poll tick.
       Promotions post; demotions write a snapshot and post nothing. No live pentakill or
       rank-up has been seen yet — both paths are unit-tested, not witnessed.
-- [ ] **M7 — Sessions + weekly awards.** Session recap, Sunday awards, `/squad`,
-      `/leaderboard`.
+- [x] **M7 — Sessions + weekly awards.** ✅ Verified 2026-12-03: 130 tests. Backfill built
+      2 sessions from the real squad games and closed both *silently* — a session whose last
+      game is outside the 3-hour window never posts a recap, so importing old games cannot
+      spam the channel. `/squad`, `/leaderboard` and `/recap` registered and serving; the
+      Sunday awards embed renders and correctly **omitted** Biggest Climb and Most Improved
+      because neither had a positive candidate. Awards run on the poll tick, Sunday 18:00
+      server-local, `awards_posted_at` written before posting. Needed one additive column
+      (`guilds.awards_posted_at`) — still 11 tables.
+      **`/leaderboard` is the one place the doc and the Riot guardrails conflict** (the doc
+      wants players ranked by averaged score; the guardrails say the score is never a rating
+      and nobody is placed). It ships as a top-10 cut with a 5-game minimum, no last place
+      marked, and the number always called a performance score. `/squad` is ordered by games
+      played, not score, so the server has exactly one ranked view.
 - [ ] **M8 — Deploy.** Running 24/7 on Railway with the personal key.
 - [ ] **M9 — Show it off.** Next.js leaderboard page, README screenshots, demo video.
 
@@ -170,7 +184,9 @@ src/matches/squad.ts          pure squad rules: tracked queues, sizes, post fres
 src/matches/scoreLeague.ts    percentile scoring, ROLE_WEIGHTS
 src/matches/scoreTft.ts       placement-based scoring
 src/matches/badges.ts         MVP + badge assignment
-src/features/awards.ts        weekly awards (M7)
+src/features/awards.ts        weekly awards: compute + Sunday post
+src/features/awardRules.ts    pure award pickers, ladder points, the Sunday gate
+src/features/season.ts        /squad and /leaderboard aggregates
 src/features/alerts.ts        post-match orchestrator: highlights, records, milestones
 src/features/alertRules.ts    pure rules: rank order, multikills, records, milestones
 src/features/highlights.ts    pentakill/quadrakill + rank-up alerts
@@ -179,7 +195,8 @@ src/features/milestones.ts    one-time milestones, write-before-announce
 src/features/rank.ts          rank snapshots + promotion detection (the only extra Riot call)
 src/features/duo.ts           duo + Full Squad queries over squad_games
 src/features/duoRules.ts      pure pair/lineup math: crowning, the no-worst-duo cut
-src/sessions/sessions.ts      30-minute grouping + recap trigger
+src/sessions/sessions.ts      session grouping, recaps, stale-recap guard
+src/sessions/sessionRules.ts  pure: the 30-minute gap, Carry of the Night
 src/discord/client.ts         the Discord client (Guilds intent only)
 src/discord/commands/         one file per slash command, registered in index.ts
 src/discord/caster/lines.ts   hype-caster templates, random pick
@@ -189,7 +206,7 @@ scripts/registerCommands.ts   push command definitions to Discord
 scripts/rescore.ts            recompute scores after a formula change
 scripts/testPost.ts           post one stored game's report, to check the Discord path
 tests/                        limiter, heap, scoring, badges, caster, embeds,
-                              squad + duo + alert rules
+                              squad + duo + alert + session + award rules
 tests/fakeClock.ts            controllable clock for limiter tests (not a test file)
 tests/factories.ts            participant/match builders for scoring tests
 ```
@@ -212,6 +229,15 @@ so `npm run typecheck` and `npm test` pass as the project fills out.
   keeps scores fair as friends rotate in and out.
 - **Store `matches.raw` always.** Re-scoring old games after a formula tweak must stay a
   one-script job.
-- **Milestones and records fire once.** Write to `milestones` / `records` before announcing.
+- **Milestones, records, recaps and awards fire once.** Write the row — `milestones`,
+  `records`, `sessions.recap_posted_at`, `guilds.awards_posted_at` — *before* announcing. A
+  crash then costs one post instead of duplicating it in a channel other people read.
+- **Anything auto-posted needs a freshness guard.** Squad reports, highlight alerts and
+  session recaps all check the 3-hour window, so a `rescore` or a backfill leaves the
+  database correct and the channel silent. A new auto-post without this guard will dump
+  history into Discord the first time it runs.
+- **After a schema change, run `npm run db:generate`.** `db:migrate` applies the migration
+  but leaves the generated client stale, and the failure is a `PrismaClientValidationError`
+  at runtime that typecheck does not catch.
 - Validate every Riot response and every env var with zod at the boundary. TypeScript types
   alone don't catch a shape change in Riot's JSON.

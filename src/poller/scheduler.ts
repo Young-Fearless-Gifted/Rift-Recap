@@ -1,6 +1,8 @@
 import { prisma } from '../db.ts'
 import { logger } from '../logger.ts'
 import { pollPlayer } from '../matches/ingest.ts'
+import { closeIdleSessions } from '../sessions/sessions.ts'
+import { postWeeklyAwards } from '../features/awards.ts'
 import { IDLE_POLL_MS, MinHeap, byNextPollAt, type PollEntry } from './minHeap.ts'
 
 /** Never sleep longer than this, so a reload or /live is noticed promptly. */
@@ -67,8 +69,31 @@ export class Scheduler {
     this.wake?.()
   }
 
+  /**
+   * Time-based work that is not tied to any one player: closing sessions that
+   * have gone quiet, and the Sunday awards.
+   *
+   * Runs on every tick. A failure here must never stop the poll loop, so it is
+   * logged and swallowed.
+   */
+  private async runMaintenance(): Promise<void> {
+    try {
+      await closeIdleSessions()
+    } catch (error) {
+      logger.error({ error }, 'closing idle sessions failed')
+    }
+
+    try {
+      await postWeeklyAwards()
+    } catch (error) {
+      logger.error({ error }, 'weekly awards failed')
+    }
+  }
+
   private async loop(): Promise<void> {
     while (this.running) {
+      await this.runMaintenance()
+
       const next = this.heap.peek()
 
       if (!next) {

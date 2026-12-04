@@ -1,11 +1,14 @@
 import type { ChatInputCommandInteraction, RESTPostAPIApplicationCommandsJSONBody } from 'discord.js'
 import { duo } from './duo.ts'
+import { leaderboard } from './leaderboard.ts'
 import { link } from './link.ts'
 import { live } from './live.ts'
 import { profile } from './profile.ts'
 import { rate } from './rate.ts'
+import { recap } from './recap.ts'
 import { records } from './records.ts'
 import { setchannel } from './setchannel.ts'
+import { squad } from './squad.ts'
 import { stack } from './stack.ts'
 import { unlink } from './unlink.ts'
 
@@ -14,11 +17,7 @@ export interface Command {
   execute(interaction: ChatInputCommandInteraction): Promise<void>
 }
 
-/**
- * One file per command, registered here.
- *
- * M7: /squad, /leaderboard, /recap
- */
+/** One file per command, registered here. */
 export const commands: readonly Command[] = [
   link,
   unlink,
@@ -29,6 +28,9 @@ export const commands: readonly Command[] = [
   stack,
   records,
   profile,
+  squad,
+  leaderboard,
+  recap,
 ]
 
 export const commandsByName: ReadonlyMap<string, Command> = new Map(

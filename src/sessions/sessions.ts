@@ -1,12 +1,229 @@
-/** Games within 30 minutes of each other belong to the same session. */
-export const SESSION_GAP_MS = 30 * 60_000
+/**
+ * Sessions: a run of squad games with gaps under 30 minutes.
+ *
+ * `recordSessionGame` attaches each squad game as it is processed;
+ * `closeIdleSessions` runs on every poll tick, finds sessions that have gone
+ * quiet, and posts their recap. The recap timestamp is written before the post,
+ * so a recap goes out once.
+ */
+import { prisma } from '../db.ts'
+import { logger } from '../logger.ts'
+import { postEmbed } from '../discord/poster.ts'
+import { isFreshEnoughToPost } from '../matches/squad.ts'
+import { sessionRecap } from '../discord/embeds.ts'
+import { casterLine } from '../discord/caster/lines.ts'
+import {
+  SESSION_GAP_MS,
+  carryOfTheNight,
+  isDueForRecap,
+  joinsSession,
+  rankSessionStats,
+  type SessionPlayerStat,
+} from './sessionRules.ts'
 
-/** Attach a squad game to the open session, or start a new one. */
-export async function recordSessionGame(_guildId: string, _matchId: string): Promise<void> {
-  throw new Error('recordSessionGame not implemented — M7')
+export { SESSION_GAP_MS } from './sessionRules.ts'
+
+/**
+ * Attach a squad game to the server's open session, or start a new one.
+ *
+ * Idempotent: re-processing the same match re-attaches it to the same session
+ * instead of creating a second one.
+ */
+export async function recordSessionGame(guildId: string, matchId: string): Promise<string> {
+  const match = await prisma.match.findUniqueOrThrow({
+    where: { matchId },
+    select: { startedAt: true },
+  })
+
+  const existing = await prisma.sessionMatch.findFirst({
+    where: { matchId, session: { guildId } },
+    select: { sessionId: true },
+  })
+  if (existing) return existing.sessionId
+
+  const open = await prisma.session.findFirst({
+    where: { guildId, recapPostedAt: null },
+    orderBy: { lastGameAt: 'desc' },
+    select: { id: true, startedAt: true, lastGameAt: true },
+  })
+
+  if (open && joinsSession(open.lastGameAt, match.startedAt)) {
+    await prisma.session.update({
+      where: { id: open.id },
+      data: {
+        // A backfilled game can sit either side of the session's current edges.
+        startedAt: match.startedAt < open.startedAt ? match.startedAt : open.startedAt,
+        lastGameAt: match.startedAt > open.lastGameAt ? match.startedAt : open.lastGameAt,
+      },
+    })
+    await prisma.sessionMatch.create({ data: { sessionId: open.id, matchId } })
+    return open.id
+  }
+
+  const session = await prisma.session.create({
+    data: { guildId, startedAt: match.startedAt, lastGameAt: match.startedAt },
+  })
+  await prisma.sessionMatch.create({ data: { sessionId: session.id, matchId } })
+  logger.debug({ guildId, sessionId: session.id, matchId }, 'session started')
+  return session.id
 }
 
-/** Close sessions idle 30+ minutes and post their recaps. Runs on every poll tick. */
-export async function closeIdleSessions(): Promise<void> {
-  throw new Error('closeIdleSessions not implemented — M7')
+export interface SessionRecapData {
+  readonly sessionId: string
+  readonly guildId: string
+  readonly startedAt: Date
+  readonly lastGameAt: Date
+  readonly games: number
+  readonly stats: readonly (SessionPlayerStat & { readonly gameName: string })[]
+  readonly carry: (SessionPlayerStat & { readonly gameName: string }) | null
+}
+
+/** Everything a recap needs, for the auto-post and for `/recap`. */
+export async function sessionRecapData(sessionId: string): Promise<SessionRecapData | null> {
+  const session = await prisma.session.findUnique({
+    where: { id: sessionId },
+    select: {
+      id: true,
+      guildId: true,
+      startedAt: true,
+      lastGameAt: true,
+      matches: { select: { matchId: true } },
+    },
+  })
+  if (!session) return null
+
+  const matchIds = session.matches.map((row) => row.matchId)
+  if (matchIds.length === 0) return null
+
+  const members = await prisma.guildMember.findMany({
+    where: { guildId: session.guildId },
+    select: { puuid: true },
+  })
+  const puuids = members.map((member) => member.puuid)
+
+  const performances = await prisma.performance.findMany({
+    where: { matchId: { in: matchIds }, puuid: { in: puuids } },
+    select: {
+      puuid: true,
+      win: true,
+      score: true,
+      isMvp: true,
+      player: { select: { gameName: true } },
+    },
+  })
+
+  const tallies = new Map<
+    string,
+    { gameName: string; games: number; wins: number; total: number; mvps: number }
+  >()
+  for (const performance of performances) {
+    const tally =
+      tallies.get(performance.puuid) ??
+      { gameName: performance.player.gameName, games: 0, wins: 0, total: 0, mvps: 0 }
+
+    tally.games += 1
+    if (performance.win) tally.wins += 1
+    tally.total += performance.score
+    if (performance.isMvp) tally.mvps += 1
+    tallies.set(performance.puuid, tally)
+  }
+
+  const stats = [...tallies].map(([puuid, tally]) => ({
+    puuid,
+    gameName: tally.gameName,
+    games: tally.games,
+    wins: tally.wins,
+    avgScore: tally.total / tally.games,
+    mvps: tally.mvps,
+  }))
+
+  return {
+    sessionId: session.id,
+    guildId: session.guildId,
+    startedAt: session.startedAt,
+    lastGameAt: session.lastGameAt,
+    games: matchIds.length,
+    stats: rankSessionStats(stats),
+    carry: carryOfTheNight(stats),
+  }
+}
+
+/** Build the recap embed for a session, or null if there is nothing to show. */
+export async function buildSessionRecap(sessionId: string) {
+  const data = await sessionRecapData(sessionId)
+  if (!data || data.stats.length === 0) return null
+
+  return sessionRecap({
+    games: data.games,
+    startedAt: data.startedAt,
+    endedAt: data.lastGameAt,
+    players: data.stats.map((stat) => ({
+      gameName: stat.gameName,
+      games: stat.games,
+      wins: stat.wins,
+      losses: stat.games - stat.wins,
+      avgScore: stat.avgScore,
+      mvps: stat.mvps,
+      isCarry: stat.puuid === data.carry?.puuid,
+    })),
+    carryLine: data.carry
+      ? casterLine('CARRY', {
+          name: data.carry.gameName,
+          score: data.carry.avgScore.toFixed(1),
+        })
+      : null,
+  })
+}
+
+/**
+ * Close every session that has gone quiet and post its recap.
+ *
+ * `recapPostedAt` is written before the post, so a crash between the two costs
+ * a recap rather than causing a duplicate — the safer direction for a channel
+ * other people read.
+ */
+export async function closeIdleSessions(now: number = Date.now()): Promise<number> {
+  const open = await prisma.session.findMany({
+    where: { recapPostedAt: null },
+    select: { id: true, guildId: true, lastGameAt: true },
+  })
+
+  let posted = 0
+
+  for (const session of open) {
+    if (!isDueForRecap(session.lastGameAt, now)) continue
+
+    // A session built by a backfill is closed quietly. Without this, the first
+    // run after importing old games would post a recap for every past night.
+    const stale = !isFreshEnoughToPost(session.lastGameAt, now)
+
+    const embed = stale ? null : await buildSessionRecap(session.id)
+    await prisma.session.update({
+      where: { id: session.id },
+      data: { recapPostedAt: new Date(now) },
+    })
+    if (stale) {
+      logger.debug({ sessionId: session.id }, 'session closed without a recap: too old')
+      continue
+    }
+    if (!embed) continue
+
+    const guild = await prisma.guild.findUnique({ where: { id: session.guildId } })
+    if (!guild?.reportChannelId) continue
+
+    if (await postEmbed(guild.reportChannelId, embed)) posted += 1
+    logger.info({ sessionId: session.id, guildId: session.guildId }, 'session recap posted')
+  }
+
+  return posted
+}
+
+/** The most recent session with a recap, for `/recap`. */
+export async function latestRecappedSession(guildId: string): Promise<string | null> {
+  const session = await prisma.session.findFirst({
+    where: { guildId, recapPostedAt: { not: null } },
+    orderBy: { lastGameAt: 'desc' },
+    select: { id: true },
+  })
+  return session?.id ?? null
 }

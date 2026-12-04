@@ -137,3 +137,33 @@ describe('scoreLobby', () => {
     expect(Number.isFinite(scored.get('a')!.score)).toBe(true)
   })
 })
+
+/**
+ * These weights were checked against ten real tracked performances on
+ * 2026-12-03 and the resulting scores matched how those games actually felt.
+ *
+ * This test exists to make changing them deliberate. If you are here because it
+ * failed: that is the point — update the numbers below and re-validate with
+ * `npm run rescore`, which recomputes every stored game for free.
+ */
+describe('validated role weights', () => {
+  it('still holds the weights that were signed off against real games', () => {
+    expect(ROLE_WEIGHTS).toEqual({
+      killParticipation: { TOP: 1, JUNGLE: 2, MIDDLE: 1.5, BOTTOM: 1.5, UTILITY: 2 },
+      kda: { TOP: 1.5, JUNGLE: 1.5, MIDDLE: 1.5, BOTTOM: 1.5, UTILITY: 1.5 },
+      damageShare: { TOP: 1.5, JUNGLE: 1, MIDDLE: 2, BOTTOM: 2, UTILITY: 0.5 },
+      csPerMinute: { TOP: 1.5, JUNGLE: 0.5, MIDDLE: 1.5, BOTTOM: 2, UTILITY: 0 },
+      goldPerMinute: { TOP: 1, JUNGLE: 1, MIDDLE: 1, BOTTOM: 1, UTILITY: 0.5 },
+      visionPerMinute: { TOP: 0.5, JUNGLE: 1, MIDDLE: 0.5, BOTTOM: 0.5, UTILITY: 2 },
+    })
+  })
+
+  it('never lets one stat decide a role on its own', () => {
+    for (const role of ['TOP', 'JUNGLE', 'MIDDLE', 'BOTTOM', 'UTILITY'] as const) {
+      const total = SCORED_STATS.reduce((sum, stat) => sum + ROLE_WEIGHTS[stat][role], 0)
+      for (const stat of SCORED_STATS) {
+        expect(ROLE_WEIGHTS[stat][role] / total, `${stat} for ${role}`).toBeLessThan(0.5)
+      }
+    }
+  })
+})

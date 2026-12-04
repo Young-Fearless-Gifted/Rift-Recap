@@ -20,8 +20,15 @@ export const SCORED_STATS: readonly ScoredStat[] = [
 ]
 
 /**
- * Starting weights from the design doc — tune these against games you remember.
  * Rows are stats, columns are roles.
+ *
+ * Validated 2026-12-03 against ten real tracked performances: the scores these
+ * produced matched how those games actually felt, so they are no longer the
+ * design doc's untested starting values.
+ *
+ * `tests/scoreLeague.test.ts` pins this table. Changing a number here fails that
+ * test on purpose — re-validate with `npm run rescore`, which rebuilds every
+ * stored game's score from `matches.raw` without touching Riot.
  */
 export const ROLE_WEIGHTS: Record<ScoredStat, Record<Role, number>> = {
   killParticipation: { TOP: 1, JUNGLE: 2, MIDDLE: 1.5, BOTTOM: 1.5, UTILITY: 2 },
