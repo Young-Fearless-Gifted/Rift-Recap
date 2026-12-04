@@ -1,5 +1,33 @@
-import type { LeagueEntry, RiotAccount } from './schemas.ts'
+import { REGIONAL, baseUrl, type RoutingValue } from './routing.ts'
+import { matchIdList, riotAccount, type LeagueEntry, type RiotAccount } from './schemas.ts'
 import type { RateLimiter } from './rateLimiter.ts'
+
+/** A non-2xx response from Riot, with a hint about the usual cause. */
+export class RiotApiError extends Error {
+  constructor(
+    readonly status: number,
+    readonly path: string,
+    readonly body: string,
+  ) {
+    super(`Riot API ${status} on ${path}${RiotApiError.hint(status)}`)
+    this.name = 'RiotApiError'
+  }
+
+  private static hint(status: number): string {
+    switch (status) {
+      case 401:
+        return ' — key missing or not accepted. Check RIOT_API_KEY.'
+      case 403:
+        return ' — key rejected or expired. A development key lasts 24 hours; a personal key does not expire.'
+      case 404:
+        return ' — not found. Check the Riot ID spelling and that the account is on this region.'
+      case 429:
+        return ' — rate limited.'
+      default:
+        return status >= 500 ? ' — Riot-side error, safe to retry.' : ''
+    }
+  }
+}
 
 /**
  * Typed wrappers over the Riot endpoints this bot uses. Hand-written on native
@@ -8,29 +36,56 @@ import type { RateLimiter } from './rateLimiter.ts'
  * Only /link and the poller may use this. Slash commands read Postgres.
  */
 export class RiotClient {
+  /**
+   * `limiter` is optional only until M2 makes it real: the M0 check script makes
+   * a handful of requests by hand. Make it required once the limiter works.
+   */
   constructor(
     private readonly apiKey: string,
-    private readonly limiter: RateLimiter,
+    private readonly limiter?: RateLimiter,
   ) {}
 
-  async getAccountByRiotId(_gameName: string, _tagLine: string): Promise<RiotAccount> {
-    throw new Error('RiotClient.getAccountByRiotId not implemented — M0')
+  private async request(routing: RoutingValue, path: string): Promise<unknown> {
+    await this.limiter?.acquire(routing)
+
+    const response = await fetch(`${baseUrl(routing)}${path}`, {
+      headers: { 'X-Riot-Token': this.apiKey },
+    })
+
+    if (!response.ok) {
+      const body = await response.text().catch(() => '')
+      throw new RiotApiError(response.status, path, body)
+    }
+
+    return response.json()
   }
 
-  async getMatchIds(_puuid: string, _count: number): Promise<string[]> {
-    throw new Error('RiotClient.getMatchIds not implemented — M0')
+  /** Riot ID -> PUUID. The only identifier anything else keys off. */
+  async getAccountByRiotId(gameName: string, tagLine: string): Promise<RiotAccount> {
+    const path = `/riot/account/v1/accounts/by-riot-id/${encodeURIComponent(gameName)}/${encodeURIComponent(tagLine)}`
+    return riotAccount.parse(await this.request(REGIONAL, path))
   }
 
-  async getMatch(_matchId: string): Promise<unknown> {
-    throw new Error('RiotClient.getMatch not implemented — M2')
+  /** Most recent League match ids, newest first. Every queue — filtering happens later. */
+  async getMatchIds(puuid: string, count: number): Promise<string[]> {
+    const path = `/lol/match/v5/matches/by-puuid/${encodeURIComponent(puuid)}/ids?start=0&count=${count}`
+    return matchIdList.parse(await this.request(REGIONAL, path))
+  }
+
+  /**
+   * The full match payload, unvalidated. Callers validate the fields they need —
+   * M2 stores this whole object in matches.raw so scores can be recomputed later.
+   */
+  async getMatch(matchId: string): Promise<unknown> {
+    return this.request(REGIONAL, `/lol/match/v5/matches/${encodeURIComponent(matchId)}`)
   }
 
   async getTftMatchIds(_puuid: string, _count: number): Promise<string[]> {
-    throw new Error('RiotClient.getTftMatchIds not implemented — M2')
+    throw new Error('RiotClient.getTftMatchIds not implemented — TFT is out of scope for now')
   }
 
   async getTftMatch(_matchId: string): Promise<unknown> {
-    throw new Error('RiotClient.getTftMatch not implemented — M2')
+    throw new Error('RiotClient.getTftMatch not implemented — TFT is out of scope for now')
   }
 
   async getLeagueEntries(_puuid: string): Promise<LeagueEntry[]> {

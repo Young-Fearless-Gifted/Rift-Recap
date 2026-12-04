@@ -21,4 +21,33 @@ export const leagueEntry = z.object({
 })
 export type LeagueEntry = z.infer<typeof leagueEntry>
 
-// Full match payloads are validated in M2, when the fields the scorer needs are settled.
+/**
+ * A narrow view of a League match — only the fields M0 prints.
+ *
+ * Match payloads carry hundreds of fields. The full schema the scorer needs is
+ * written in M2, once those fields are settled; this one stays small on purpose.
+ * Unlisted fields are ignored rather than rejected, so Riot adding one is harmless.
+ */
+export const matchSummary = z.object({
+  metadata: z.object({
+    matchId: z.string(),
+  }),
+  info: z.object({
+    queueId: z.number(),
+    /** Seconds. */
+    gameDuration: z.number(),
+    participants: z.array(
+      z.object({
+        puuid: z.string(),
+        championName: z.string(),
+        kills: z.number(),
+        deaths: z.number(),
+        assists: z.number(),
+        win: z.boolean(),
+        teamId: z.number(),
+      }),
+    ),
+  }),
+})
+export type MatchSummary = z.infer<typeof matchSummary>
+export type MatchParticipant = MatchSummary['info']['participants'][number]

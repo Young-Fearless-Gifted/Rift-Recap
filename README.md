@@ -7,6 +7,9 @@ records and milestones.
 
 > **Status:** in development. The scaffold is in place; see the build plan in
 > [CLAUDE.md](CLAUDE.md) for what works and what is still a stub.
+>
+> **Current scope is League of Legends.** TFT support is designed for but not being built
+> yet — it comes once the League path works end to end.
 
 ---
 

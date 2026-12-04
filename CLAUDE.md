@@ -91,12 +91,18 @@ tag points at an 8.0 release candidate; never install it unpinned.
 
 ## Build plan
 
+**Current scope: League of Legends only.** TFT is deferred until League works end to end.
+Its stubs (`src/matches/scoreTft.ts`, the TFT branches in highlights, the TFT queue id)
+stay unimplemented — leave them alone rather than filling them in opportunistically.
+
 Ten milestones. Each ends in something runnable. Don't start the next until the current one
 works end to end.
 
-- [ ] **M0 — Talk to Riot.** Script turns a Riot ID into a PUUID and prints the last 5 match
-      placements. Register the key as a *personal* project the same day: the auto-generated
-      development key expires every 24 hours.
+- [x] **M0 — Talk to Riot (League only).** ✅ Verified 2026-12-03 against a live personal key. Script turns a Riot ID into a PUUID, fetches the
+      last 5 **League** match ids, and prints each game's result and KDA. No TFT calls.
+      Register the key as a *personal* project the same day: the auto-generated development
+      key expires every 24 hours. The script reads `RIOT_API_KEY` directly rather than going
+      through `src/env.ts`, so it runs before a Discord app or database exists.
 - [ ] **M1 — Database + `/link`.** Prisma schema (11 tables), Supabase connected, bot online
       in the server, `/link` persists a player.
 - [ ] **M2 — Rate limiter + poller.** Sliding-window limiter with fake-clock tests, min-heap
@@ -148,8 +154,7 @@ tests/                        limiter, heap, scoring, badges, sessions
 ```
 
 Stubs throw `Error('... not implemented — M<n>')` with the milestone that fills them in,
-so `npm run typecheck` and `npm test` pass on the scaffold. `vitest.config.ts` has
-`passWithNoTests: true` — remove it once M2 adds the first tests.
+so `npm run typecheck` and `npm test` pass as the project fills out.
 
 ---
 
