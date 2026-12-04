@@ -6,6 +6,7 @@ import { logger } from '../logger.ts'
 import type { MatchSummary } from '../riot/schemas.ts'
 import type { BadgeKey } from './badges.ts'
 import { recordPerformances } from './performances.ts'
+import { runAlerts } from '../features/alerts.ts'
 import { FULL_SQUAD_SIZE, MIN_SQUAD_SIZE, isFreshEnoughToPost } from './squad.ts'
 
 export {
@@ -178,6 +179,7 @@ export async function reprocessRecent(limit = 20): Promise<number> {
 
     await recordPerformances(row.matchId, parsed.data)
     await processMatch(row.matchId, parsed.data, { post: false })
+    await runAlerts(row.matchId, parsed.data, { post: false })
     touched++
   }
   return touched

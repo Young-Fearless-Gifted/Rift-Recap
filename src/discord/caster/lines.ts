@@ -7,6 +7,7 @@
  * losing squad gets encouragement rather than a punchline.
  *
  * Placeholders: {name} {champ} {kda} {score} {duo} {record} {lineup}
+ *               {kills} {rank} {queue} {value} {label}
  */
 export type LineEvent =
   | 'MVP'
@@ -16,6 +17,11 @@ export type LineEvent =
   | 'FULL_SQUAD_LOSS'
   | 'DUO_CROWN'
   | 'BEST_FIVE'
+  | 'PENTAKILL'
+  | 'QUADRAKILL'
+  | 'RANK_UP'
+  | 'RECORD'
+  | 'MILESTONE'
 
 export const LINES: Record<LineEvent, readonly string[]> = {
   MVP: [
@@ -61,6 +67,36 @@ export const LINES: Record<LineEvent, readonly string[]> = {
     'Best Five: {lineup}. {record} with all of them on the map.',
     'The lineup to beat is {lineup} — {record} together.',
     'When it is {lineup}, it is {record}. That is the Best Five.',
+  ],
+  PENTAKILL: [
+    'PENTAKILL. {name} on {champ} — all five, one at a time.',
+    '{name} just took the whole team. PENTAKILL on {champ}.',
+    'FIVE. {name} on {champ} and nobody was left standing.',
+    'Count them. {name} with a PENTAKILL on {champ}.',
+  ],
+  QUADRAKILL: [
+    'QUADRAKILL for {name} on {champ}. So close to all five.',
+    '{name} goes four deep on {champ}. QUADRAKILL.',
+    'Four down to {name} on {champ}. What a sequence.',
+    'QUADRAKILL. {name} was not sharing on {champ}.',
+  ],
+  RANK_UP: [
+    'RANK UP. {name} is {rank} in {queue}. Straight up the ladder.',
+    '{name} just hit {rank} in {queue}. Earned.',
+    'New peak for {name}: {rank} in {queue}.',
+    'Promotion for {name} — {rank} in {queue}. Keep it rolling.',
+  ],
+  RECORD: [
+    'NEW SERVER RECORD. {name}: {value} — {label}.',
+    'Into the record books. {name} sets {label} at {value}.',
+    '{label} belongs to {name} now. {value}.',
+    'Record broken. {name} with {value} for {label}.',
+  ],
+  MILESTONE: [
+    '{name} just reached {label}. That is a milestone.',
+    'Milestone unlocked: {name}, {label}.',
+    'Put it on the board — {name} hits {label}.',
+    '{label} for {name}. One for the history books.',
   ],
 }
 

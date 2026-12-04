@@ -1,5 +1,6 @@
-import { REGIONAL, baseUrl, type RoutingValue } from './routing.ts'
-import { matchIdList, riotAccount, type LeagueEntry, type RiotAccount } from './schemas.ts'
+import { z } from 'zod'
+import { PLATFORM, REGIONAL, baseUrl, type RoutingValue } from './routing.ts'
+import { leagueEntry, matchIdList, riotAccount, type LeagueEntry, type RiotAccount } from './schemas.ts'
 import type { RateLimiter } from './rateLimiter.ts'
 
 /** A non-2xx response from Riot, with a hint about the usual cause. */
@@ -89,7 +90,15 @@ export class RiotClient {
     throw new Error('RiotClient.getTftMatch not implemented — TFT is out of scope for now')
   }
 
-  async getLeagueEntries(_puuid: string): Promise<LeagueEntry[]> {
-    throw new Error('RiotClient.getLeagueEntries not implemented — M2')
+  /**
+   * Every ranked queue this player has entries in.
+   *
+   * Entries come straight from the PUUID: Riot retired the summoner-id hop, so
+   * this is one `na1` call per player, not two. Unknown queues are returned as
+   * they are — the caller picks the ones it tracks.
+   */
+  async getLeagueEntries(puuid: string): Promise<LeagueEntry[]> {
+    const path = `/lol/league/v4/entries/by-puuid/${encodeURIComponent(puuid)}`
+    return z.array(leagueEntry).parse(await this.request(PLATFORM, path))
   }
 }

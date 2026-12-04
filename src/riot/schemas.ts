@@ -15,7 +15,9 @@ export const matchIdList = z.array(z.string())
 
 export const leagueEntry = z.object({
   queueType: z.string(),
+  /** Riot's own vocabulary — stored as String so a new tier never breaks a write. */
   tier: z.string(),
+  /** Division, I-IV. Riot calls it `rank`. */
   rank: z.string(),
   leaguePoints: z.number(),
 })
@@ -78,6 +80,10 @@ export const matchSummary = z.object({
         dragonKills: z.number(),
         baronKills: z.number(),
         turretTakedowns: z.number(),
+
+        /** Highlight alerts read these directly — no challenges block needed. */
+        pentaKills: z.number(),
+        quadraKills: z.number(),
       }),
     ),
   }),

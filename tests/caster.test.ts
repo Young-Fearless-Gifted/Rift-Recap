@@ -11,7 +11,20 @@ describe('caster lines', () => {
   })
 
   it('only uses placeholders the report actually supplies', () => {
-    const allowed = new Set(['name', 'champ', 'kda', 'score', 'duo', 'record', 'lineup'])
+    const allowed = new Set([
+      'name',
+      'champ',
+      'kda',
+      'score',
+      'duo',
+      'record',
+      'lineup',
+      'kills',
+      'rank',
+      'queue',
+      'value',
+      'label',
+    ])
     for (const event of EVENTS) {
       for (const line of LINES[event]) {
         for (const match of line.matchAll(/\{(\w+)\}/g)) {

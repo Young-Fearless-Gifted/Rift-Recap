@@ -6,6 +6,7 @@ import { riot } from '../riot/riot.ts'
 import { matchSummary } from '../riot/schemas.ts'
 import { recordPerformances } from './performances.ts'
 import { processMatch } from './processMatch.ts'
+import { runAlerts } from '../features/alerts.ts'
 import { TRACKED_QUEUE_IDS } from './squad.ts'
 
 /** How far back a single poll looks. Five covers a long session between polls. */
@@ -67,6 +68,7 @@ export async function pollPlayer(puuid: string): Promise<PollResult> {
     if (scored > 0) {
       logger.debug({ matchId, scored }, 'scored linked players')
       await processMatch(matchId, match, { post: true })
+      await runAlerts(matchId, match, { post: true })
     }
 
     // Everyone linked who played in this game becomes Active, not just whoever

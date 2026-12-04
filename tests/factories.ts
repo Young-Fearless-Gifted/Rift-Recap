@@ -20,6 +20,8 @@ export function participant(overrides: Partial<MatchParticipant> = {}): MatchPar
     dragonKills: 0,
     baronKills: 0,
     turretTakedowns: 0,
+    pentaKills: 0,
+    quadraKills: 0,
     ...overrides,
   }
 }

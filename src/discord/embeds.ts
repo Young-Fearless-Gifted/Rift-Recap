@@ -264,3 +264,123 @@ export function stackEmbed(view: StackView): EmbedBuilder {
     )
     .setFooter({ text: 'Performance scores, averaged across every Full Squad game' })
 }
+
+export interface HighlightView {
+  readonly emoji: string
+  readonly heading: string
+  readonly casterLine: string
+  /** Short supporting facts, e.g. the champion and KDA. */
+  readonly detail: string | null
+}
+
+/** A single celebratory moment, posted on its own right after the game. */
+export function highlightAlert(view: HighlightView): EmbedBuilder {
+  return new EmbedBuilder()
+    .setTitle(`${view.emoji} ${view.heading}`)
+    .setDescription([view.casterLine, view.detail].filter((part) => part !== null).join('\n\n'))
+    .setColor(0xfbbf24)
+}
+
+export interface RecordRowView {
+  readonly label: string
+  readonly gameName: string
+  readonly value: string
+  readonly setAt: Date
+}
+
+export interface RecordsView {
+  readonly rows: readonly RecordRowView[]
+}
+
+/** The hall of fame. Bests only — there is no row here for a worst anything. */
+export function recordsEmbed(view: RecordsView): EmbedBuilder {
+  if (view.rows.length === 0) {
+    return new EmbedBuilder()
+      .setTitle('📜 Server Records')
+      .setDescription('No records yet. They get set as tracked games come in.')
+      .setColor(0x94a3b8)
+  }
+
+  return new EmbedBuilder()
+    .setTitle('📜 Server Records')
+    .setColor(0xf59e0b)
+    .addFields(
+      view.rows.map((row) => ({
+        name: row.label,
+        value: `**${row.value}** · ${row.gameName}`,
+        inline: false,
+      })),
+    )
+    .setFooter({ text: 'Current holders · performance scores are per game' })
+}
+
+/** Milestones are newest-first on the card, and capped so the field cannot overflow. */
+const MILESTONE_DISPLAY_LIMIT = 6
+
+export interface ProfileView {
+  readonly gameName: string
+  readonly tagLine: string
+  readonly games: number
+  readonly wins: number
+  readonly losses: number
+  readonly avgScore: number
+  readonly mvps: number
+  readonly signatureChamp: { readonly champion: string; readonly games: number; readonly avgScore: number } | null
+  readonly signatureMinGames: number
+  readonly badges: readonly { readonly label: string; readonly emoji: string; readonly count: number }[]
+  readonly milestones: readonly string[]
+  readonly ranks: readonly { readonly queue: string; readonly rank: string; readonly lp: number }[]
+}
+
+/** One player's own card. Nothing on it compares them to another player. */
+export function profileEmbed(view: ProfileView): EmbedBuilder {
+  const signature = view.signatureChamp
+    ? `**${view.signatureChamp.champion}** — ${view.signatureChamp.avgScore.toFixed(1)} avg over ${view.signatureChamp.games} games`
+    : `No signature champ yet — it needs ${view.signatureMinGames} games on one champion.`
+
+  const badges =
+    view.badges.length === 0
+      ? 'No badges yet.'
+      : view.badges.map((badge) => `${badge.emoji} ${badge.label} ×${badge.count}`).join('\n')
+
+  const embed = new EmbedBuilder()
+    .setTitle(`${view.gameName}#${view.tagLine}`)
+    .setDescription(
+      [
+        `${view.games} tracked game${view.games === 1 ? '' : 's'} · ${view.wins}W ${view.losses}L`,
+        `**Signature champ**\n${signature}`,
+      ].join('\n\n'),
+    )
+    .setColor(0x818cf8)
+    .addFields(
+      { name: 'Average score', value: view.avgScore.toFixed(1), inline: true },
+      { name: 'MVPs', value: String(view.mvps), inline: true },
+    )
+
+  if (view.ranks.length > 0) {
+    embed.addFields({
+      name: 'Rank',
+      value: view.ranks.map((rank) => `${rank.queue}: ${rank.rank} · ${rank.lp} LP`).join('\n'),
+      inline: false,
+    })
+  }
+
+  embed.addFields({ name: 'Badges earned', value: badges, inline: false })
+
+  if (view.milestones.length > 0) {
+    // First win on a champion fires once per champion, so this list grows without
+    // bound. Discord rejects a field over 1024 characters, so show the newest few.
+    const newest = [...view.milestones].slice(-MILESTONE_DISPLAY_LIMIT).reverse()
+    const hidden = view.milestones.length - newest.length
+
+    embed.addFields({
+      name: 'Milestones',
+      value: [...newest, hidden > 0 ? `…and ${hidden} more` : null]
+        .filter((line) => line !== null)
+        .join('\n'),
+      inline: false,
+    })
+  }
+
+  return embed.setFooter({ text: 'Performance scores, averaged over tracked games' })
+}

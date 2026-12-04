@@ -125,9 +125,18 @@ works end to end.
       started within `POST_FRESHNESS_MS` (3 hours) auto-post, and an existing `squad_games`
       row means already reported — so a `rescore` never re-posts old games. Full Squad mode
       is written and unit-tested but not yet seen live (needs 5 linked players).
-- [ ] **M5 — Duo synergy.** `squad_games`, `/duo`, `/stack`.
-- [ ] **M6 — Highlights, records, milestones.** Alerts, `/records`, `/profile` with signature
-      champs.
+- [x] **M5 — Duo synergy.** ✅ Verified 2026-12-03: `/duo` and `/stack` registered and
+      serving, with both embeds rendered from the 2 real squad games. Pairs come from every 2-combination inside a squad game, counting
+      only players on the squad's own team. A pair needs 3 games together to be crowned, and
+      pairs below an even record are counted but never listed — there is no worst duo.
+      Full Squad has no live data yet (needs 5 linked players).
+- [x] **M6 — Highlights, records, milestones.** ✅ Verified 2026-12-03: 103 tests. Backfill
+      from `matches.raw` set all 4 records, 7 milestones and both players' rank snapshots
+      without one Riot call or one post. `/records` and `/profile` registered and serving. Rank comes from
+      `league/v4/entries/by-puuid` (one `na1` call; Riot retired the summoner-id hop), and is
+      refreshed only after a new ranked game is ingested, never on a poll tick.
+      Promotions post; demotions write a snapshot and post nothing. No live pentakill or
+      rank-up has been seen yet — both paths are unit-tested, not witnessed.
 - [ ] **M7 — Sessions + weekly awards.** Session recap, Sunday awards, `/squad`,
       `/leaderboard`.
 - [ ] **M8 — Deploy.** Running 24/7 on Railway with the personal key.
@@ -161,7 +170,13 @@ src/matches/squad.ts          pure squad rules: tracked queues, sizes, post fres
 src/matches/scoreLeague.ts    percentile scoring, ROLE_WEIGHTS
 src/matches/scoreTft.ts       placement-based scoring
 src/matches/badges.ts         MVP + badge assignment
-src/features/                 highlights, records, milestones, awards
+src/features/awards.ts        weekly awards (M7)
+src/features/alerts.ts        post-match orchestrator: highlights, records, milestones
+src/features/alertRules.ts    pure rules: rank order, multikills, records, milestones
+src/features/highlights.ts    pentakill/quadrakill + rank-up alerts
+src/features/records.ts       server hall of fame, write-before-announce
+src/features/milestones.ts    one-time milestones, write-before-announce
+src/features/rank.ts          rank snapshots + promotion detection (the only extra Riot call)
 src/features/duo.ts           duo + Full Squad queries over squad_games
 src/features/duoRules.ts      pure pair/lineup math: crowning, the no-worst-duo cut
 src/sessions/sessions.ts      30-minute grouping + recap trigger
@@ -173,7 +188,8 @@ src/discord/poster.ts         send an embed to a guild's report channel
 scripts/registerCommands.ts   push command definitions to Discord
 scripts/rescore.ts            recompute scores after a formula change
 scripts/testPost.ts           post one stored game's report, to check the Discord path
-tests/                        limiter, heap, scoring, badges, caster, embeds, squad + duo rules
+tests/                        limiter, heap, scoring, badges, caster, embeds,
+                              squad + duo + alert rules
 tests/fakeClock.ts            controllable clock for limiter tests (not a test file)
 tests/factories.ts            participant/match builders for scoring tests
 ```
