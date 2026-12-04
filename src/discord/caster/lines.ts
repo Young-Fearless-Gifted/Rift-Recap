@@ -1,22 +1,62 @@
 /**
- * Hype-caster templates. Each event type gets 3–5 lines, picked at random so
- * posts don't repeat. Keep every line positive: honor, never shame.
+ * Hype-caster templates. Each event gets several lines, picked at random so
+ * posts don't repeat.
+ *
+ * Every line is positive. There is no line that mocks a score, a death count or
+ * a loss — Riot's policy bans shaming players on any performance metric, and a
+ * losing squad gets encouragement rather than a punchline.
+ *
+ * Placeholders: {name} {champ} {kda} {score}
  */
-export type LineEvent = 'MVP' | 'VISION' | 'DAMAGE' | 'FARM' | 'WIN' | 'LOSS' | 'PENTAKILL' | 'RANK_UP'
+export type LineEvent = 'MVP' | 'WIN' | 'LOSS' | 'FULL_SQUAD_WIN' | 'FULL_SQUAD_LOSS'
 
 export const LINES: Record<LineEvent, readonly string[]> = {
-  MVP: [],
-  VISION: [],
-  DAMAGE: [],
-  FARM: [],
-  WIN: [],
-  LOSS: [],
-  PENTAKILL: [],
-  RANK_UP: [],
+  MVP: [
+    '{name} takes MVP. {kda} on {champ} — absolutely cooking.',
+    'Nobody touched {name} tonight. {kda} on {champ}, {score} out of 10.',
+    '{champ} belonged to {name}. {kda} and the highest score on the squad.',
+    'MVP goes to {name}, and it was not close. {kda} on {champ}.',
+    '{name} put the team on their back. {score} out of 10 on {champ}.',
+  ],
+  WIN: [
+    'Squad takes it. Clean work.',
+    'That is how it is drawn up. Win for the squad.',
+    'Another one in the bag.',
+    'The squad ran it and the squad got it.',
+    'Game, squad. On to the next.',
+  ],
+  LOSS: [
+    'Did not fall their way this time. The squad kept swinging.',
+    'Close one. They will get the next.',
+    'Tough game, plenty to build on.',
+    'Not this one — but the squad showed up.',
+    'They go again. That is what the squad does.',
+  ],
+  FULL_SQUAD_WIN: [
+    'FIVE STACK. Nobody was beating this lineup tonight.',
+    'Full squad, full send, full win.',
+    'All five, all together, all over it.',
+    'The whole roster showed up and the whole roster delivered.',
+  ],
+  FULL_SQUAD_LOSS: [
+    'All five out there. It did not land, but what a lineup.',
+    'Full squad ran it. They will run it again.',
+    'Five stack takes this one on the chin and comes right back.',
+    'The whole crew was in it together. Next one is theirs.',
+  ],
 }
 
 export function pick<T>(lines: readonly T[]): T {
   const line = lines[Math.floor(Math.random() * lines.length)]
   if (line === undefined) throw new Error('pick() called with an empty template list')
   return line
+}
+
+export function fill(template: string, vars: Readonly<Record<string, string>>): string {
+  return template.replace(/\{(\w+)\}/g, (whole, key: string) => vars[key] ?? whole)
+}
+
+/** Pick a line for this event and fill it in. */
+export function casterLine(event: LineEvent, vars: Readonly<Record<string, string>> = {}): string {
+  return fill(pick(LINES[event]), vars)
 }

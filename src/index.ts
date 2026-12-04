@@ -1,12 +1,14 @@
 import { Events, MessageFlags } from 'discord.js'
 import { createDiscordClient } from './discord/client.ts'
 import { commandsByName } from './discord/commands/index.ts'
+import { setPosterClient } from './discord/poster.ts'
 import { env } from './env.ts'
 import { scheduler } from './poller/scheduler.ts'
 import { logger } from './logger.ts'
 
 async function main(): Promise<void> {
   const client = createDiscordClient()
+  setPosterClient(client)
 
   client.once(Events.ClientReady, (ready) => {
     logger.info({ user: ready.user.tag, guilds: ready.guilds.cache.size }, 'Rift Recap online')

@@ -120,8 +120,11 @@ works end to end.
       scored. **Weights are still the doc's starting values — not yet tuned against games
       you remember.** `npm run rescore` recomputes everything from `matches.raw`, so
       changing a weight costs one command and no Riot calls.
-- [ ] **M4 — Caster squad report.** Squad detection, Full Squad mode, caster line templates,
-      auto-posted report.
+- [x] **M4 — Caster squad report.** ✅ Verified 2026-12-03: 56 tests, 2 real flex games
+      detected as squad games, report posted into the server's report channel. Only games
+      started within `POST_FRESHNESS_MS` (3 hours) auto-post, and an existing `squad_games`
+      row means already reported — so a `rescore` never re-posts old games. Full Squad mode
+      is written and unit-tested but not yet seen live (needs 5 linked players).
 - [ ] **M5 — Duo synergy.** `squad_games`, `/duo`, `/stack`.
 - [ ] **M6 — Highlights, records, milestones.** Alerts, `/records`, `/profile` with signature
       champs.
@@ -153,7 +156,8 @@ src/poller/minHeap.ts         hand-written heap + poll intervals
 src/poller/scheduler.ts       poll loop, backoff, Sunday awards job
 src/matches/ingest.ts         poll a player, dedup, store matches.raw
 src/matches/performances.ts   score a stored match, write performances rows
-src/matches/processMatch.ts   queue filter, squad + full-squad detection
+src/matches/processMatch.ts   squad detection, report assembly, posting
+src/matches/squad.ts          pure squad rules: tracked queues, sizes, post freshness
 src/matches/scoreLeague.ts    percentile scoring, ROLE_WEIGHTS
 src/matches/scoreTft.ts       placement-based scoring
 src/matches/badges.ts         MVP + badge assignment
@@ -163,9 +167,11 @@ src/discord/client.ts         the Discord client (Guilds intent only)
 src/discord/commands/         one file per slash command, registered in index.ts
 src/discord/caster/lines.ts   hype-caster templates, random pick
 src/discord/embeds.ts         reports, alerts, recaps
+src/discord/poster.ts         send an embed to a guild's report channel
 scripts/registerCommands.ts   push command definitions to Discord
 scripts/rescore.ts            recompute scores after a formula change
-tests/                        limiter, heap, scoring, badges, sessions
+scripts/testPost.ts           post one stored game's report, to check the Discord path
+tests/                        limiter, heap, scoring, badges, caster, embeds, squad rules
 tests/fakeClock.ts            controllable clock for limiter tests (not a test file)
 tests/factories.ts            participant/match builders for scoring tests
 ```

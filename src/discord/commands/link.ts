@@ -2,6 +2,8 @@ import { MessageFlags, SlashCommandBuilder } from 'discord.js'
 import { Prisma } from '../../generated/client.ts'
 import { prisma } from '../../db.ts'
 import { parseRiotId } from '../../riot/riotId.ts'
+import { reprocessRecent } from '../../matches/processMatch.ts'
+import { scheduler } from '../../poller/scheduler.ts'
 import { riot } from '../../riot/riot.ts'
 import type { Command } from './index.ts'
 
@@ -67,6 +69,13 @@ export const link: Command = {
       }
       throw error
     }
+
+    // Put the new player in front of the poller now, not at the next restart.
+    await scheduler.refresh()
+
+    // Matches stored before this link were deduped away by the poller, so this
+    // player has no rows in them. Score them now; posting stays off.
+    await reprocessRecent()
 
     await interaction.editReply(
       `Linked to **${account.gameName}#${account.tagLine}**. Your ranked games will be recapped from now on.`,

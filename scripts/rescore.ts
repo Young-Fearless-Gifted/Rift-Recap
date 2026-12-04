@@ -1,6 +1,7 @@
 import { prisma } from '../src/db.ts'
 import { logger } from '../src/logger.ts'
 import { recordPerformances } from '../src/matches/performances.ts'
+import { processMatch } from '../src/matches/processMatch.ts'
 import { matchSummary } from '../src/riot/schemas.ts'
 
 /**
@@ -25,8 +26,12 @@ async function main(): Promise<void> {
     }
 
     const written = await recordPerformances(row.matchId, parsed.data)
-    if (written > 0) scored++
-    else skipped++
+    if (written > 0) {
+      await processMatch(row.matchId, parsed.data, { post: false })
+      scored++
+    } else {
+      skipped++
+    }
   }
 
   logger.info({ matches: matches.length, scored, skipped }, 'rescore complete')

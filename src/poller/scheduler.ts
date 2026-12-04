@@ -45,6 +45,15 @@ export class Scheduler {
     return members.length
   }
 
+  /**
+   * Pick up players linked since the heap was built. Without this a /link lands
+   * in the database but stays invisible to the poller until the next restart.
+   */
+  async refresh(): Promise<void> {
+    if (!this.running) return
+    await this.reload()
+  }
+
   /** Rebuild the heap from the database — the single source of poll order. */
   private async reload(): Promise<void> {
     const players = await prisma.player.findMany({

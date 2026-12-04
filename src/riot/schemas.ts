@@ -40,6 +40,20 @@ export const matchSummary = z.object({
     gameStartTimestamp: z.number().optional(),
     /** Seconds. */
     gameDuration: z.number(),
+    teams: z.array(
+      z.object({
+        teamId: z.number(),
+        win: z.boolean(),
+        objectives: z.object({
+          baron: z.object({ kills: z.number() }),
+          dragon: z.object({ kills: z.number() }),
+          tower: z.object({ kills: z.number() }),
+          champion: z.object({ kills: z.number() }),
+          riftHerald: z.object({ kills: z.number() }),
+        }),
+      }),
+    ),
+
     participants: z.array(
       z.object({
         puuid: z.string(),

@@ -5,7 +5,8 @@ import { ACTIVE_POLL_MS, ACTIVE_WINDOW_MS, IDLE_POLL_MS } from '../poller/minHea
 import { riot } from '../riot/riot.ts'
 import { matchSummary } from '../riot/schemas.ts'
 import { recordPerformances } from './performances.ts'
-import { TRACKED_QUEUE_IDS } from './processMatch.ts'
+import { processMatch } from './processMatch.ts'
+import { TRACKED_QUEUE_IDS } from './squad.ts'
 
 /** How far back a single poll looks. Five covers a long session between polls. */
 export const MATCH_FETCH_COUNT = 5
@@ -65,6 +66,7 @@ export async function pollPlayer(puuid: string): Promise<PollResult> {
     const scored = await recordPerformances(matchId, match)
     if (scored > 0) {
       logger.debug({ matchId, scored }, 'scored linked players')
+      await processMatch(matchId, match, { post: true })
     }
 
     // Everyone linked who played in this game becomes Active, not just whoever
