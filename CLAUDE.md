@@ -1,0 +1,171 @@
+# Rift Recap
+
+A Discord bot that watches a friend group's ranked League and TFT games and hypes up how
+everyone played, like an esports caster. One always-on TypeScript process + Postgres.
+
+Full technical design: https://claude.ai/artifact/Pn2GbDG1uMo3ZpbEWJnonm
+
+---
+
+## Riot API policy guardrails — these are not style preferences
+
+Every feature must satisfy all of these. Breaking one can get the API key revoked.
+
+- **Post-game only.** Never surface live or in-game information, and never tell a player
+  what to do in a running game.
+- **Honor, never shame.** Every badge, alert and award is positive. No worst-player callout,
+  no loss streaks, no LP-lost posts, no "most deaths" leaderboard. The MVP is named; nobody
+  else's placement is framed as a ranking.
+- **"Performance score", never a rating.** The 0–10 number scores *one game*. Never label it
+  a player rating, skill rating, MMR or Elo, in code comments, embeds or variable names.
+- **No betting or predictions**, even with fake/joke points.
+- **Opt-in only.** Only players who ran `/link` are tracked. Enemy players are never named
+  or displayed — their stats exist only inside `matches.raw` for lobby percentile math.
+- **No Riot branding** or any implication that Riot endorses this bot.
+
+---
+
+## Commands
+
+```bash
+npm run dev               # run the bot with reload, loading .env
+npm start                 # run the bot (prod: env comes from Railway, not .env)
+npm run typecheck         # tsc --noEmit
+npm test                  # vitest run
+npm run test:watch        # vitest, watch mode
+npm run db:generate       # regenerate the Prisma client after a schema change
+npm run db:migrate        # create + apply a migration (dev)
+npm run db:deploy         # apply migrations (prod)
+npm run db:studio         # browse the database
+npm run commands:register # push slash command definitions to Discord
+npm run rescore           # recompute every performance score after a formula change
+```
+
+Environment lives in `.env`, loaded by Node's native `--env-file` (no `dotenv`
+dependency). Copy `.env.example` to `.env` to start. Required keys: `RIOT_API_KEY`,
+`DISCORD_TOKEN`, `DISCORD_CLIENT_ID`, `DATABASE_URL`; optional `LOG_LEVEL`.
+`src/env.ts` validates all of them at startup, so a missing key fails immediately.
+Never commit `.env`.
+
+---
+
+## Stack decisions already made — don't substitute
+
+| Concern | Choice | Note |
+| --- | --- | --- |
+| Runtime | TypeScript on Node 26 | ESM (`"type": "module"`) |
+| Discord | discord.js v14 | v15 is not stable yet |
+| Database | Postgres (Supabase free tier) | |
+| ORM | Prisma 7 | generator is `prisma-client`, not `prisma-client-js` |
+| DB driver | `@prisma/adapter-pg` + `pg` | Prisma 7 *requires* a driver adapter |
+| Riot client | hand-written on native `fetch` | no axios, no SDK |
+| Rate limiting | hand-written sliding window | **never** install a rate-limit package |
+| Scheduling | hand-written min-heap | **never** install a job-queue package |
+| Tests | Vitest | |
+| Hosting | Railway | needs a long-lived process; Vercel can't host the bot |
+
+The hand-written rate limiter and scheduler are the point of the project. Do not replace them
+with a library, even a better one.
+
+### Prisma 7 specifics
+
+```prisma
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/client"
+}
+```
+
+Import from the generated output path and pass an adapter — not from `@prisma/client`:
+
+```ts
+import { PrismaClient } from './generated/client'
+import { PrismaPg } from '@prisma/adapter-pg'
+const prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL }) })
+```
+
+Pin `prisma` and `@prisma/client` to the same 7.x version. The `prisma` CLI's npm `latest`
+tag points at an 8.0 release candidate; never install it unpinned.
+
+---
+
+## Build plan
+
+Ten milestones. Each ends in something runnable. Don't start the next until the current one
+works end to end.
+
+- [ ] **M0 — Talk to Riot.** Script turns a Riot ID into a PUUID and prints the last 5 match
+      placements. Register the key as a *personal* project the same day: the auto-generated
+      development key expires every 24 hours.
+- [ ] **M1 — Database + `/link`.** Prisma schema (11 tables), Supabase connected, bot online
+      in the server, `/link` persists a player.
+- [ ] **M2 — Rate limiter + poller.** Sliding-window limiter with fake-clock tests, min-heap
+      scheduler, new matches written to `matches` exactly once.
+- [ ] **M3 — Scoring, badges + `/rate`.** Scoring and badge functions with tests; tune the
+      role weights against your own last 10 games.
+- [ ] **M4 — Caster squad report.** Squad detection, Full Squad mode, caster line templates,
+      auto-posted report.
+- [ ] **M5 — Duo synergy.** `squad_games`, `/duo`, `/stack`.
+- [ ] **M6 — Highlights, records, milestones.** Alerts, `/records`, `/profile` with signature
+      champs.
+- [ ] **M7 — Sessions + weekly awards.** Session recap, Sunday awards, `/squad`,
+      `/leaderboard`.
+- [ ] **M8 — Deploy.** Running 24/7 on Railway with the personal key.
+- [ ] **M9 — Show it off.** Next.js leaderboard page, README screenshots, demo video.
+
+Keep the checkboxes current — tick a milestone only when it runs, not when the code is typed.
+
+---
+
+## Layout
+
+```
+prisma/schema.prisma          the 11 tables (M1)
+prisma.config.ts              Prisma 7 CLI config: schema path + DATABASE_URL
+src/index.ts                  starts the Discord client + poller
+src/env.ts                    zod-validated environment
+src/logger.ts                 pino logger
+src/db.ts                     Prisma client + pg adapter singleton
+src/generated/                generated Prisma client (gitignored build artifact)
+src/riot/routing.ts           routing values and base URLs
+src/riot/schemas.ts           zod schemas for Riot responses
+src/riot/client.ts            typed fetch wrappers (account, match, tft-match, league)
+src/riot/rateLimiter.ts       sliding windows, one pair per routing value
+src/poller/minHeap.ts         hand-written heap + poll intervals
+src/poller/scheduler.ts       poll loop, backoff, Sunday awards job
+src/matches/processMatch.ts   queue filter, squad + full-squad detection
+src/matches/scoreLeague.ts    percentile scoring, ROLE_WEIGHTS
+src/matches/scoreTft.ts       placement-based scoring
+src/matches/badges.ts         MVP + badge assignment
+src/features/                 highlights, records, milestones, duo, awards
+src/sessions/sessions.ts      30-minute grouping + recap trigger
+src/discord/commands/         one file per slash command, registered in index.ts
+src/discord/caster/lines.ts   hype-caster templates, random pick
+src/discord/embeds.ts         reports, alerts, recaps
+scripts/registerCommands.ts   push command definitions to Discord
+scripts/rescore.ts            recompute scores after a formula change
+tests/                        limiter, heap, scoring, badges, sessions
+```
+
+Stubs throw `Error('... not implemented — M<n>')` with the milestone that fills them in,
+so `npm run typecheck` and `npm test` pass on the scaffold. `vitest.config.ts` has
+`passWithNoTests: true` — remove it once M2 adds the first tests.
+
+---
+
+## Rules that keep the bot cheap and correct
+
+- **Only `/link` and the poller may call Riot.** Every slash command reads Postgres, so
+  commands answer instantly. If a new command needs a Riot call, that's a design smell.
+- **Dedup before fetching.** Check `matches` for the match ID first, so a 5-stack game costs
+  one match request, not five.
+- **Rate limits are per routing value.** Keep a separate window pair for each (`americas`
+  for account/match, `na1` for league). A personal key allows 20 req/s and 100 req/2min.
+  On a 429, read `Retry-After` and pause only that routing value.
+- **Score against all 10 players in the lobby**, never against the squad only. That's what
+  keeps scores fair as friends rotate in and out.
+- **Store `matches.raw` always.** Re-scoring old games after a formula tweak must stay a
+  one-script job.
+- **Milestones and records fire once.** Write to `milestones` / `records` before announcing.
+- Validate every Riot response and every env var with zod at the boundary. TypeScript types
+  alone don't catch a shape change in Riot's JSON.

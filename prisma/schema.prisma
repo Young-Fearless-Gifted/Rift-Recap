@@ -1,0 +1,16 @@
+// Rift Recap — database schema.
+//
+// Prisma 7: no connection URL lives here. The CLI reads it from prisma.config.ts
+// and the app passes it through the pg driver adapter in src/db.ts.
+//
+// The 11 tables land in M1: guilds, players, guild_members, matches, performances,
+// squad_games, rank_snapshots, records, milestones, sessions, session_matches.
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated"
+}
+
+datasource db {
+  provider = "postgresql"
+}

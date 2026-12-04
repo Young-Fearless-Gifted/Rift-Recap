@@ -155,3 +155,6 @@ vite.config.ts.timestamp-*
 .nx/cache
 .nx/workspace-data
 .nx/migrate-runs
+
+# Prisma generated client (build artifact, regenerated from schema.prisma)
+src/generated/
