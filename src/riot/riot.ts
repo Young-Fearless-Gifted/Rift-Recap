@@ -1,8 +1,8 @@
 import { env } from '../env.ts'
 import { RiotClient } from './client.ts'
+import { RateLimiter } from './rateLimiter.ts'
 
-/**
- * The single Riot client. M2 passes the rate limiter in here; until then the
- * only caller is /link, which makes one request per invocation.
- */
-export const riot = new RiotClient(env.RIOT_API_KEY)
+/** One limiter for the whole process: it is what keeps us inside Riot's budget. */
+export const limiter = new RateLimiter()
+
+export const riot = new RiotClient(env.RIOT_API_KEY, limiter)

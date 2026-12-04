@@ -112,8 +112,9 @@ works end to end.
       bot online, `/link` and `/setchannel` write real rows. Direct connection (IPv6) is in
       use; if Railway turns out to be IPv4-only in M8, switch DATABASE_URL to the session
       pooler — no code change.
-- [ ] **M2 — Rate limiter + poller.** Sliding-window limiter with fake-clock tests, min-heap
-      scheduler, new matches written to `matches` exactly once.
+- [x] **M2 — Rate limiter + poller.** ✅ Verified 2026-12-03: limiter + heap under 17 tests,
+      poller ingested 5 real matches, a second poll cost one request and stored nothing.
+      `/live` forces an immediate check.
 - [ ] **M3 — Scoring, badges + `/rate`.** Scoring and badge functions with tests; tune the
       role weights against your own last 10 games.
 - [ ] **M4 — Caster squad report.** Squad detection, Full Squad mode, caster line templates,
@@ -140,24 +141,28 @@ src/env.ts                    zod-validated environment
 src/logger.ts                 pino logger
 src/db.ts                     Prisma client + pg adapter singleton
 src/generated/                generated Prisma client (gitignored build artifact)
+src/riot/riot.ts              the shared RiotClient + RateLimiter singletons
 src/riot/routing.ts           routing values and base URLs
 src/riot/schemas.ts           zod schemas for Riot responses
 src/riot/client.ts            typed fetch wrappers (account, match, tft-match, league)
 src/riot/rateLimiter.ts       sliding windows, one pair per routing value
 src/poller/minHeap.ts         hand-written heap + poll intervals
 src/poller/scheduler.ts       poll loop, backoff, Sunday awards job
+src/matches/ingest.ts         poll a player, dedup, store matches.raw
 src/matches/processMatch.ts   queue filter, squad + full-squad detection
 src/matches/scoreLeague.ts    percentile scoring, ROLE_WEIGHTS
 src/matches/scoreTft.ts       placement-based scoring
 src/matches/badges.ts         MVP + badge assignment
 src/features/                 highlights, records, milestones, duo, awards
 src/sessions/sessions.ts      30-minute grouping + recap trigger
+src/discord/client.ts         the Discord client (Guilds intent only)
 src/discord/commands/         one file per slash command, registered in index.ts
 src/discord/caster/lines.ts   hype-caster templates, random pick
 src/discord/embeds.ts         reports, alerts, recaps
 scripts/registerCommands.ts   push command definitions to Discord
 scripts/rescore.ts            recompute scores after a formula change
 tests/                        limiter, heap, scoring, badges, sessions
+tests/fakeClock.ts            controllable clock for limiter tests (not a test file)
 ```
 
 Stubs throw `Error('... not implemented — M<n>')` with the milestone that fills them in,

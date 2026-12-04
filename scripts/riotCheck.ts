@@ -1,4 +1,5 @@
 import { RiotApiError, RiotClient } from '../src/riot/client.ts'
+import { RateLimiter } from '../src/riot/rateLimiter.ts'
 import { parseRiotId } from '../src/riot/riotId.ts'
 import { matchSummary } from '../src/riot/schemas.ts'
 
@@ -32,7 +33,7 @@ async function main(): Promise<void> {
   }
 
   const { gameName, tagLine } = parseRiotId(argument)
-  const client = new RiotClient(apiKey)
+  const client = new RiotClient(apiKey, new RateLimiter())
 
   const account = await client.getAccountByRiotId(gameName, tagLine)
   console.log(`${account.gameName}#${account.tagLine}`)

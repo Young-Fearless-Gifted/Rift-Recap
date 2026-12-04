@@ -2,6 +2,7 @@ import { Events, MessageFlags } from 'discord.js'
 import { createDiscordClient } from './discord/client.ts'
 import { commandsByName } from './discord/commands/index.ts'
 import { env } from './env.ts'
+import { scheduler } from './poller/scheduler.ts'
 import { logger } from './logger.ts'
 
 async function main(): Promise<void> {
@@ -38,8 +39,14 @@ async function main(): Promise<void> {
   })
 
   await client.login(env.DISCORD_TOKEN)
+  await scheduler.start()
 
-  // M2: rebuild the poll heap from players.next_poll_at and start the scheduler.
+  const shutdown = (): void => {
+    scheduler.stop()
+    void client.destroy()
+  }
+  process.once('SIGINT', shutdown)
+  process.once('SIGTERM', shutdown)
 }
 
 main().catch((error: unknown) => {

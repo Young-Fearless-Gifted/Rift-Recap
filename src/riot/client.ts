@@ -36,23 +36,24 @@ export class RiotApiError extends Error {
  * Only /link and the poller may use this. Slash commands read Postgres.
  */
 export class RiotClient {
-  /**
-   * `limiter` is optional only until M2 makes it real: the M0 check script makes
-   * a handful of requests by hand. Make it required once the limiter works.
-   */
   constructor(
     private readonly apiKey: string,
-    private readonly limiter?: RateLimiter,
+    private readonly limiter: RateLimiter,
   ) {}
 
   private async request(routing: RoutingValue, path: string): Promise<unknown> {
-    await this.limiter?.acquire(routing)
+    await this.limiter.acquire(routing)
 
     const response = await fetch(`${baseUrl(routing)}${path}`, {
       headers: { 'X-Riot-Token': this.apiKey },
     })
 
     if (!response.ok) {
+      if (response.status === 429) {
+        // Honour Riot's own backoff, and pause only this routing value.
+        const retryAfter = Number(response.headers.get('retry-after'))
+        this.limiter.penalize(routing, Number.isFinite(retryAfter) ? retryAfter : 1)
+      }
       const body = await response.text().catch(() => '')
       throw new RiotApiError(response.status, path, body)
     }

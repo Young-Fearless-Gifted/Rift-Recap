@@ -34,6 +34,10 @@ export const matchSummary = z.object({
   }),
   info: z.object({
     queueId: z.number(),
+    /** Epoch ms. Always present. */
+    gameCreation: z.number(),
+    /** Epoch ms. Present on modern matches; falls back to gameCreation. */
+    gameStartTimestamp: z.number().optional(),
     /** Seconds. */
     gameDuration: z.number(),
     participants: z.array(
