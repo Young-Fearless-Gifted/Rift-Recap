@@ -55,6 +55,19 @@ describe('squadReport', () => {
     expect(data.title).toContain('FULL SQUAD')
   })
 
+  it('names a Ranked 5s five-stack THE FIVE, not FULL SQUAD', () => {
+    // Queue 710 is premade-only, so five linked players is the queue's entry
+    // requirement; calling it FULL SQUAD would celebrate the obvious.
+    const data = squadReport(view({ queueId: 710, isFullSquad: true })).toJSON()
+    expect(data.title).toBe('⚔️ THE FIVE — Ranked 5s — WIN (32:34)')
+    expect(data.title).not.toContain('FULL SQUAD')
+  })
+
+  it('still calls a partial Ranked 5s squad a squad', () => {
+    const data = squadReport(view({ queueId: 710, isFullSquad: false })).toJSON()
+    expect(data.title).toBe('⚔️ SQUAD — Ranked 5s — WIN (32:34)')
+  })
+
   it('lists the squad highest score first with their awards', () => {
     const data = squadReport(view()).toJSON()
     expect(data.description).toContain('**7.3** · fumu')

@@ -96,7 +96,8 @@ tag points at an 8.0 release candidate; never install it unpinned.
 
 ## Build plan
 
-**Current scope: League of Legends only.** TFT is deferred until League works end to end.
+**Current scope: League of Legends only** — ranked solo (`420`), flex (`440`) and Ranked 5s
+(`710`). TFT is deferred until League works end to end.
 Its stubs (`src/matches/scoreTft.ts`, the TFT branches in highlights, the TFT queue id)
 stay unimplemented — leave them alone rather than filling them in opportunistically.
 
@@ -261,6 +262,22 @@ so `npm run typecheck` and `npm test` pass as the project fills out.
   On a 429, read `Retry-After` and pause only that routing value.
 - **Score against all 10 players in the lobby**, never against the squad only. That's what
   keeps scores fair as friends rotate in and out.
+- **Ranked 5s is queue `710`, `RANKED_PREMADE_5x5`, and Riot does not publish it.** It is
+  absent from `queues.json` (which does list `700` SR Clash and `720` ARAM Clash), so the id
+  comes from live `match-v5` and `league-v4` responses. It is a third LP ladder, separate from
+  solo and flex, and `RANKED_QUEUES` in `src/features/rank.ts` must list it or `/profile`,
+  rank-up alerts and Biggest Climb silently ignore it. Because the queue is premade-only, a
+  five-stack there is the entry requirement rather than an achievement, so its report is
+  titled `THE FIVE` instead of borrowing `FULL SQUAD`.
+- **An untracked queue leaves no trace.** `ingest.ts` drops a game whose `queueId` is not in
+  `TRACKED_QUEUE_IDS` before storing it, logging at `debug`. Nineteen Ranked 5s games were
+  invisible this way until 2026-12-04. When a new queue appears, check for it with
+  `matches/by-puuid/.../ids?queue=<id>` rather than trusting the logs.
+- **Never run two bot processes.** Both hold a gateway session, Discord delivers every
+  interaction to both, and whichever loses the `deferReply` race logs `10062 Unknown
+  interaction` while the user sees the command work fine. A tiny `ageMs` in that error means a
+  duplicate instance, not a slow handler. It also doubles Riot polling and races the squad
+  report's dedup check. After a restart, confirm with `pgrep -fl "tsx watch .*src/index.ts"`.
 - **Store `matches.raw` always.** Re-scoring old games after a formula tweak must stay a
   one-script job.
 - **Milestones, records, recaps and awards fire once.** Write the row — `milestones`,

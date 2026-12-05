@@ -1,5 +1,6 @@
 import { EmbedBuilder } from 'discord.js'
 import { BADGES, MVP, type BadgeKey } from '../matches/badges.ts'
+import { TRACKED_QUEUE_IDS } from '../matches/squad.ts'
 
 export interface RateView {
   readonly gameName: string
@@ -24,6 +25,7 @@ export interface RateView {
 const QUEUE_NAMES: Record<number, string> = {
   420: 'Ranked Solo/Duo',
   440: 'Ranked Flex',
+  710: 'Ranked 5s',
 }
 
 const pct = (value: number): string => `${Math.round(value * 100)}%`
@@ -107,7 +109,14 @@ const award = (member: SquadMemberView): string => {
  */
 export function squadReport(view: SquadReportView): EmbedBuilder {
   const queue = QUEUE_NAMES[view.queueId] ?? `Queue ${view.queueId}`
-  const heading = view.isFullSquad ? '⚔️ FULL SQUAD' : '⚔️ SQUAD'
+  // Ranked 5s is premade-only, so a five-stack there is the queue's entry
+  // requirement rather than something the squad pulled off. It gets its own
+  // heading instead of borrowing FULL SQUAD's.
+  const heading = !view.isFullSquad
+    ? '⚔️ SQUAD'
+    : view.queueId === TRACKED_QUEUE_IDS.RANKED_5S
+      ? '⚔️ THE FIVE'
+      : '⚔️ FULL SQUAD'
 
   const objectives = [
     `${view.teamKills}/${view.teamDeaths}/${view.teamAssists}`,

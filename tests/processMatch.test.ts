@@ -38,6 +38,6 @@ describe('squad thresholds', () => {
   })
 
   it('tracks only ranked League queues', () => {
-    expect(Object.values(TRACKED_QUEUE_IDS)).toEqual([420, 440])
+    expect(Object.values(TRACKED_QUEUE_IDS)).toEqual([420, 440, 710])
   })
 })

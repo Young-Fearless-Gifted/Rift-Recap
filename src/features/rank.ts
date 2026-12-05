@@ -11,11 +11,16 @@ import { riot } from '../riot/riot.ts'
 import { isPromotion, type RankPosition } from './alertRules.ts'
 
 /** Riot's queueType values for the queues this bot tracks. */
-export const RANKED_QUEUES = ['RANKED_SOLO_5x5', 'RANKED_FLEX_SR'] as const
+export const RANKED_QUEUES = [
+  'RANKED_SOLO_5x5',
+  'RANKED_FLEX_SR',
+  'RANKED_PREMADE_5x5',
+] as const
 
 export const QUEUE_LABELS: Record<string, string> = {
   RANKED_SOLO_5x5: 'Ranked Solo/Duo',
   RANKED_FLEX_SR: 'Ranked Flex',
+  RANKED_PREMADE_5x5: 'Ranked 5s',
 }
 
 export interface Promotion {

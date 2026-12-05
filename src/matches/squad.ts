@@ -7,6 +7,12 @@
 export const TRACKED_QUEUE_IDS = {
   RANKED_SOLO: 420,
   RANKED_FLEX: 440,
+  /**
+   * Ranked 5s — Riot's premade-only queue, `RANKED_PREMADE_5x5`, on its own LP
+   * ladder. It is absent from Riot's published `queues.json`; the id is taken
+   * from live match-v5 and league-v4 responses.
+   */
+  RANKED_5S: 710,
 } as const
 
 /** A squad is 2+ linked members of one server on the same team. */
