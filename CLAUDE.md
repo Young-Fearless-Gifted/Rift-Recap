@@ -371,6 +371,16 @@ so `npm run typecheck` and `npm test` pass as the project fills out.
   `channel.send` take the same payload through different option types. A command that
   renders a container must `deferReply()` first when its container awaits a Data Dragon
   version — `/rate` used to answer with `reply()` and had to change.
+- **A container may hold 40 components, nested ones counted.** A card whose rows
+  each get a section pays section + text + thumbnail per row, and going over does not
+  degrade the card — Discord rejects the whole message and the command answers
+  `Invalid Form Body`. `/squad` cost 6 a player on a base of 5 and broke silently the
+  day a sixth person linked. `squadTableContainer` now builds the portrait version,
+  counts it with `countComponents`, and falls back to one text block for everyone if it
+  does not fit: never drop a member to make room, drop the pictures. Rows joined into a
+  single `text()` with newlines cost one component however many there are, which is why
+  `/records`, `/leaderboard` and `/duo` never hit this. `tests/componentBudget.test.ts`
+  pins every growing card against the limit.
 - **Two surfaces must never open with the same heading.** `/rate` and `/profile` both
   led with `## name#tag` and were indistinguishable in a channel; `/rate` now says
   `Last Game — name#tag`. The check is cheap: `npm run preview` writes every container

@@ -67,6 +67,26 @@ const gap = (): SeparatorBuilder =>
  * portrait. The performance score is present but no longer the first thing on
  * the line — leading with it made the post read like a report card.
  */
+/**
+ * Discord refuses a message whose components exceed this, counting every
+ * nested one and the container itself. A card that grows with the roster has
+ * to be measured, not estimated: `/squad` cost 6 components a player on a
+ * base of 5 and went over the moment a sixth person linked — the command
+ * answered "Invalid Form Body" for every member of that server.
+ */
+export const MAX_COMPONENTS = 40
+
+/** Count a built component and everything nested inside it. */
+export function countComponents(node: unknown): number {
+  if (Array.isArray(node)) return node.reduce<number>((n, child) => n + countComponents(child), 0)
+  if (node === null || typeof node !== 'object') return 0
+
+  const record = node as Record<string, unknown>
+  let total = typeof record['type'] === 'number' ? 1 : 0
+  for (const key of ['components', 'accessory']) total += countComponents(record[key])
+  return total
+}
+
 export async function squadReportContainer(view: SquadReportView): Promise<ContainerBuilder> {
   const version = await dataDragonVersion()
   const result = view.win ? 'WIN' : 'LOSS'
@@ -195,34 +215,43 @@ export async function squadTableContainer(view: {
 }): Promise<ContainerBuilder> {
   const version = await dataDragonVersion()
 
-  const container = new ContainerBuilder()
-    .setAccentColor(COLORS.milestone)
-    .addTextDisplayComponents(
-      text('## 📋 Squad'),
-      text('-# Tracked games this season'),
+  const header = (): ContainerBuilder =>
+    new ContainerBuilder()
+      .setAccentColor(COLORS.milestone)
+      .addTextDisplayComponents(
+        text('## 📋 Squad'),
+        text('-# Tracked games this season'),
+      )
+      .addSeparatorComponents(divider())
+
+  const footer = (container: ContainerBuilder): ContainerBuilder =>
+    container.addTextDisplayComponents(
+      text('-# Ordered by games played · performance scores are per game'),
     )
-    .addSeparatorComponents(divider())
 
   if (view.rows.length === 0) {
-    return container.addTextDisplayComponents(
+    return header().addTextDisplayComponents(
       text('Nobody has linked an account here yet. Run `/link` to start.'),
     )
   }
 
-  for (const player of view.rows) {
+  const headline = (player: SquadRowView): string => {
     const mvps = player.mvps > 0 ? ` · ${player.mvps} MVP${player.mvps === 1 ? '' : 's'}` : ''
-    const lines = [
-      text(`**${player.gameName}** · ${player.games} game${player.games === 1 ? '' : 's'}`),
-      text(
-        `${winLoss(player.wins, player.losses)} · ${winRate(player.wins, player.losses)}${mvps}`,
-      ),
-      text(`-# \`${scoreBar(player.avgScore)}\` ${score(player.avgScore)} average`),
-    ]
+    return (
+      `**${player.gameName}** · ${player.games} game${player.games === 1 ? '' : 's'}\n` +
+      `${winLoss(player.wins, player.losses)} · ${winRate(player.wins, player.losses)}${mvps}\n` +
+      `-# \`${scoreBar(player.avgScore)}\` ${score(player.avgScore)} average`
+    )
+  }
 
+  // A portrait beside every name is the layout worth having, so try it first
+  // and measure the result rather than trusting a sum written by hand.
+  const portraits = header()
+  for (const player of view.rows) {
     if (player.topChampion) {
-      container.addSectionComponents(
+      portraits.addSectionComponents(
         new SectionBuilder()
-          .addTextDisplayComponents(...lines)
+          .addTextDisplayComponents(text(headline(player)))
           .setThumbnailAccessory(
             new ThumbnailBuilder({
               media: { url: championIconUrlAt(version, player.topChampion) },
@@ -231,14 +260,17 @@ export async function squadTableContainer(view: {
           ),
       )
     } else {
-      container.addTextDisplayComponents(...lines)
+      portraits.addTextDisplayComponents(text(headline(player)))
     }
-
-    container.addSeparatorComponents(gap())
   }
+  footer(portraits)
 
-  return container.addTextDisplayComponents(
-    text('-# Ordered by games played · performance scores are per game'),
+  if (countComponents(portraits.toJSON()) <= MAX_COMPONENTS) return portraits
+
+  // Too many players for a picture each. Everyone still gets a row: a squad
+  // table that drops members is worse than one without portraits.
+  return footer(
+    header().addTextDisplayComponents(text(view.rows.map(headline).join('\n\n'))),
   )
 }
 
