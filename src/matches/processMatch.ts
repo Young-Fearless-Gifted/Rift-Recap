@@ -14,7 +14,8 @@ import { BADGES, MVP, type BadgeKey } from './badges.ts'
 import { recordPerformances } from './performances.ts'
 import { runAlerts } from '../features/alerts.ts'
 import { recordSessionGame } from '../sessions/sessions.ts'
-import { FULL_SQUAD_SIZE, MIN_SQUAD_SIZE, isFreshEnoughToPost } from './squad.ts'
+import { scoreLobby } from './scoreLeague.ts'
+import { FULL_SQUAD_SIZE, MIN_SQUAD_SIZE, isFreshEnoughToPost, mvpReason } from './squad.ts'
 
 export {
   FULL_SQUAD_SIZE,
@@ -107,7 +108,7 @@ export async function processMatch(
 
 /**
  * Everything a renderer needs for one squad's report, and nothing about how it
- * is drawn. The three renderers all consume this, so a change of surface never
+ * is drawn. Both renderers consume this, so a change of surface never
  * changes what the report says.
  */
 export async function buildSquadReportView(
@@ -151,9 +152,7 @@ export async function buildSquadReportView(
   const win = side[0]?.win ?? false
 
   const mvp = members.find((member) => member.isMvp)
-  const mvpLine = mvp
-    ? `👑 MVP · ${mvp.gameName} went ${mvp.kills}/${mvp.deaths}/${mvp.assists} on ${mvp.champion}`
-    : null
+  const mvpLine = mvp ? `👑 MVP · ${mvp.gameName} on ${mvp.champion} · ${mvpEvidence(match, performances, mvp)}` : null
 
   // The portrait belongs to whoever the report leads with: the MVP, or the
   // top score when no MVP was named.
@@ -214,4 +213,22 @@ export async function reprocessRecent(limit = 20): Promise<number> {
     touched++
   }
   return touched
+}
+
+/**
+ * The MVP's strongest stat, or their KDA when there is none to name. The stat
+ * is read from this game's own numbers, so it stays true even for a row still
+ * holding an older formula's score.
+ */
+function mvpEvidence(
+  match: MatchSummary,
+  performances: readonly { readonly puuid: string; readonly isMvp: boolean }[],
+  mvp: SquadMemberView,
+): string {
+  const kda = `${mvp.kills}/${mvp.deaths}/${mvp.assists}`
+  const row = performances.find((performance) => performance.isMvp)
+  const participant = match.info.participants.find((p) => p.puuid === row?.puuid)
+  const scored = row ? scoreLobby(match).get(row.puuid) : undefined
+  if (!participant || !scored) return kda
+  return mvpReason(scored, participant) ?? kda
 }

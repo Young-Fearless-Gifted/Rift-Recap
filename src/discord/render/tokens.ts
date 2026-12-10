@@ -2,8 +2,8 @@
  * Shared design tokens and formatting. Pure — no Discord, no database, no
  * environment — so every renderer and every test can import it.
  *
- * The three renderers (embed, container, image) must agree on colour, wording
- * and number formatting, or the same game looks like two different games
+ * The two renderers (embed, container) must agree on colour, wording and
+ * number formatting, or the same game looks like two different games
  * depending on which surface posted it. Everything visual lives here.
  */
 
@@ -23,18 +23,6 @@ export const COLORS = {
 
 export const resultColor = (win: boolean): number => (win ? COLORS.win : COLORS.loss)
 
-/** Hex strings for the image renderer, which paints rather than tints. */
-export const INK = {
-  bg: '#0d1117',
-  panel: '#161b22',
-  line: '#30363d',
-  text: '#e6edf3',
-  dim: '#8b949e',
-  faint: '#6e7681',
-  win: '#3fb950',
-  loss: '#8b949e',
-  gold: '#d4a72c',
-} as const
 
 /** A recorded contribution suited to the player's role. */
 export function gameContribution(game: {
@@ -83,22 +71,6 @@ export const winLoss = (wins: number, losses: number): string => `${wins}W ${los
 
 export const winRate = (wins: number, losses: number): string =>
   wins + losses === 0 ? '—' : `${Math.round((wins / (wins + losses)) * 100)}%`
-
-/* ---------------------------------------------------------------- the bar */
-
-const BAR_FULL = '█'
-const BAR_EMPTY = '░'
-
-/**
- * A 0–10 performance score as a short bar.
- *
- * Deliberately coarse: ten cells would invite reading it as a percentage, and
- * the score is not that precise. Five cells say "about this good" and stop.
- */
-export function scoreBar(value: number, cells = 5): string {
-  const filled = Math.max(0, Math.min(cells, Math.round((value / 10) * cells)))
-  return BAR_FULL.repeat(filled) + BAR_EMPTY.repeat(cells - filled)
-}
 
 /* ------------------------------------------------- monospace table helpers */
 
@@ -167,19 +139,3 @@ export const championKey = (championName: string): string =>
 /** Data Dragon portrait URL for a patch already in hand. */
 export const championIconUrlAt = (version: string, championName: string): string =>
   `https://ddragon.leagueoflegends.com/cdn/${version}/img/champion/${championKey(championName)}.png`
-
-/**
- * Text the card font can actually draw.
- *
- * Satori renders a glyph the font lacks as a visible "NO GLYPH" box, so an
- * emoji in a badge label turns into a black rectangle on the card. Embeds and
- * containers keep their emoji — only the painted surface is stripped, and
- * arrows become ASCII rather than vanishing.
- */
-export function plain(text: string): string {
-  return text
-    .replace(/[\u2190-\u21FF]/gu, '->')
-    .replace(/[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{2B00}-\u{2BFF}\u{FE00}-\u{FE0F}]/gu, '')
-    .replace(/\s{2,}/g, ' ')
-    .trim()
-}

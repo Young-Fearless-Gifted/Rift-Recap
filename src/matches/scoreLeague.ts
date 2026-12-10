@@ -318,7 +318,7 @@ function extraStat(
   return roleRank * (1 - SAME_ROLE_WEIGHT) + relativePerformance(value, opponent, floor) * SAME_ROLE_WEIGHT
 }
 
-const objectiveTakedowns = (p: MatchParticipant): number =>
+export const objectiveTakedowns = (p: MatchParticipant): number =>
   p.turretTakedowns + p.dragonKills + p.baronKills
 
 /** Score the completed game using every lobby participant as context. */

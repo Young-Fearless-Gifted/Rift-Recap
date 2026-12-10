@@ -1,16 +1,14 @@
 /**
- * Picks which of the three renderers draws a surface, and falls back when one
- * of them cannot.
+ * Picks which of the two renderers draws a surface, and falls back when the
+ * container cannot.
  *
  * Falling back matters more here than anywhere else in the project: a squad
  * report is written-then-sent behind a freshness window, so a render that
  * throws does not merely look bad, it loses the post for good. Every path ends
- * at an embed, which needs no network, no font and no portrait.
+ * at an embed, which needs no network and no portrait.
  */
-import { AttachmentBuilder } from 'discord.js'
 import { env } from '../../env.ts'
 import { stackPagerRow } from './stackPager.ts'
-import { championStrip, stripNameFor } from './strip.ts'
 import { logger } from '../../logger.ts'
 import type { Post } from '../poster.ts'
 import {
@@ -54,8 +52,8 @@ import {
   squadReportContainer,
   squadTableContainer,
   stackContainer,
+  weeklyAwardsContainer,
 } from './container.ts'
-import { squadReportImage, weeklyAwardsImage } from './image.ts'
 import { championIconUrl } from './champions.ts'
 
 const embedPost = (embed: ReturnType<typeof squadReport>): Post => ({ kind: 'embed', embed })
@@ -76,30 +74,19 @@ async function orEmbed(
 
 export async function renderSquadReport(view: SquadReportView): Promise<Post> {
   const fallback = (): Post => embedPost(squadReport(view))
+  if (env.REPORT_STYLE === 'embed') return fallback()
 
-  switch (env.REPORT_STYLE) {
-    case 'embed':
-      return fallback()
-    case 'container':
-      return orEmbed('squadReport', async () => ({
-        kind: 'container',
-        container: await squadReportContainer(view),
-      }), fallback)
-    case 'image':
-      return orEmbed('squadReport', async () => ({
-        kind: 'image',
-        png: await squadReportImage(view),
-        name: 'squad-report.png',
-      }), fallback)
-  }
+  return orEmbed(
+    'squadReport',
+    async () => ({ kind: 'container', container: await squadReportContainer(view) }),
+    fallback,
+  )
 }
 
 export async function renderSessionRecap(view: SessionRecapView): Promise<Post> {
   const fallback = (): Post => embedPost(sessionRecap(view))
   if (env.REPORT_STYLE === 'embed') return fallback()
 
-  // There is no image form of the recap: a session spans many champions, so
-  // the card would be a list with no art to carry it.
   return orEmbed(
     'sessionRecap',
     async () => ({ kind: 'container', container: sessionRecapContainer(view) }),
@@ -107,11 +94,6 @@ export async function renderSessionRecap(view: SessionRecapView): Promise<Post> 
   )
 }
 
-/**
- * The awards always render as a card. They fire once a week into a channel
- * people actually read, which is exactly where the slowest renderer is worth
- * its quarter-second.
- */
 export async function renderWeeklyAwards(view: WeeklyAwardsView): Promise<Post> {
   const champion = view.rows.find((row) => row.champion)?.champion
   const thumbnailUrl = champion ? await championIconUrl(champion).catch(() => undefined) : undefined
@@ -120,7 +102,7 @@ export async function renderWeeklyAwards(view: WeeklyAwardsView): Promise<Post> 
 
   return orEmbed(
     'weeklyAwards',
-    async () => ({ kind: 'image', png: await weeklyAwardsImage(view), name: 'weekly-awards.png' }),
+    async () => ({ kind: 'container', container: await weeklyAwardsContainer(view) }),
     fallback,
   )
 }
@@ -198,17 +180,7 @@ export async function renderStack(view: StackView): Promise<Post> {
 
   return orEmbed(
     'stack',
-    async () => {
-      const fileName = stripNameFor(view.page)
-      const strip = await championStrip(view.bestFive?.featuredGame?.players ?? [])
-      const container = await stackContainer(view, strip ? fileName : false)
-
-      return {
-        kind: 'container',
-        container,
-        ...(strip ? { files: [new AttachmentBuilder(strip, { name: fileName })] } : {}),
-      }
-    },
+    async () => ({ kind: 'container', container: await stackContainer(view) }),
     fallback,
   )
 }

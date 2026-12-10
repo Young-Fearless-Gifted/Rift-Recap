@@ -230,9 +230,8 @@ src/discord/permissions.ts    pure: what posting needs + the matching invite
 src/discord/commands/         one file per slash command, registered in index.ts
 src/discord/embeds.ts         reports, alerts, recaps (renderer one: embeds)
 src/discord/render/tokens.ts  pure: colour, formatting, queue names, champion keys
-src/discord/render/champions.ts Data Dragon version + portrait URLs and bytes
+src/discord/render/champions.ts Data Dragon version + portrait URLs
 src/discord/render/container.ts renderer two: Components V2
-src/discord/render/image.ts   renderer three: satori -> PNG cards
 src/discord/render/index.ts   picks a renderer from REPORT_STYLE, falls back to embeds
 src/discord/poster.ts         send an embed to a guild's report channel
 scripts/registerCommands.ts   push command definitions to Discord
@@ -240,7 +239,7 @@ scripts/rescore.ts            recompute scores after a formula change
 scripts/backfillMilestones.ts write earned milestone rows silently, after a ladder change
 scripts/roleBaselines.ts      print ROLE_BASELINES from every stored game
 scripts/testPost.ts           post one stored game's report, to check the Discord path
-scripts/preview.ts            render every surface in all three styles, no database
+scripts/preview.ts            render every surface in both styles, no database
 tests/                        limiter, heap, scoring, badges, embeds,
                               squad + duo + alert + session + award rules
 tests/fakeClock.ts            controllable clock for limiter tests (not a test file)
@@ -349,14 +348,12 @@ so `npm run typecheck` and `npm test` pass as the project fills out.
   Milestones (`games`, `wins`, `streak` ladders plus next milestone). Server-wide totals
   sit in the `All five-stack games` footer. When a server has multiple five-player lineups,
   stateless Previous/Next buttons (`render/stackPager.ts`) browse every variant (crowned
-  Best Five first, then by games played, never by worst record), replacing the previous
-  attachment via `attachments: []` and per-page strip filenames (`stripNameFor`). The five
-  champion portraits are **one composed PNG**, not five gallery items: Discord gives no
-  size control over individual media gallery tiles. `render/strip.ts` draws the featured
-  game as one horizontal row ordered from Top on the left to Support on the right, with
-  the player’s name and role below each portrait. The strip cache includes the rendered
-  names and roles. If the strip fails, the gallery and text still show the match lineup,
-  and `Post.files` carries the PNG when available.
+  Best Five first, then by games played, never by worst record). The featured game's five
+  players are **five sections, each with a thumbnail**, ordered Top to Support, the same
+  layout as the squad report. Not a media gallery: Discord gives no size control over
+  gallery tiles. Not a composed PNG either: the bot posts Discord components only, never
+  a rendered picture. `editReplyOptions` still sends `attachments: []` so paging a reply
+  from before that change drops its old picture.
 - **The hall of fame holds ten records, of two kinds.** Seven are the best single game
   anyone has had (score, kills, assists, damage, vision, CS/min, objectives); three are
   career totals that only climb (`MOST_GAMES`, `MOST_MVPS`, `LONGEST_WIN_STREAK`).
@@ -383,10 +380,12 @@ so `npm run typecheck` and `npm test` pass as the project fills out.
 - **After a schema change, run `npm run db:generate`.** `db:migrate` applies the migration
   but leaves the generated client stale, and the failure is a `PrismaClientValidationError`
   at runtime that typecheck does not catch.
-- **A surface is drawn by one of three renderers, chosen by `REPORT_STYLE`.** `embed` is
+- **A surface is drawn by one of two renderers, chosen by `REPORT_STYLE`.** `embed` is
   the fallback and needs no network; `container` (the default) is Components V2, the only
-  layout that puts a champion portrait beside each player; `image` renders a PNG with
-  satori. A V2 message may carry no `content` and no `embeds`, which is why `poster.ts`
+  layout that puts a champion portrait beside each player. **No surface is ever a rendered
+  image.** A satori PNG renderer existed and was removed on 2026-12-10 at the owner's
+  request: every card is a Discord message, so do not bring back satori, a canvas, or an
+  attached picture. A V2 message may carry no `content` and no `embeds`, which is why `poster.ts`
   takes a `Post` rather than an embed. Every renderer reads the same view model, so a
   change of surface never changes what a report says, and every path falls back to an
   embed — a render that throws would otherwise lose the post for good.
@@ -418,12 +417,9 @@ so `npm run typecheck` and `npm test` pass as the project fills out.
   led with `## name#tag` and were indistinguishable in a channel; `/rate` now says
   `Last Game — name#tag`. The check is cheap: `npm run preview` writes every container
   to `preview/*.json`, so the headings can be read side by side.
-- **Nothing drawn on a PNG may contain emoji.** Inter has no emoji glyphs and satori draws
-  a missing glyph as a visible "NO GLYPH" box, so `plain()` strips them on the way to the
-  canvas. Embeds and containers keep theirs.
 - **Data Dragon is not the Riot API.** It is a static CDN with no key and no rate limit, so
-  "only `/link` and the poller may call Riot" does not cover champion portraits. For embeds
-  and containers nothing is fetched at all — the URL goes in the message and Discord loads it.
+  "only `/link` and the poller may call Riot" does not cover champion portraits. Nothing is
+  fetched at all — the URL goes in the message and Discord loads it.
 - **`npm run preview` renders every surface from sample data**, with no database and no Riot
   key. Every command reply is in there too, so a new surface is added to the script in the
   same change that adds it to `container.ts`. It is how the pentakill, rank-up and awards embeds get looked at before they ever

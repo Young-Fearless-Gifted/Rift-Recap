@@ -6,10 +6,8 @@ import {
   padRight,
   queueName,
   resultColor,
-  scoreBar,
   winRate,
   championKey,
-  plain,
 } from '../src/discord/render/tokens.ts'
 
 describe('tokens', () => {
@@ -36,14 +34,6 @@ describe('tokens', () => {
     expect(codeBlock(['a', 'b'])).toBe('```\na\nb\n```')
   })
 
-  it('draws the score bar in proportion and never past its ends', () => {
-    expect(scoreBar(0)).toBe('░░░░░')
-    expect(scoreBar(10)).toBe('█████')
-    expect(scoreBar(5)).toBe('███░░')
-    expect(scoreBar(99)).toBe('█████')
-    expect(scoreBar(-4)).toBe('░░░░░')
-  })
-
   it('separates win and loss by colour', () => {
     expect(resultColor(true)).not.toBe(resultColor(false))
   })
@@ -65,22 +55,5 @@ describe('champion keys', () => {
   it('fixes the keys Riot spells differently', () => {
     expect(championKey('FiddleSticks')).toBe('Fiddlesticks')
     expect(championKey('Wukong')).toBe('MonkeyKing')
-  })
-})
-
-describe('plain', () => {
-  it('strips emoji, which the card font draws as a NO GLYPH box', () => {
-    expect(plain('👑 MVP')).toBe('MVP')
-    expect(plain('🛡 Frontline')).toBe('Frontline')
-    expect(plain('👁 Vision Control')).toBe('Vision Control')
-  })
-
-  it('turns an arrow into ASCII rather than dropping it', () => {
-    expect(plain('Gold IV → Gold II')).toBe('Gold IV -> Gold II')
-  })
-
-  it('leaves the punctuation Inter can actually draw', () => {
-    expect(plain('Ranked 5s · 30:44')).toBe('Ranked 5s · 30:44')
-    expect(plain('bibi — 6.6 average')).toBe('bibi — 6.6 average')
   })
 })

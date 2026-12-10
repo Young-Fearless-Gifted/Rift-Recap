@@ -166,14 +166,7 @@ const award = (member: SquadMemberView): string => {
 export function squadReport(view: SquadReportView): EmbedBuilder {
   const heading = view.heading ?? squadHeading(view.isFullSquad, view.queueId)
 
-  const objectives = [
-    view.dragons > 0 ? `${view.dragons} dragon${view.dragons === 1 ? '' : 's'}` : null,
-    view.barons > 0 ? `${view.barons} baron${view.barons === 1 ? '' : 's'}` : null,
-    view.heralds > 0 ? `${view.heralds} herald${view.heralds === 1 ? '' : 's'}` : null,
-    view.towers > 0 ? `${view.towers} tower${view.towers === 1 ? '' : 's'}` : null,
-  ]
-    .filter((part) => part !== null)
-    .join(' · ')
+  const objectives = objectivesLine(view) ?? ''
 
   // Highest score first; the squad's own order, never a ranking of players.
   const roster = [...view.members].sort((a, b) => b.score - a.score)
@@ -316,13 +309,9 @@ export interface LineupPortrait {
   readonly isMvp?: boolean
 }
 
-export function lineupRoleLabel(role: string | null): string {
-  return role === 'BOTTOM' ? 'ADC' : roleLabel(role) ?? 'Role unavailable'
-}
-
 export function lineupPlayerLine(player: LineupPortrait): string {
   const champion = player.champion === 'MonkeyKing' ? 'Wukong' : player.champion
-  return `${lineupRoleLabel(player.role)} · ${player.gameName} on ${champion}${player.isMvp ? ' (MVP)' : ''}`
+  return `${roleLabel(player.role) ?? 'Role unavailable'} · ${player.gameName} on ${champion}${player.isMvp ? ' (MVP)' : ''}`
 }
 
 export interface StackObjectives {
@@ -357,7 +346,8 @@ export function featuredStackGameDetails(game: FeaturedStackGame): string {
   ].filter(Boolean).join(' · ')
 }
 
-export function featuredStackGameObjectives(objectives?: StackObjectives): string | null {
+/** Team kills and objectives in words. Shared by the squad report and `/stack`. */
+export function objectivesLine(objectives?: StackObjectives): string | null {
   if (!objectives) return null
   const parts = [
     objectives.kills && objectives.kills > 0
@@ -493,7 +483,7 @@ export function stackEmbed(view: StackView): EmbedBuilder {
 
   const game = view.bestFive?.featuredGame
   if (game) {
-    const objectives = featuredStackGameObjectives(game.objectives)
+    const objectives = objectivesLine(game.objectives)
     embed.addFields({
       name: featuredStackGameTitle(game),
       value: [
@@ -779,7 +769,7 @@ const LEADERBOARD_LABELS: Record<SquadLeaderStat, string> = {
 export function leaderboardLines(view: LeaderboardView): string[] {
   if (view.rows.length === 0) return [LEADERBOARD_EMPTY]
 
-  return view.rows.map(({ stat, gameName, value, match }) => {
+  return view.rows.map(({ stat, gameName, value, match, champion }) => {
     const result = stat === 'mvps' ? `${value} MVP${value === 1 ? '' : 's'}`
       : stat === 'csPerMinute' ? `${value.toFixed(1)} CS/min`
       : stat === 'visionScore' ? `${value} vision`
@@ -791,7 +781,8 @@ export function leaderboardLines(view: LeaderboardView): string[] {
 
     return [
       `**${LEADERBOARD_LABELS[stat]}**`,
-      `**${gameName}** · ${result}${match ? ` on ${match.champion}` : ''}`,
+      `**${gameName}** · ${result}` +
+        (match ? ` on ${match.champion}` : champion ? `, most on ${champion}` : ''),
       matchDetails ? `-# ${matchDetails}` : '',
     ].filter(Boolean).join('\n')
   })

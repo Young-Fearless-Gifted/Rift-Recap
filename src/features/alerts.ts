@@ -46,7 +46,7 @@ function highlightView(highlight: Highlight): HighlightView {
   return {
     emoji: '🏆',
     heading: 'RANK UP',
-    detail: `**${highlight.gameName}** · ${highlight.to} · ${highlight.lp} LP · ${queue}`,
+    detail: `**${highlight.gameName}** · ${highlight.from} → **${highlight.to}** · ${highlight.lp} LP · ${queue}`,
     accent: COLORS.rankUp,
   }
 }

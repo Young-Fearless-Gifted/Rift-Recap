@@ -9,14 +9,6 @@ vi.mock('../src/discord/render/champions.ts', () => ({
   championKey: (champion: string) => champion,
 }))
 
-// The strip composes a PNG with satori and reaches logger -> env. The budget
-// is about component counts, so the drawn row is stubbed out; the gallery
-// item that references it is counted either way.
-vi.mock('../src/discord/render/strip.ts', () => ({
-  championStrip: () => Promise.resolve(Buffer.from('')),
-  stripName: 'lineup.png',
-}))
-
 vi.mock('../src/logger.ts', () => ({
   logger: { warn: vi.fn(), error: vi.fn(), info: vi.fn(), debug: vi.fn() },
 }))
@@ -32,6 +24,7 @@ const {
   duoBoardContainer,
   profileContainer,
   stackContainer,
+  weeklyAwardsContainer,
 } = await import('../src/discord/render/container.ts')
 const { parseStackPageButton, stackPagerRow } = await import(
   '../src/discord/render/stackPager.ts'
@@ -150,7 +143,12 @@ describe('the 40-component budget', () => {
         },
         totals: { kills: 251, deaths: 270, assists: 406, objectives: 108, vision: 1675, hours: 5 },
         bestRun: 3,
-      }, 'lineup.png'),
+      }),
+      await weeklyAwardsContainer({
+        rows: Array.from({ length: 6 }, (_, n) => ({
+          emoji: '🏅', label: `Award ${n}`, subject: `player${n}`, value: '8.8/10', champion: 'Ahri',
+        })),
+      }),
       await profileContainer({
         gameName: 'player0', tagLine: 'na1', games: 120, wins: 60, losses: 60,
         avgScore: 6.2, mvps: 14, signatureMinGames: 5,
@@ -193,14 +191,12 @@ describe('the 40-component budget', () => {
       totals: { kills: 251, deaths: 270, assists: 406, objectives: 108, vision: 1675, hours: 5 },
     }
 
-    const single = (await stackContainer({ ...base, page: 0, totalLineups: 1 }, 'lineup.png')).toJSON()
+    const single = (await stackContainer({ ...base, page: 0, totalLineups: 1 })).toJSON()
     expect(JSON.stringify(single)).not.toContain('stack:next:')
-    expect(JSON.stringify(single)).toContain('attachment://lineup.png')
 
-    const second = (await stackContainer({ ...base, page: 1, totalLineups: 3 }, 'lineup-2.png')).toJSON()
+    const second = (await stackContainer({ ...base, page: 1, totalLineups: 3 })).toJSON()
     const raw = JSON.stringify(second)
     expect(raw).toContain('Lineup 2 of 3')
-    expect(raw).toContain('attachment://lineup-2.png')
     expect(raw).toContain('stack:prev:0')
     expect(raw).toContain('2 / 3')
     expect(raw).toContain('stack:next:2')
@@ -231,7 +227,7 @@ describe('stack variant pager', () => {
     expect(last.components[2]?.disabled).toBe(true)
   })
 
-  it('clears prior attachments when editing a reply with a new lineup strip', async () => {
+  it('clears an old lineup picture when paging a reply', async () => {
     const container = await stackContainer({
       games: 1, wins: 1, losses: 0, avgScore: 7, minGamesToCrown: 3, bestFive: null,
     })

@@ -266,7 +266,8 @@ describe('weekly squad leaders', () => {
     ])
 
     expect(leaders).toEqual([
-      { stat: 'mvps', puuid: 'b', value: 2 },
+      // The portrait is the champion behind most of those MVPs.
+      { stat: 'mvps', puuid: 'b', value: 2, champion: 'Ahri' },
       { stat: 'visionScore', puuid: 'a', value: 42, match: {
         champion: 'Sona', queueId: 440, startedAt: a!.startedAt,
       } },

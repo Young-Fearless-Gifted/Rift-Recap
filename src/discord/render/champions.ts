@@ -5,10 +5,10 @@
  * takes no API key, counts against no budget, and serves the same bytes to
  * everyone. So "only `/link` and the poller may call Riot" does not reach here
  * — nothing in this file can exhaust the key. The version lookup runs at most
- * once a day, and portrait bytes are only fetched by the image renderer.
+ * once a day.
  *
- * For the embed and container renderers nothing is fetched at all: the URL goes
- * into the message and Discord loads it.
+ * Portraits themselves are never fetched: the URL goes into the message and
+ * Discord loads it.
  */
 import { z } from 'zod'
 import { logger } from '../../logger.ts'
@@ -58,41 +58,4 @@ export async function dataDragonVersion(): Promise<string> {
 /** Square portrait URL. Discord fetches this itself for embeds and containers. */
 export async function championIconUrl(championName: string): Promise<string> {
   return championIconUrlAt(await dataDragonVersion(), championName)
-}
-
-/* ------------------------------------------------------- bytes, for satori */
-
-const portraits = new Map<string, string | null>()
-
-/**
- * A portrait as a `data:` URI, which is what satori needs — it does not fetch
- * remote images during layout.
- *
- * Returns null when the portrait cannot be had, and the caller draws the
- * fallback instead of failing the whole card. Both answers are cached, so a
- * champion whose portrait 404s is not re-requested on every render.
- */
-export async function championIconData(championName: string): Promise<string | null> {
-  const key = championKey(championName)
-  const cached = portraits.get(key)
-  if (cached !== undefined) return cached
-
-  try {
-    const response = await fetch(await championIconUrl(championName))
-    if (!response.ok) throw new Error(`portrait responded ${response.status}`)
-
-    const base64 = Buffer.from(await response.arrayBuffer()).toString('base64')
-    const uri = `data:image/png;base64,${base64}`
-    portraits.set(key, uri)
-    return uri
-  } catch (error) {
-    logger.warn({ error, champion: championName }, 'champion portrait unavailable')
-    portraits.set(key, null)
-    return null
-  }
-}
-
-/** Warm the cache for a whole roster at once, so a card renders in one pass. */
-export async function preloadPortraits(championNames: readonly string[]): Promise<void> {
-  await Promise.all([...new Set(championNames)].map((name) => championIconData(name)))
 }

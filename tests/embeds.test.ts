@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   featuredStackGameDetails,
-  featuredStackGameObjectives,
+  objectivesLine,
   highlightAlert,
   lineupHeading,
   squadReport,
@@ -120,9 +120,9 @@ describe('squadReport', () => {
 
   it('shows team objectives but omits the ones that did not happen', () => {
     const objectives = field(squadReport(view({ barons: 0, heralds: 0 })).toJSON(), 'Objectives')
-    expect(objectives).toContain('3 dragons')
-    expect(objectives).not.toContain('baron')
-    expect(objectives).not.toContain('herald')
+    expect(objectives).toContain('**3** dragons')
+    expect(objectives).not.toMatch(/baron/i)
+    expect(objectives).not.toMatch(/herald/i)
   })
 
   it('never names anyone outside the squad', () => {
@@ -177,12 +177,12 @@ describe('post-game copy', () => {
 
   it('formats stack objectives, durations and lineup headings cleanly', () => {
     expect(
-      featuredStackGameObjectives({ kills: 27, dragons: 3, barons: 2, heralds: 1, towers: 9 }),
+      objectivesLine({ kills: 27, dragons: 3, barons: 2, heralds: 1, towers: 9 }),
     ).toBe('**27** kills · **3** dragons · **2** Barons · **1** Herald · **9** towers')
-    expect(featuredStackGameObjectives({ dragons: 3, barons: 1, heralds: 0, towers: 8 })).toBe(
+    expect(objectivesLine({ dragons: 3, barons: 1, heralds: 0, towers: 8 })).toBe(
       '**3** dragons · **1** Baron · **8** towers',
     )
-    expect(featuredStackGameObjectives({ kills: 0, dragons: 0, barons: 0, heralds: 0, towers: 0 })).toBeNull()
+    expect(objectivesLine({ kills: 0, dragons: 0, barons: 0, heralds: 0, towers: 0 })).toBeNull()
     expect(
       featuredStackGameDetails({
         win: true,

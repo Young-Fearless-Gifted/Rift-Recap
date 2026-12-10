@@ -1,5 +1,5 @@
 /**
- * Render every surface, in all three styles, without touching Discord.
+ * Render every surface, in both styles, without touching Discord.
  *
  * Runs on sample data by default, so it needs no database and no Riot key —
  * which is the point: the pentakill alert, the rank-up alert and the weekly
@@ -7,7 +7,7 @@
  * at them before they do. It is also where the README screenshots come from.
  *
  * ```
- * npm run preview                 # write PNGs and dump the embed/container JSON
+ * npm run preview                 # dump the embed/container JSON
  * npm run preview -- --post       # also post them into the bot test server
  * ```
  *
@@ -15,7 +15,7 @@
  * noisy by nature and the other server has people reading it.
  */
 import { mkdir, writeFile } from 'node:fs/promises'
-import { AttachmentBuilder, Client, GatewayIntentBits } from 'discord.js'
+import { Client, GatewayIntentBits } from 'discord.js'
 import { env } from '../src/env.ts'
 import { logger } from '../src/logger.ts'
 import { BADGES } from '../src/matches/badges.ts'
@@ -59,12 +59,11 @@ import {
   squadReportContainer,
   squadTableContainer,
   stackContainer,
+  weeklyAwardsContainer,
 } from '../src/discord/render/container.ts'
 import { COLORS } from '../src/discord/render/tokens.ts'
-import { squadReportImage, weeklyAwardsImage } from '../src/discord/render/image.ts'
 import { championIconUrl } from '../src/discord/render/champions.ts'
 import { post, setPosterClient } from '../src/discord/poster.ts'
-import { championStrip, stripName } from '../src/discord/render/strip.ts'
 
 /** The bot test server's channel. Previews never go anywhere else. */
 const BOT_TEST_CHANNEL = '1578357068124127354'
@@ -95,7 +94,7 @@ const squadView = async (): Promise<SquadReportView> => ({
     { gameName: 'fumu', tagLine: 'aeri', champion: 'Hecarim', role: 'JUNGLE', kills: 4, deaths: 2, assists: 7, score: 4.4, badge: 'FRONTLINE', isMvp: false, csPerMinute: 5.2, visionScore: 21, badgeLabel: '🛡 Frontline' },
     { gameName: 'Graupel', tagLine: '11037', champion: 'Rell', role: 'UTILITY', kills: 0, deaths: 5, assists: 10, score: 3.8, badge: 'VISION_KING', isMvp: false, csPerMinute: 1.1, visionScore: 52, badgeLabel: `${BADGES.VISION_KING.emoji} ${BADGES.VISION_KING.label}` },
   ],
-  mvpLine: '👑 MVP · notkael went 3/2/8 on Aphelios',
+  mvpLine: '👑 MVP · notkael on Aphelios · 8.1 CS/m',
 })
 
 const recapView = (): SessionRecapView => ({
@@ -113,8 +112,8 @@ const recapView = (): SessionRecapView => ({
 const awardsView = (): WeeklyAwardsView => ({
   rows: ([
     { key: 'BEST_SINGLE_GAME', subject: 'bibi', value: '8.8/10 on Ekko · 14 kills', champion: 'Ekko' },
-    { key: 'LONGEST_WIN_STREAK', subject: 'bibi', value: '5 wins in a row' },
-    { key: 'MOST_MVPS', subject: 'notkael', value: '4 MVPs' },
+    { key: 'LONGEST_WIN_STREAK', subject: 'bibi', value: '5 wins in a row', champion: 'Ahri' },
+    { key: 'MOST_MVPS', subject: 'notkael', value: '4 MVPs', champion: 'Aphelios' },
     { key: 'BIGGEST_LP_CLIMB', subject: 'fumu', value: 'Emerald IV → Emerald III' },
     { key: 'MOST_IMPROVED', subject: 'Graupel', value: '+0.8 avg. performance score' },
     { key: 'DUO_OF_THE_WEEK', subject: 'bibi + notkael', value: '6W 3L' },
@@ -142,7 +141,7 @@ const alertViews = (): Record<string, HighlightView> => ({
   'rank-up': {
     emoji: '🏆',
     heading: 'RANK UP',
-    detail: '**fumu** · Gold II · 34 LP · Ranked Solo/Duo',
+    detail: '**fumu** · Gold III → **Gold II** · 34 LP · Ranked Solo/Duo',
     accent: COLORS.rankUp,
   },
   'server-record': {
@@ -251,7 +250,7 @@ const stackView = (): StackView => ({
   page: 0,
   totalLineups: 3,
   bestFive: {
-    names: ['Sam', 'Morgan', 'Casey', 'Alex', 'Jules'],
+    names: ['notkael', 'Graupel', 'bibi', 'mimumashin', 'fumu'],
     games: 7,
     wins: 4,
     losses: 3,
@@ -269,14 +268,14 @@ const stackView = (): StackView => ({
       startedAt: new Date('2026-12-04T02:11:00Z'),
       durationS: 1_938,
       queueId: 440,
-      mvpName: 'Alex',
+      mvpName: 'mimumashin',
       objectives: { kills: 29, dragons: 3, barons: 1, heralds: 1, towers: 8 },
       players: [
-        { gameName: 'Alex', champion: 'Fiora', role: 'TOP', isMvp: true },
-        { gameName: 'Jules', champion: 'MonkeyKing', role: 'JUNGLE' },
-        { gameName: 'Casey', champion: 'Ezreal', role: 'MIDDLE' },
-        { gameName: 'Sam', champion: 'Graves', role: 'BOTTOM' },
-        { gameName: 'Morgan', champion: 'Rengar', role: 'UTILITY' },
+        { gameName: 'mimumashin', champion: 'Fiora', role: 'TOP', isMvp: true },
+        { gameName: 'fumu', champion: 'MonkeyKing', role: 'JUNGLE' },
+        { gameName: 'bibi', champion: 'Ezreal', role: 'MIDDLE' },
+        { gameName: 'notkael', champion: 'Graves', role: 'BOTTOM' },
+        { gameName: 'Graupel', champion: 'Rengar', role: 'UTILITY' },
       ],
     },
     crowned: false,
@@ -302,7 +301,7 @@ const spotlightView = (): SpotlightView => ({
 
 const leaderboardView = (): LeaderboardView => ({
   rows: [
-    { stat: 'mvps', gameName: 'bibi', value: 3 },
+    { stat: 'mvps', gameName: 'bibi', value: 3, champion: 'Ekko' },
     { stat: 'visionScore', gameName: 'fumu', value: 54, match: {
       champion: 'Sona', queueId: 440, startedAt: new Date('2026-12-07T04:20:00Z'),
     } },
@@ -331,12 +330,6 @@ await mkdir(OUT, { recursive: true })
 const squad = await squadView()
 const written: string[] = []
 
-const png = async (name: string, bytes: Buffer): Promise<void> => {
-  const path = `${OUT}/${name}.png`
-  await writeFile(path, bytes)
-  written.push(`${path} (${(bytes.length / 1024).toFixed(0)} KB)`)
-}
-
 const json = async (name: string, value: unknown): Promise<void> => {
   const path = `${OUT}/${name}.json`
   await writeFile(path, JSON.stringify(value, null, 2))
@@ -364,11 +357,10 @@ for (const [name, view] of Object.entries(alertViews())) {
 await json('rate.container', (await rateContainer(rateView())).toJSON())
 await json('duo-board.container', duoBoardContainer(duoBoardView()).toJSON())
 await json('duo-detail.container', (await duoDetailContainer(duoDetailView())).toJSON())
-const stack = stackView()
-const lineupStrip = await championStrip(stack.bestFive?.featuredGame?.players ?? [])
-const stackCard = await stackContainer(stack, lineupStrip !== null)
+const stackCard = await stackContainer(stackView())
 await json('stack.container', stackCard.toJSON())
-if (lineupStrip) await png(stripName.replace(/\.png$/, ''), lineupStrip)
+const awardsCard = await weeklyAwardsContainer(awardsView())
+await json('weekly-awards.container', awardsCard.toJSON())
 const leaderboard = await leaderboardContainer(leaderboardView())
 await json('leaderboard.container', leaderboard.toJSON())
 await json('spotlight.container', spotlightContainer(spotlight, spotlightPortrait).toJSON())
@@ -380,14 +372,8 @@ await json('leaderboard.embed', leaderboardEmbed(leaderboardView()).toJSON())
 await json('spotlight.embed', spotlightEmbed(spotlight, spotlightPortrait).toJSON())
 await json('rate.embed', rateEmbed(rateView()).toJSON())
 
-// Style three: rendered cards.
-const started = Date.now()
-await png('squad-report', await squadReportImage(squad))
-await png('weekly-awards', await weeklyAwardsImage(awardsView()))
-const renderMs = Date.now() - started
-
 for (const line of written) logger.info({ file: line }, 'wrote')
-logger.info({ renderMs, style: env.REPORT_STYLE }, 'preview rendered')
+logger.info({ style: env.REPORT_STYLE }, 'preview rendered')
 
 /* ------------------------------------------------------------------- post */
 
@@ -399,19 +385,10 @@ if (shouldPost) {
   await post(BOT_TEST_CHANNEL, { kind: 'embed', embed: squadReport(squad) })
   await post(BOT_TEST_CHANNEL, { kind: 'container', container: await squadReportContainer(squad) })
   await post(BOT_TEST_CHANNEL, {
-    kind: 'image',
-    png: await squadReportImage(squad),
-    name: 'squad-report.png',
-  })
-  await post(BOT_TEST_CHANNEL, {
     kind: 'container',
     container: sessionRecapContainer(recapView()),
   })
-  await post(BOT_TEST_CHANNEL, {
-    kind: 'image',
-    png: await weeklyAwardsImage(awardsView()),
-    name: 'weekly-awards.png',
-  })
+  await post(BOT_TEST_CHANNEL, { kind: 'container', container: awardsCard })
   await post(BOT_TEST_CHANNEL, {
     kind: 'container',
     container: await squadTableContainer(squadTableView()),
@@ -423,14 +400,13 @@ if (shouldPost) {
     kind: 'container',
     container: await duoDetailContainer(duoDetailView()),
   })
-  await post(BOT_TEST_CHANNEL, {
-    kind: 'container',
-    container: stackCard,
-    ...(lineupStrip ? { files: [new AttachmentBuilder(lineupStrip, { name: stripName })] } : {}),
-  })
+  await post(BOT_TEST_CHANNEL, { kind: 'container', container: stackCard })
   await post(BOT_TEST_CHANNEL, { kind: 'container', container: leaderboard })
   await post(BOT_TEST_CHANNEL, { kind: 'container', container: spotlightContainer(spotlight, spotlightPortrait) })
   await post(BOT_TEST_CHANNEL, { kind: 'container', container: recordsContainer(recordsView()) })
+  for (const view of Object.values(alertViews())) {
+    await post(BOT_TEST_CHANNEL, { kind: 'container', container: await highlightContainer(view) })
+  }
 
   logger.info({ channelId: BOT_TEST_CHANNEL }, 'preview posted')
   await client.destroy()

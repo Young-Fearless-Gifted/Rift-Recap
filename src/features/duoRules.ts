@@ -146,7 +146,7 @@ interface PairTally {
 }
 
 /** The champion played most. Ties go to the name that sorts first, for stability. */
-function favourite(counts: ReadonlyMap<string, number>): string | null {
+export function favourite(counts: ReadonlyMap<string, number>): string | null {
   let best: string | null = null
   let bestGames = 0
 
@@ -572,6 +572,8 @@ export interface WeeklySquadLeader {
   readonly puuid: string
   readonly value: number
   readonly match?: Pick<SquadAppearance, 'champion' | 'queueId' | 'startedAt'>
+  /** For a count like MVPs, the champion behind most of it — the row's portrait. */
+  readonly champion?: string
 }
 
 /** One positive leader per category, from matches with at least two linked teammates. */
@@ -586,7 +588,20 @@ export function weeklySquadLeadersFrom(appearances: readonly SquadAppearance[]):
 
   const leaders: WeeklySquadLeader[] = []
   const mostMvps = stackMvps(players)[0]
-  if (mostMvps) leaders.push({ stat: 'mvps', puuid: mostMvps.puuid, value: mostMvps.mvps })
+  if (mostMvps) {
+    const mvpChampions = new Map<string, number>()
+    for (const row of players) {
+      if (row.puuid !== mostMvps.puuid || !row.isMvp || !row.champion) continue
+      mvpChampions.set(row.champion, (mvpChampions.get(row.champion) ?? 0) + 1)
+    }
+    const champion = favourite(mvpChampions)
+    leaders.push({
+      stat: 'mvps',
+      puuid: mostMvps.puuid,
+      value: mostMvps.mvps,
+      ...(champion ? { champion } : {}),
+    })
+  }
 
   for (const stat of SINGLE_GAME_STATS) {
     let best: WeeklySquadLeader | undefined

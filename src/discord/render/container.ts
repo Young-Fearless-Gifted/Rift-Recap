@@ -14,8 +14,6 @@
  */
 import {
   ContainerBuilder,
-  MediaGalleryBuilder,
-  MediaGalleryItemBuilder,
   SectionBuilder,
   SeparatorBuilder,
   SeparatorSpacingSize,
@@ -25,7 +23,6 @@ import {
 import { BADGES, MVP } from '../../matches/badges.ts'
 import { championIconUrlAt, dataDragonVersion } from './champions.ts'
 import { stackPagerRow } from './stackPager.ts'
-import { stripName } from './strip.ts'
 import {
   COLORS,
   discordTime,
@@ -36,7 +33,6 @@ import {
   resultColor,
   roleLabel,
   score,
-  scoreBar,
   winLoss,
   winRate,
 } from './tokens.ts'
@@ -49,10 +45,9 @@ import {
   SPOTLIGHT_WINDOW,
   duoBestGameLines,
   featuredStackGameDetails,
-  featuredStackGameObjectives,
   featuredStackGameTitle,
   lineupHeading,
-  lineupPlayerLine,
+  objectivesLine,
   profileBadgeLines,
   rateScoringLines,
   rateStats,
@@ -79,6 +74,7 @@ import type {
   SquadReportView,
   SquadRowView,
   StackView,
+  WeeklyAwardsView,
 } from '../embeds.ts'
 
 const text = (content: string): TextDisplayBuilder =>
@@ -122,14 +118,7 @@ export async function squadReportContainer(view: SquadReportView): Promise<Conta
   const version = await dataDragonVersion()
   const result = view.win ? 'WIN' : 'LOSS'
 
-  const objectives = [
-    view.dragons > 0 ? `🐉 ${view.dragons}` : null,
-    view.barons > 0 ? `🪱 ${view.barons}` : null,
-    view.heralds > 0 ? `🐚 ${view.heralds}` : null,
-    view.towers > 0 ? `🏰 ${view.towers}` : null,
-  ]
-    .filter((part) => part !== null)
-    .join('   ')
+  const objectives = objectivesLine(view)
 
   const container = new ContainerBuilder()
     .setAccentColor(resultColor(view.win))
@@ -172,7 +161,7 @@ export async function squadReportContainer(view: SquadReportView): Promise<Conta
         ),
         text(`${kda(member.kills, member.deaths, member.assists)}  ·  ${extras}`),
         text(
-          `-# \`${scoreBar(member.score)}\` ${score(member.score)} · ${award ?? member.badgeLabel ?? 'played'}`,
+          `-# **${score(member.score)}** · ${award ?? member.badgeLabel ?? 'played'}`,
         ),
       )
       .setThumbnailAccessory(
@@ -191,6 +180,46 @@ export async function squadReportContainer(view: SquadReportView): Promise<Conta
   )
 
   return container
+}
+
+/**
+ * The Sunday awards. An award carries the portrait of the champion it was won
+ * on when there is one; the rest are plain rows, never padded with a picture
+ * that would be a guess.
+ */
+export async function weeklyAwardsContainer(view: WeeklyAwardsView): Promise<ContainerBuilder> {
+  const container = new ContainerBuilder()
+    .setAccentColor(COLORS.gold)
+    .addTextDisplayComponents(text('## 🏅 Weekly Awards'), text('-# Last 7 days'))
+    .addSeparatorComponents(divider())
+
+  if (view.rows.length === 0) {
+    return container.addTextDisplayComponents(text('No weekly awards yet.'))
+  }
+
+  const version = await dataDragonVersion()
+  for (const row of view.rows) {
+    const line = text(`${row.emoji} **${row.label}**
+**${row.subject}** — ${row.value}`)
+    if (row.champion) {
+      container.addSectionComponents(
+        new SectionBuilder()
+          .addTextDisplayComponents(line)
+          .setThumbnailAccessory(
+            new ThumbnailBuilder({
+              media: { url: championIconUrlAt(version, row.champion) },
+              description: row.champion,
+            }),
+          ),
+      )
+    } else {
+      container.addTextDisplayComponents(line)
+    }
+  }
+
+  return container
+    .addSeparatorComponents(divider())
+    .addTextDisplayComponents(text('-# Performance scores are per game'))
 }
 
 /**
@@ -461,10 +490,7 @@ export function duoDetailContainer(view: DuoDetailView): ContainerBuilder {
 }
 
 /** Five-Stack: the featured five-player lineup, its best game, milestones and server totals. */
-export async function stackContainer(
-  view: StackView,
-  stripFile: string | boolean = false,
-): Promise<ContainerBuilder> {
+export async function stackContainer(view: StackView): Promise<ContainerBuilder> {
   const container = new ContainerBuilder()
     .setAccentColor(COLORS.gold)
     .addTextDisplayComponents(text('## 🫂 Five-Stack'))
@@ -503,33 +529,29 @@ export async function stackContainer(
         text(`**${featuredStackGameTitle(game)}**\n-# ${featuredStackGameDetails(game)}`),
       )
 
-      const labels = game.players.map(lineupPlayerLine)
-      const resolvedStrip =
-        typeof stripFile === 'string' ? stripFile : stripFile ? stripName : null
-
-      if (resolvedStrip) {
-        container.addMediaGalleryComponents(
-          new MediaGalleryBuilder().addItems(
-            new MediaGalleryItemBuilder()
-              .setURL(`attachment://${resolvedStrip}`)
-              .setDescription(labels.join('\n')),
-          ),
-        )
-      } else {
-        const version = await dataDragonVersion()
-        container.addMediaGalleryComponents(
-          new MediaGalleryBuilder().addItems(
-            game.players.map((player) =>
-              new MediaGalleryItemBuilder()
-                .setURL(championIconUrlAt(version, player.champion))
-                .setDescription(lineupPlayerLine(player)),
+      // One row per player, Top to Support, each with its own portrait —
+      // the squad report's layout, at the thumbnail size Discord controls.
+      const version = await dataDragonVersion()
+      for (const player of game.players) {
+        const champion = player.champion === 'MonkeyKing' ? 'Wukong' : player.champion
+        container.addSectionComponents(
+          new SectionBuilder()
+            .addTextDisplayComponents(
+              text(
+                `**${player.gameName}** — ${champion}\n` +
+                  `-# ${roleLabel(player.role) ?? 'Role unavailable'}${player.isMvp ? ' · 👑 MVP' : ''}`,
+              ),
+            )
+            .setThumbnailAccessory(
+              new ThumbnailBuilder({
+                media: { url: championIconUrlAt(version, player.champion) },
+                description: champion,
+              }),
             ),
-          ),
         )
-        container.addTextDisplayComponents(text(labels.join('\n')))
       }
 
-      const objectives = featuredStackGameObjectives(game.objectives)
+      const objectives = objectivesLine(game.objectives)
       if (objectives) {
         container.addTextDisplayComponents(text(objectives))
       }
@@ -573,13 +595,16 @@ export async function leaderboardContainer(view: LeaderboardView): Promise<Conta
     .addSeparatorComponents(divider())
 
   const lines = leaderboardLines(view)
-  if (!view.rows.some((row) => row.match?.champion)) {
+  const portraitOf = (row: LeaderboardView['rows'][number]): string | undefined =>
+    row.match?.champion ?? row.champion
+  if (!view.rows.some(portraitOf)) {
     return container.addTextDisplayComponents(text(lines.join('\n\n')))
   }
 
   const version = await dataDragonVersion()
   for (const [index, line] of lines.entries()) {
-    const champion = view.rows[index]?.match?.champion
+    const row = view.rows[index]
+    const champion = row ? portraitOf(row) : undefined
     if (!champion) {
       container.addTextDisplayComponents(text(line))
       continue

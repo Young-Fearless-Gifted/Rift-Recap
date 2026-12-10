@@ -20,7 +20,7 @@ import {
   type Award,
   type AwardKey,
 } from './awardRules.ts'
-import { duoRecordsFrom, rankDuos, type SquadAppearance } from './duoRules.ts'
+import { duoRecordsFrom, favourite, rankDuos, type SquadAppearance } from './duoRules.ts'
 import { RANKED_QUEUES } from './rank.ts'
 import { WEEK_MS, weeklySpotlight } from './season.ts'
 import { gameContribution } from '../discord/render/tokens.ts'
@@ -57,22 +57,46 @@ export async function weeklyAwards(guildId: string, now: number = Date.now()): P
   const thisWeek = await prisma.performance.findMany({
     where: { puuid: { in: puuids }, match: { startedAt: { gte: since, lte: until } } },
     orderBy: { match: { startedAt: 'asc' } },
-    select: { puuid: true, score: true, isMvp: true, win: true },
+    select: { puuid: true, score: true, isMvp: true, win: true, champion: true },
   })
 
   const awards: Award[] = []
 
   // Per-player tallies for the week.
-  const tallies = new Map<string, { games: number; total: number; mvps: number; results: boolean[] }>()
+  // Champion counts ride along so an award can carry the portrait it was won on.
+  const tallies = new Map<string, {
+    games: number
+    total: number
+    mvps: number
+    results: boolean[]
+    champions: Map<string, number>
+    mvpChampions: Map<string, number>
+  }>()
   for (const row of thisWeek) {
-    const tally = tallies.get(row.puuid) ?? { games: 0, total: 0, mvps: 0, results: [] }
+    const tally = tallies.get(row.puuid) ?? {
+      games: 0,
+      total: 0,
+      mvps: 0,
+      results: [] as boolean[],
+      champions: new Map<string, number>(),
+      mvpChampions: new Map<string, number>(),
+    }
     tally.games += 1
     tally.total += row.score
-    if (row.isMvp) tally.mvps += 1
+    tally.champions.set(row.champion, (tally.champions.get(row.champion) ?? 0) + 1)
+    if (row.isMvp) {
+      tally.mvps += 1
+      tally.mvpChampions.set(row.champion, (tally.mvpChampions.get(row.champion) ?? 0) + 1)
+    }
     tally.results.push(row.win)
     tallies.set(row.puuid, tally)
   }
   const entries = [...tallies].map(([puuid, tally]) => ({ puuid, ...tally }))
+
+  const portrait = (counts: ReadonlyMap<string, number>): { champion?: string } => {
+    const champion = favourite(counts)
+    return champion ? { champion } : {}
+  }
 
   const mostMvps = bestEntry(entries, (entry) => entry.mvps)
   if (mostMvps) {
@@ -80,6 +104,7 @@ export async function weeklyAwards(guildId: string, now: number = Date.now()): P
       key: 'MOST_MVPS',
       subject: nameOf(mostMvps.puuid),
       value: `${mostMvps.mvps} MVP${mostMvps.mvps === 1 ? '' : 's'}`,
+      ...portrait(mostMvps.mvpChampions),
     })
   }
 
@@ -100,6 +125,7 @@ export async function weeklyAwards(guildId: string, now: number = Date.now()): P
       key: 'LONGEST_WIN_STREAK',
       subject: nameOf(bestStreak.puuid),
       value: `${longestWinStreak(bestStreak.results)} in a row`,
+      ...portrait(bestStreak.champions),
     })
   }
 
