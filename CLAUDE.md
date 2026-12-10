@@ -39,6 +39,7 @@ npm run db:deploy         # apply migrations (prod)
 npm run db:studio         # browse the database
 npm run commands:register # push slash command definitions to Discord
 npm run rescore           # recompute every performance score after a formula change
+npm run milestones:backfill # write earned milestones silently, after a ladder change
 ```
 
 Environment lives in `.env`, loaded by Node's native `--env-file` (no `dotenv`
@@ -210,7 +211,7 @@ src/features/awards.ts        weekly awards: compute + Sunday post
 src/features/awardRules.ts    pure award pickers, ladder points, the Sunday gate
 src/features/season.ts        /squad and /leaderboard aggregates
 src/features/alerts.ts        post-match orchestrator: highlights, records, milestones
-src/features/alertRules.ts    pure rules: rank order, multikills, records, milestones
+src/features/alertRules.ts    pure rules: rank order, multikills, records, milestone ladders
 src/features/highlights.ts    pentakill/quadrakill + rank-up alerts
 src/features/records.ts       server hall of fame, write-before-announce
 src/features/milestones.ts    one-time milestones, write-before-announce
@@ -233,6 +234,7 @@ src/discord/render/index.ts   picks a renderer from REPORT_STYLE, falls back to 
 src/discord/poster.ts         send an embed to a guild's report channel
 scripts/registerCommands.ts   push command definitions to Discord
 scripts/rescore.ts            recompute scores after a formula change
+scripts/backfillMilestones.ts write earned milestone rows silently, after a ladder change
 scripts/testPost.ts           post one stored game's report, to check the Discord path
 scripts/preview.ts            render every surface in all three styles, no database
 tests/                        limiter, heap, scoring, badges, caster, embeds,
@@ -286,6 +288,18 @@ so `npm run typecheck` and `npm test` pass as the project fills out.
   report's dedup check. After a restart, confirm with `pgrep -fl "tsx watch .*src/index.ts"`.
 - **Store `matches.raw` always.** Re-scoring old games after a formula tweak must stay a
   one-script job.
+- **A milestone is a rung on a ladder, never one-per-subject.** The first design gave a
+  milestone for the first win on each champion; after one week of real play a profile
+  carried 22 of them and climbing, which is not a milestone, it is a changelog.
+  `MILESTONE_LADDERS` in `alertRules.ts` fixes what a player can hold (games, MVPs,
+  champions won on), `milestonesReached` returns only the **highest** rung crossed so a
+  backfill cannot announce five rungs at once, and `topMilestones` caps `/profile` at one
+  line per family. `FIRST_WIN_ON_CHAMPION` stays in the enum with its rows intact — they
+  are what the channel announced at the time — and is simply never rendered.
+- **Widening a ladder means running `npm run milestones:backfill` in the same change.**
+  Every tracked player is instantly owed the rows they already earned, and without the
+  backfill the next game each of them plays announces the lot. The script writes the rows
+  and posts nothing, which is the whole point: a written milestone never fires again.
 - **Milestones, records, recaps and awards fire once.** Write the row — `milestones`,
   `records`, `sessions.recap_posted_at`, `guilds.awards_posted_at` — *before* announcing. A
   crash then costs one post instead of duplicating it in a channel other people read.

@@ -16,6 +16,8 @@ export interface SquadAppearance {
   /** That player's performance score for that game, 0-10. */
   readonly score: number
   readonly isFullSquad: boolean
+  /** What they played that game, for the pair's portraits. */
+  readonly champion: string
 }
 
 export interface DuoRecord {
@@ -29,6 +31,12 @@ export interface DuoRecord {
   /** Their best shared game, by the two scores averaged. */
   readonly bestMatchId: string | null
   readonly bestAvgScore: number
+  /**
+   * What each of them plays most *in the games they played together*, lined
+   * up with `puuids`. Most-played rather than most-recent: one off-role game
+   * should not change the face of a seventeen-game partnership.
+   */
+  readonly champions: readonly [string | null, string | null]
 }
 
 export interface LineupRecord {
@@ -78,6 +86,22 @@ interface PairTally {
   scoreTotal: number
   bestMatchId: string | null
   bestAvgScore: number
+  /** Champion counts per player, in the same order as `puuids`. */
+  champions: [Map<string, number>, Map<string, number>]
+}
+
+/** The champion played most. Ties go to the name that sorts first, for stability. */
+function favourite(counts: ReadonlyMap<string, number>): string | null {
+  let best: string | null = null
+  let bestGames = 0
+
+  for (const [champion, games] of counts) {
+    if (games > bestGames || (games === bestGames && best !== null && champion < best)) {
+      best = champion
+      bestGames = games
+    }
+  }
+  return best
 }
 
 /**
@@ -109,9 +133,12 @@ export function duoRecordsFrom(appearances: readonly SquadAppearance[]): DuoReco
             scoreTotal: 0,
             bestMatchId: null,
             bestAvgScore: 0,
+            champions: [new Map<string, number>(), new Map<string, number>()],
           } satisfies PairTally)
 
         tally.games += 1
+        tally.champions[0].set(a.champion, (tally.champions[0].get(a.champion) ?? 0) + 1)
+        tally.champions[1].set(b.champion, (tally.champions[1].get(b.champion) ?? 0) + 1)
         // Same team in the same game, so one win flag covers the pair.
         if (a.win) tally.wins += 1
         tally.scoreTotal += pairAvg
@@ -133,6 +160,7 @@ export function duoRecordsFrom(appearances: readonly SquadAppearance[]): DuoReco
     avgScore: tally.scoreTotal / tally.games,
     bestMatchId: tally.bestMatchId,
     bestAvgScore: tally.bestAvgScore,
+    champions: [favourite(tally.champions[0]), favourite(tally.champions[1])],
   }))
 }
 

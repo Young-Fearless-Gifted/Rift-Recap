@@ -1,8 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   DIVISIONS,
-  GAME_MILESTONE,
-  MVP_MILESTONE,
+  MILESTONE_LADDERS,
   SIGNATURE_MIN_GAMES,
   TIERS,
   beatsRecord,
@@ -16,6 +15,7 @@ import {
   rankLabel,
   rankValue,
   signatureChamp,
+  topMilestones,
 } from '../src/features/alertRules.ts'
 
 describe('rank comparison', () => {
@@ -149,43 +149,108 @@ describe('win streaks', () => {
 })
 
 describe('milestones', () => {
-  const base = { mvps: 0, games: 0, champion: 'Jinx', won: false, hadWonChampionBefore: false }
+  const none = { games: 0, mvps: 0, championsWonOn: 0 }
 
-  it('fires the MVP milestone at the tenth', () => {
-    expect(milestonesReached({ ...base, mvps: MVP_MILESTONE }).map((hit) => hit.key)).toContain(
-      'TENTH_MVP',
-    )
-    expect(
-      milestonesReached({ ...base, mvps: MVP_MILESTONE - 1 }).map((hit) => hit.key),
-    ).not.toContain('TENTH_MVP')
+  it('fires nothing below the first rung of every ladder', () => {
+    expect(milestonesReached(none)).toEqual([])
   })
 
-  it('fires the game milestone at the hundredth', () => {
-    expect(milestonesReached({ ...base, games: GAME_MILESTONE }).map((hit) => hit.key)).toContain(
-      'HUNDREDTH_GAME',
-    )
+  it('fires a rung the moment it is reached', () => {
+    expect(milestonesReached({ ...none, games: 10 })).toEqual([
+      { key: 'GAMES_PLAYED', detail: '10' },
+    ])
+    expect(milestonesReached({ ...none, games: 9 })).toEqual([])
   })
 
-  it('fires a first win on a champion, tagged with that champion', () => {
-    const hits = milestonesReached({ ...base, won: true, champion: 'Lillia' })
-    expect(hits).toEqual([{ key: 'FIRST_WIN_ON_CHAMPION', detail: 'Lillia' }])
+  it('reports only the highest rung reached, so a backfill cannot burst', () => {
+    // 300 games passes 10, 25, 50, 100 and 250. Only 250 is announced.
+    expect(milestonesReached({ ...none, games: 300 })).toEqual([
+      { key: 'GAMES_PLAYED', detail: '250' },
+    ])
   })
 
-  it('does not fire a first win on a champion already won on', () => {
-    expect(
-      milestonesReached({ ...base, won: true, hadWonChampionBefore: true }),
-    ).toEqual([])
+  it('tracks each family independently', () => {
+    expect(milestonesReached({ games: 60, mvps: 5, championsWonOn: 12 })).toEqual([
+      { key: 'GAMES_PLAYED', detail: '50' },
+      { key: 'MVP_COUNT', detail: '5' },
+      { key: 'CHAMPION_POOL', detail: '10' },
+    ])
   })
 
-  it('does not fire a first win on a loss', () => {
-    expect(milestonesReached({ ...base, won: false })).toEqual([])
+  it('never exceeds the last rung of a ladder', () => {
+    const last = MILESTONE_LADDERS.GAMES_PLAYED.at(-1)!
+    expect(milestonesReached({ ...none, games: last * 10 })).toEqual([
+      { key: 'GAMES_PLAYED', detail: String(last) },
+    ])
   })
 
-  it('folds the champion into the label', () => {
-    expect(milestoneLabel({ key: 'FIRST_WIN_ON_CHAMPION', detail: 'Lillia' })).toBe(
-      'First win on Lillia',
-    )
-    expect(milestoneLabel({ key: 'TENTH_MVP', detail: '' })).toBe('10th MVP')
+  it('reads every ladder bottom to top, so a rung is never skipped over', () => {
+    for (const [key, ladder] of Object.entries(MILESTONE_LADDERS)) {
+      for (const rung of ladder) {
+        const counts = {
+          games: key === 'GAMES_PLAYED' ? rung : 0,
+          mvps: key === 'MVP_COUNT' ? rung : 0,
+          championsWonOn: key === 'CHAMPION_POOL' ? rung : 0,
+        }
+        expect(milestonesReached(counts)).toContainEqual({ key, detail: String(rung) })
+      }
+    }
+  })
+
+  it('labels each family in its own words', () => {
+    expect(milestoneLabel({ key: 'GAMES_PLAYED', detail: '100' })).toBe('100 tracked games')
+    expect(milestoneLabel({ key: 'MVP_COUNT', detail: '1' })).toBe('First MVP')
+    expect(milestoneLabel({ key: 'MVP_COUNT', detail: '25' })).toBe('25 MVPs')
+    expect(milestoneLabel({ key: 'CHAMPION_POOL', detail: '20' })).toBe('Won on 20 champions')
+  })
+})
+
+describe('what a profile lists', () => {
+  it('keeps only the top rung of each family', () => {
+    const rows = [
+      { key: 'GAMES_PLAYED' as const, detail: '10' },
+      { key: 'GAMES_PLAYED' as const, detail: '100' },
+      { key: 'GAMES_PLAYED' as const, detail: '25' },
+      { key: 'MVP_COUNT' as const, detail: '5' },
+    ]
+
+    expect(topMilestones(rows)).toEqual([
+      { key: 'GAMES_PLAYED', detail: '100' },
+      { key: 'MVP_COUNT', detail: '5' },
+    ])
+  })
+
+  it('is capped at one line per family however long the history', () => {
+    const rows = MILESTONE_LADDERS.GAMES_PLAYED.map((rung) => ({
+      key: 'GAMES_PLAYED' as const,
+      detail: String(rung),
+    }))
+
+    expect(topMilestones(rows)).toHaveLength(1)
+  })
+
+  it('leaves retired milestones off the card without dropping the rows', () => {
+    // FIRST_WIN_ON_CHAMPION rows are real history and stay in the database.
+    const rows = [
+      { key: 'FIRST_WIN_ON_CHAMPION' as unknown as 'GAMES_PLAYED', detail: 'Lillia' },
+      { key: 'MVP_COUNT' as const, detail: '1' },
+    ]
+
+    expect(topMilestones(rows)).toEqual([{ key: 'MVP_COUNT', detail: '1' }])
+  })
+
+  it('orders the families the same way every time', () => {
+    const rows = [
+      { key: 'CHAMPION_POOL' as const, detail: '5' },
+      { key: 'MVP_COUNT' as const, detail: '1' },
+      { key: 'GAMES_PLAYED' as const, detail: '10' },
+    ]
+
+    expect(topMilestones(rows).map((row) => row.key)).toEqual([
+      'GAMES_PLAYED',
+      'MVP_COUNT',
+      'CHAMPION_POOL',
+    ])
   })
 })
 

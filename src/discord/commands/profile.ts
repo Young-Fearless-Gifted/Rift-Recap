@@ -1,7 +1,12 @@
 import { MessageFlags, SlashCommandBuilder } from 'discord.js'
 import { prisma } from '../../db.ts'
 import { BADGES, type BadgeKey } from '../../matches/badges.ts'
-import { SIGNATURE_MIN_GAMES, milestoneLabel, signatureChamp } from '../../features/alertRules.ts'
+import {
+  SIGNATURE_MIN_GAMES,
+  milestoneLabel,
+  signatureChamp,
+  topMilestones,
+} from '../../features/alertRules.ts'
 import { milestonesOf } from '../../features/milestones.ts'
 import { QUEUE_LABELS, RANKED_QUEUES } from '../../features/rank.ts'
 import { replyOptions } from '../poster.ts'
@@ -115,7 +120,8 @@ export const profile: Command = {
           emoji: BADGES[key].emoji,
           count,
         })),
-      milestones: milestones.map(milestoneLabel),
+      // Top rung per family only — otherwise the card grows for ever.
+      milestones: topMilestones(milestones).map(milestoneLabel),
       ranks: [...latestByQueue.values()].map((snapshot) => ({
         queue: QUEUE_LABELS[snapshot.queue] ?? snapshot.queue,
         rank: `${snapshot.tier.charAt(0)}${snapshot.tier.slice(1).toLowerCase()} ${snapshot.division}`,

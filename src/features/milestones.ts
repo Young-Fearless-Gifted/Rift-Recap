@@ -32,40 +32,28 @@ export async function checkMilestones(
   const puuids = members.map((member) => member.puuid)
   if (puuids.length === 0) return []
 
-  const match = await prisma.match.findUnique({
-    where: { matchId },
-    select: { startedAt: true },
-  })
-  if (!match) return []
-
   const performances = await prisma.performance.findMany({
     where: { matchId, puuid: { in: puuids } },
-    select: { puuid: true, champion: true, win: true },
+    select: { puuid: true },
   })
 
   const reached: ReachedMilestone[] = []
 
   for (const performance of performances) {
-    const [games, mvps, earlierWinsOnChampion] = await Promise.all([
+    const [games, mvps, championsWonOn] = await Promise.all([
       prisma.performance.count({ where: { puuid: performance.puuid } }),
       prisma.performance.count({ where: { puuid: performance.puuid, isMvp: true } }),
-      prisma.performance.count({
-        where: {
-          puuid: performance.puuid,
-          champion: performance.champion,
-          win: true,
-          match: { startedAt: { lt: match.startedAt } },
-        },
-      }),
+      // Champions won on at least once. groupBy, not count — the rung is how
+      // many distinct champions, not how many winning games.
+      prisma.performance
+        .groupBy({
+          by: ['champion'],
+          where: { puuid: performance.puuid, win: true },
+        })
+        .then((rows) => rows.length),
     ])
 
-    const hits = milestonesReached({
-      mvps,
-      games,
-      champion: performance.champion,
-      won: performance.win,
-      hadWonChampionBefore: earlierWinsOnChampion > 0,
-    })
+    const hits = milestonesReached({ games, mvps, championsWonOn })
 
     for (const hit of hits) {
       // createMany + skipDuplicates leans on the unique constraint, so a

@@ -183,6 +183,8 @@ const duoDetailView = (): DuoDetailView => ({
   losses: 3,
   avgScore: 6.4,
   bestAvgScore: 8.1,
+  championA: 'Sona',
+  championB: 'Ahri',
 })
 
 const stackView = (): StackView => ({
@@ -268,7 +270,7 @@ await json('squad-table.container', (await squadTableContainer(squadTableView())
 await json('profile.container', (await profileContainer(profileView())).toJSON())
 await json('rate.container', (await rateContainer(rateView())).toJSON())
 await json('duo-board.container', duoBoardContainer(duoBoardView()).toJSON())
-await json('duo-detail.container', duoDetailContainer(duoDetailView()).toJSON())
+await json('duo-detail.container', (await duoDetailContainer(duoDetailView())).toJSON())
 await json('stack.container', stackContainer(stackView()).toJSON())
 await json('leaderboard.container', leaderboardContainer(leaderboardView()).toJSON())
 await json('records.container', recordsContainer(recordsView()).toJSON())
@@ -314,7 +316,10 @@ if (shouldPost) {
   await post(BOT_TEST_CHANNEL, { kind: 'container', container: await profileContainer(profileView()) })
   await post(BOT_TEST_CHANNEL, { kind: 'container', container: await rateContainer(rateView()) })
   await post(BOT_TEST_CHANNEL, { kind: 'container', container: duoBoardContainer(duoBoardView()) })
-  await post(BOT_TEST_CHANNEL, { kind: 'container', container: duoDetailContainer(duoDetailView()) })
+  await post(BOT_TEST_CHANNEL, {
+    kind: 'container',
+    container: await duoDetailContainer(duoDetailView()),
+  })
   await post(BOT_TEST_CHANNEL, { kind: 'container', container: stackContainer(stackView()) })
   await post(BOT_TEST_CHANNEL, { kind: 'container', container: leaderboardContainer(leaderboardView()) })
   await post(BOT_TEST_CHANNEL, { kind: 'container', container: recordsContainer(recordsView()) })

@@ -140,55 +140,122 @@ export function currentWinStreak(results: readonly boolean[]): number {
 
 /* ------------------------------------------------------- milestones */
 
-export type MilestoneKey = 'TENTH_MVP' | 'HUNDREDTH_GAME' | 'FIRST_WIN_ON_CHAMPION'
+/**
+ * Milestones are threshold crossings, not one-offs per subject.
+ *
+ * The first design gave a milestone for the first win on each champion. It
+ * read well for a week and then stopped working: there are 170-odd champions,
+ * every one of them eventually produces a row, and `/profile` grew without
+ * limit. A milestone has to be rare to mean anything.
+ *
+ * So every milestone now belongs to a *family* with a ladder of thresholds.
+ * Crossing a rung fires once, in the channel, which is where the celebration
+ * belongs. `/profile` then shows only the highest rung reached per family —
+ * three lines, forever, however many games get played.
+ */
+export type MilestoneKey = 'GAMES_PLAYED' | 'MVP_COUNT' | 'CHAMPION_POOL'
 
-export const MVP_MILESTONE = 10
-export const GAME_MILESTONE = 100
+/**
+ * The rungs. Each is a count the player has to reach.
+ *
+ * CHAMPION_POOL counts champions *won* on at least once — it is what the old
+ * per-champion milestone was really reaching for (reward variety), expressed
+ * so that it cannot grow past the last rung.
+ */
+export const MILESTONE_LADDERS = {
+  GAMES_PLAYED: [10, 25, 50, 100, 250, 500, 1000],
+  MVP_COUNT: [1, 5, 10, 25, 50, 100],
+  CHAMPION_POOL: [3, 5, 10, 20, 35, 50, 75],
+} as const satisfies Record<MilestoneKey, readonly number[]>
 
 export const MILESTONE_LABELS: Record<MilestoneKey, string> = {
-  TENTH_MVP: '10th MVP',
-  HUNDREDTH_GAME: '100th tracked game',
-  FIRST_WIN_ON_CHAMPION: 'First win on a new champion',
+  GAMES_PLAYED: 'Tracked games',
+  MVP_COUNT: 'MVPs',
+  CHAMPION_POOL: 'Champion pool',
 }
 
 export interface MilestoneHit {
   readonly key: MilestoneKey
-  /** Qualifier for a milestone that can repeat per subject, e.g. a champion. */
+  /** The rung reached, as a string — the `detail` column is the unique key. */
   readonly detail: string
 }
 
 export interface MilestoneCounts {
-  readonly mvps: number
   readonly games: number
-  /** The champion played in the game just processed, and whether it was won. */
-  readonly champion: string
-  readonly won: boolean
-  /** Whether this player had already won on that champion before this game. */
-  readonly hadWonChampionBefore: boolean
+  readonly mvps: number
+  /** Distinct champions this player has won on at least once. */
+  readonly championsWonOn: number
+}
+
+/** The highest rung of a ladder that `count` has reached, or null. */
+function rungReached(ladder: readonly number[], count: number): number | null {
+  let reached: number | null = null
+  for (const rung of ladder) if (count >= rung) reached = rung
+  return reached
 }
 
 /**
  * Which milestones this game reached. The caller still has to persist them
  * before announcing — that, plus the unique constraint, is what makes each
  * one fire exactly once.
+ *
+ * Only the highest rung per family is returned. A backfill that jumps a
+ * player from 0 to 300 games should announce "250 tracked games", not every
+ * rung below it in one burst.
  */
 export function milestonesReached(counts: MilestoneCounts): MilestoneHit[] {
   const hits: MilestoneHit[] = []
-
-  if (counts.mvps >= MVP_MILESTONE) hits.push({ key: 'TENTH_MVP', detail: '' })
-  if (counts.games >= GAME_MILESTONE) hits.push({ key: 'HUNDREDTH_GAME', detail: '' })
-  if (counts.won && !counts.hadWonChampionBefore) {
-    hits.push({ key: 'FIRST_WIN_ON_CHAMPION', detail: counts.champion })
+  const add = (key: MilestoneKey, count: number): void => {
+    const rung = rungReached(MILESTONE_LADDERS[key], count)
+    if (rung !== null) hits.push({ key, detail: String(rung) })
   }
+
+  add('GAMES_PLAYED', counts.games)
+  add('MVP_COUNT', counts.mvps)
+  add('CHAMPION_POOL', counts.championsWonOn)
 
   return hits
 }
 
-/** A milestone's display name, with its subject folded in where it has one. */
+/** A milestone's display name, with its rung folded in. */
 export function milestoneLabel(hit: MilestoneHit): string {
-  return hit.key === 'FIRST_WIN_ON_CHAMPION'
-    ? `First win on ${hit.detail}`
-    : MILESTONE_LABELS[hit.key]
+  const rung = Number(hit.detail)
+  const plural = rung === 1 ? '' : 's'
+
+  switch (hit.key) {
+    case 'GAMES_PLAYED':
+      return `${rung} tracked game${plural}`
+    case 'MVP_COUNT':
+      return rung === 1 ? 'First MVP' : `${rung} MVPs`
+    case 'CHAMPION_POOL':
+      return `Won on ${rung} champions`
+  }
+}
+
+/**
+ * What `/profile` lists: the top rung of each family, nothing below it.
+ *
+ * This is the cap. Rows for rungs already passed stay in the database as
+ * history — they are what the channel announced at the time — but the card
+ * only ever shows one line per family.
+ */
+export function topMilestones<T extends MilestoneHit>(rows: readonly T[]): T[] {
+  const best = new Map<MilestoneKey, T>()
+
+  for (const row of rows) {
+    // A key outside the current ladders is a retired milestone. Keep the row,
+    // leave it off the card.
+    if (!(row.key in MILESTONE_LADDERS)) continue
+
+    const held = best.get(row.key)
+    if (!held || Number(row.detail) > Number(held.detail)) best.set(row.key, row)
+  }
+
+  const order: readonly MilestoneKey[] = ['GAMES_PLAYED', 'MVP_COUNT', 'CHAMPION_POOL']
+  return order.flatMap((key) => {
+    const row = best.get(key)
+    return row ? [row] : []
+  })
 }
 
 /* -------------------------------------------------------- signature champ */

@@ -54,9 +54,14 @@ enum RecordKey {
   MOST_MVPS
 }
 
+/// Every milestone is a rung on a ladder, so the number a player can hold is
+/// fixed by the ladders rather than by how many champions they play.
+/// FIRST_WIN_ON_CHAMPION is retired: it fired once per champion and grew
+/// without limit. Its rows are kept as history and never shown on a card.
 enum MilestoneKey {
-  TENTH_MVP
-  HUNDREDTH_GAME
+  GAMES_PLAYED
+  MVP_COUNT
+  CHAMPION_POOL
   FIRST_WIN_ON_CHAMPION
 }
 

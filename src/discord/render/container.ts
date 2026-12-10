@@ -429,14 +429,46 @@ export function duoBoardContainer(view: DuoBoardView): ContainerBuilder {
     .addTextDisplayComponents(text('-# Pairs on the same team · performance scores are per game'))
 }
 
-/** One pair's own record — their shared stat, never a placement. */
-export function duoDetailContainer(view: DuoDetailView): ContainerBuilder {
+/**
+ * One pair's own record — their shared stat, never a placement.
+ *
+ * Each player gets a section with the champion they actually play together,
+ * so the card shows who the duo *is*, not just two names and a number. A
+ * section carries one thumbnail, which is why this is two sections and not
+ * one: a pair has two faces.
+ */
+export async function duoDetailContainer(view: DuoDetailView): Promise<ContainerBuilder> {
+  const version = await dataDragonVersion()
+
   const container = new ContainerBuilder()
     .setAccentColor(COLORS.gold)
     .addTextDisplayComponents(
       text(`## 🤝 ${view.nameA} + ${view.nameB}`),
       text(`-# ${view.games} ranked game${view.games === 1 ? '' : 's'} on the same team`),
     )
+    .addSeparatorComponents(divider())
+
+  const side = (name: string, champion: string | null | undefined): void => {
+    if (champion) {
+      container.addSectionComponents(
+        new SectionBuilder()
+          .addTextDisplayComponents(text(`**${name}**`), text(`-# mostly ${champion}`))
+          .setThumbnailAccessory(
+            new ThumbnailBuilder({
+              media: { url: championIconUrlAt(version, champion) },
+              description: champion,
+            }),
+          ),
+      )
+    } else {
+      container.addTextDisplayComponents(text(`**${name}**`))
+    }
+  }
+
+  side(view.nameA, view.championA)
+  side(view.nameB, view.championB)
+
+  container
     .addSeparatorComponents(divider())
     .addTextDisplayComponents(
       text(

@@ -172,7 +172,7 @@ export async function weeklyAwards(guildId: string, now: number = Date.now()): P
   if (squadGames.length > 0) {
     const performances = await prisma.performance.findMany({
       where: { matchId: { in: squadGames.map((game) => game.matchId) }, puuid: { in: puuids } },
-      select: { matchId: true, puuid: true, teamId: true, win: true, score: true },
+      select: { matchId: true, puuid: true, teamId: true, win: true, score: true, champion: true },
     })
     const squadByMatch = new Map(squadGames.map((game) => [game.matchId, game]))
 
@@ -186,6 +186,7 @@ export async function weeklyAwards(guildId: string, now: number = Date.now()): P
           win: performance.win,
           score: performance.score,
           isFullSquad: squadGame.isFullSquad,
+          champion: performance.champion,
         },
       ]
     })

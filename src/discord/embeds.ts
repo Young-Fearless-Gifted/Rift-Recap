@@ -256,6 +256,9 @@ export function duoBoardEmbed(view: DuoBoardView): EmbedBuilder {
 export interface DuoDetailView extends DuoPairView {
   /** Their best shared game, by the two scores averaged. */
   readonly bestAvgScore: number | null
+  /** Each one's most-played champion in their shared games, for the portraits. */
+  readonly championA?: string | null
+  readonly championB?: string | null
 }
 
 /** One pair's own record together — their shared stat, not a ranking. */

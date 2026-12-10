@@ -20,6 +20,7 @@ function game(
   win: boolean,
   scores: Readonly<Record<string, number>>,
   isFullSquad = false,
+  champions: Readonly<Record<string, string>> = {},
 ): SquadAppearance[] {
   return Object.entries(scores).map(([puuid, score]) => ({
     matchId,
@@ -27,8 +28,33 @@ function game(
     win,
     score,
     isFullSquad,
+    champion: champions[puuid] ?? 'Ahri',
   }))
 }
+
+describe('pair champions', () => {
+  it('reports what each one plays most in their shared games', () => {
+    const records = duoRecordsFrom([
+      ...game('m1', true, { a: 6, b: 7 }, false, { a: 'Sona', b: 'Ahri' }),
+      ...game('m2', true, { a: 6, b: 7 }, false, { a: 'Sona', b: 'Jinx' }),
+      ...game('m3', false, { a: 6, b: 7 }, false, { a: 'Lulu', b: 'Ahri' }),
+    ])
+
+    expect(records).toHaveLength(1)
+    // a: Sona twice, Lulu once. b: Ahri twice, Jinx once.
+    expect(records[0]?.champions).toEqual(['Sona', 'Ahri'])
+  })
+
+  it('breaks a tie the same way every time', () => {
+    const records = duoRecordsFrom([
+      ...game('m1', true, { a: 6, b: 7 }, false, { a: 'Zed', b: 'Ahri' }),
+      ...game('m2', true, { a: 6, b: 7 }, false, { a: 'Ahri', b: 'Zed' }),
+    ])
+
+    // One game each: the alphabetically first name wins, for both players.
+    expect(records[0]?.champions).toEqual(['Ahri', 'Ahri'])
+  })
+})
 
 describe('duo records', () => {
   it('counts every pair inside a stack, so a 3-stack feeds three duos', () => {

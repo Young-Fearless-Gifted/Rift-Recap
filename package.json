@@ -22,7 +22,8 @@
     "db:studio": "prisma studio",
     "commands:register": "tsx --env-file-if-exists=.env scripts/registerCommands.ts",
     "rescore": "tsx --env-file-if-exists=.env scripts/rescore.ts",
-    "preview": "tsx --env-file=.env scripts/preview.ts"
+    "preview": "tsx --env-file=.env scripts/preview.ts",
+    "milestones:backfill": "tsx --env-file=.env scripts/backfillMilestones.ts"
   },
   "dependencies": {
     "@fontsource/inter": "^5.3.1",

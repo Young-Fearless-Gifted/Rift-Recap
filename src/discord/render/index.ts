@@ -145,6 +145,17 @@ export async function renderProfile(view: ProfileView): Promise<Post> {
   )
 }
 
+export async function renderDuoDetail(view: DuoDetailView): Promise<Post> {
+  const fallback = (): Post => embedPost(duoDetailEmbed(view))
+  if (env.REPORT_STYLE === 'embed') return fallback()
+
+  return orEmbed(
+    'duoDetail',
+    async () => ({ kind: 'container', container: await duoDetailContainer(view) }),
+    fallback,
+  )
+}
+
 export async function renderRate(view: RateView): Promise<Post> {
   const fallback = (): Post => embedPost(rateEmbed(view))
   if (env.REPORT_STYLE === 'embed') return fallback()
@@ -163,9 +174,6 @@ export async function renderRate(view: RateView): Promise<Post> {
  */
 export const renderDuoBoard = (view: DuoBoardView): Promise<Post> =>
   sync('duoBoard', () => duoBoardContainer(view), () => duoBoardEmbed(view))
-
-export const renderDuoDetail = (view: DuoDetailView): Promise<Post> =>
-  sync('duoDetail', () => duoDetailContainer(view), () => duoDetailEmbed(view))
 
 export const renderStack = (view: StackView): Promise<Post> =>
   sync('stack', () => stackContainer(view), () => stackEmbed(view))

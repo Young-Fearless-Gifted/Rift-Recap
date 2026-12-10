@@ -77,6 +77,8 @@ export const duo: Command = {
         losses: pair.losses,
         avgScore: pair.avgScore,
         bestAvgScore: pair.bestMatchId === null ? null : pair.bestAvgScore,
+        championA: pair.champions[0],
+        championB: pair.champions[1],
       }
 
       await interaction.editReply(replyOptions(await renderDuoDetail(detail)))

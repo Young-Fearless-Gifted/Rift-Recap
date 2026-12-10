@@ -45,7 +45,7 @@ export async function squadAppearances(guildId: string): Promise<SquadAppearance
       matchId: { in: squadGames.map((game) => game.matchId) },
       puuid: { in: members.map((member) => member.puuid) },
     },
-    select: { matchId: true, puuid: true, teamId: true, win: true, score: true },
+    select: { matchId: true, puuid: true, teamId: true, win: true, score: true, champion: true },
   })
 
   const squadByMatch = new Map(squadGames.map((game) => [game.matchId, game]))
@@ -61,6 +61,7 @@ export async function squadAppearances(guildId: string): Promise<SquadAppearance
         win: performance.win,
         score: performance.score,
         isFullSquad: squadGame.isFullSquad,
+        champion: performance.champion,
       },
     ]
   })
