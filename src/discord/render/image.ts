@@ -13,11 +13,10 @@
  * Satori takes a React element tree. There is no JSX in this project, so the
  * tree is built from plain objects through `h` — same shape, no build step.
  */
-import { readFile } from 'node:fs/promises'
-import { createRequire } from 'node:module'
 import satori from 'satori'
 import { Resvg } from '@resvg/resvg-js'
 import { championIconData, preloadPortraits } from './champions.ts'
+import { loadFonts } from './fonts.ts'
 import {
   INK,
   duration,
@@ -31,7 +30,6 @@ import {
 } from './tokens.ts'
 import type { SquadReportView, WeeklyAwardsView } from '../embeds.ts'
 
-const require = createRequire(import.meta.url)
 
 /* ------------------------------------------------------------------ satori */
 
@@ -54,31 +52,6 @@ const col = (style: Style, children: readonly Node[] | string): Node =>
   h('div', { flexDirection: 'column', ...style }, children)
 
 const span = (style: Style, content: string): Node => h('div', style, plain(content))
-
-type Font = { name: string; data: Buffer; weight: 400 | 600 | 700; style: 'normal' }
-
-let fonts: readonly Font[] | null = null
-
-/**
- * Inter, loaded once and kept.
- *
- * Shipped as a dependency rather than committed to the repo, and read from
- * disk at first render — a production install has it, because it is a
- * dependency and not a devDependency.
- */
-async function loadFonts(): Promise<readonly Font[]> {
-  if (fonts) return fonts
-
-  const file = (weight: number): string =>
-    require.resolve(`@fontsource/inter/files/inter-latin-${weight}-normal.woff`)
-
-  fonts = [
-    { name: 'Inter', data: await readFile(file(400)), weight: 400, style: 'normal' },
-    { name: 'Inter', data: await readFile(file(600)), weight: 600, style: 'normal' },
-    { name: 'Inter', data: await readFile(file(700)), weight: 700, style: 'normal' },
-  ]
-  return fonts
-}
 
 /** Lay the tree out, then rasterise at 2× so it stays sharp on a retina screen. */
 async function toPng(node: Node, width: number, height: number): Promise<Buffer> {

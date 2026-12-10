@@ -17,7 +17,12 @@ export function setPosterClient(next: Client): void {
  */
 export type Post =
   | { readonly kind: 'embed'; readonly embed: EmbedBuilder }
-  | { readonly kind: 'container'; readonly container: ContainerBuilder }
+  | {
+      readonly kind: 'container'
+      readonly container: ContainerBuilder
+      /** Attachments the container references as `attachment://name`. */
+      readonly files?: readonly AttachmentBuilder[]
+    }
   | { readonly kind: 'image'; readonly png: Buffer; readonly name: string }
 
 /** Send a rendered post to a channel. Returns whether it was delivered. */
@@ -41,6 +46,7 @@ export async function post(channelId: string, payload: Post): Promise<boolean> {
       case 'container':
         await channel.send({
           components: [payload.container],
+          files: payload.files ? [...payload.files] : undefined,
           flags: MessageFlags.IsComponentsV2,
         })
         break
@@ -79,7 +85,11 @@ export function replyOptions(payload: Post): {
     case 'embed':
       return { embeds: [payload.embed] }
     case 'container':
-      return { components: [payload.container], flags: MessageFlags.IsComponentsV2 }
+      return {
+        components: [payload.container],
+        ...(payload.files ? { files: [...payload.files] } : {}),
+        flags: MessageFlags.IsComponentsV2,
+      }
     case 'image':
       return { files: [new AttachmentBuilder(payload.png, { name: payload.name })] }
   }

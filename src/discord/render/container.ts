@@ -24,6 +24,7 @@ import {
 } from 'discord.js'
 import { BADGES, MVP } from '../../matches/badges.ts'
 import { championIconUrlAt, dataDragonVersion } from './champions.ts'
+import { championStrip, stripName } from './strip.ts'
 import {
   COLORS,
   duration,
@@ -578,21 +579,35 @@ export async function stackContainer(view: StackView): Promise<ContainerBuilder>
 
   const five = view.bestFive
   if (five) {
-    // One portrait each, in a row. A section carries a single thumbnail, so a
-    // five-man lineup needs a gallery — this is the one card that is about
-    // five champions at once rather than one.
+    // One portrait each, on one line. Five separate gallery items come back
+    // as two big tiles over three, filling the card, and Discord offers no
+    // size control — so the five are composed into a single strip that
+    // already is the row. A failed strip falls back to the gallery rather
+    // than losing the portraits.
     const faces = five.champions.filter((champion) => champion !== null)
     if (faces.length > 0) {
-      const version = await dataDragonVersion()
-      container.addMediaGalleryComponents(
-        new MediaGalleryBuilder().addItems(
-          faces.map((champion) =>
+      const strip = await championStrip(faces)
+
+      if (strip) {
+        container.addMediaGalleryComponents(
+          new MediaGalleryBuilder().addItems(
             new MediaGalleryItemBuilder()
-              .setURL(championIconUrlAt(version, champion))
-              .setDescription(champion),
+              .setURL(`attachment://${stripName}`)
+              .setDescription(faces.join(', ')),
           ),
-        ),
-      )
+        )
+      } else {
+        const version = await dataDragonVersion()
+        container.addMediaGalleryComponents(
+          new MediaGalleryBuilder().addItems(
+            faces.map((champion) =>
+              new MediaGalleryItemBuilder()
+                .setURL(championIconUrlAt(version, champion))
+                .setDescription(champion),
+            ),
+          ),
+        )
+      }
     }
 
     container

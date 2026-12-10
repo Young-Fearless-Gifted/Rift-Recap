@@ -337,8 +337,15 @@ so `npm run typecheck` and `npm test` pass as the project fills out.
 - **`/stack` leads with what they did together, not with the record.** Hours, combined
   K/D/A, objectives and vision come before W/L, because a stack with a losing week has
   still spent five hours in the same lobby and that is the part worth reading. The
-  five champion portraits are a `MediaGalleryBuilder` — a `SectionBuilder` carries one
-  thumbnail, so a gallery is the only way to show a lineup of five at once.
+  five champion portraits are **one composed PNG**, not five gallery items: Discord
+  gives no size control over a media gallery and lays five items out as two large tiles
+  over three, filling the card. `render/strip.ts` draws them as a centred row on a wide,
+  short canvas (1000×134) with satori, so Discord's scale-to-width makes the icons small
+  and keeps them on one line. It is the one place the container renderer fetches bytes —
+  satori cannot lay out a remote image — and both the portraits and the composed strip
+  are cached, so a repeated `/stack` draws nothing. A failed strip falls back to the
+  plain gallery rather than losing the portraits, and `Post` carries `files` so the
+  `attachment://` the container references travels with the message.
 - **The hall of fame holds ten records, of two kinds.** Seven are the best single game
   anyone has had (score, kills, assists, damage, vision, CS/min, objectives); three are
   career totals that only climb (`MOST_GAMES`, `MOST_MVPS`, `LONGEST_WIN_STREAK`).

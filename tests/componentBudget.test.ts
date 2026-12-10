@@ -9,6 +9,14 @@ vi.mock('../src/discord/render/champions.ts', () => ({
   championKey: (champion: string) => champion,
 }))
 
+// The strip composes a PNG with satori and reaches logger -> env. The budget
+// is about component counts, so the drawn row is stubbed out; the gallery
+// item that references it is counted either way.
+vi.mock('../src/discord/render/strip.ts', () => ({
+  championStrip: () => Promise.resolve(Buffer.from('')),
+  stripName: 'lineup.png',
+}))
+
 const {
   MAX_COMPONENTS,
   countComponents,
@@ -19,6 +27,7 @@ const {
   recordsContainer,
   duoBoardContainer,
   profileContainer,
+  stackContainer,
 } = await import('../src/discord/render/container.ts')
 
 const squadRow = (n: number) => ({
@@ -110,6 +119,18 @@ describe('the 40-component budget', () => {
         pairs: Array.from({ length: 15 }, (_, n) => ({
           nameA: `a${n}`, nameB: `b${n}`, games: 5, wins: 3, losses: 2, avgScore: 6,
         })),
+      }),
+      await stackContainer({
+        games: 9, wins: 5, losses: 4, avgScore: 6.2, minGamesToCrown: 3,
+        casterLine: 'This is the lineup.',
+        bestFive: {
+          names: ['a', 'b', 'c', 'd', 'e'], games: 7, wins: 4, losses: 3, avgScore: 6.2,
+          champions: ['Graves', 'Rengar', 'Aphelios', 'Fiora', 'MonkeyKing'], crowned: true,
+        },
+        totals: { kills: 251, deaths: 270, assists: 406, objectives: 108, vision: 1675, hours: 5 },
+        bestRun: 3,
+        bestNight: { avgScore: 7.4, win: true, at: new Date() },
+        mvps: Array.from({ length: 6 }, (_, n) => ({ gameName: `player${n}`, mvps: 6 - n })),
       }),
       await profileContainer({
         gameName: 'player0', tagLine: 'na1', games: 120, wins: 60, losses: 60,

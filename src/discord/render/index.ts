@@ -7,7 +7,9 @@
  * throws does not merely look bad, it loses the post for good. Every path ends
  * at an embed, which needs no network, no font and no portrait.
  */
+import { AttachmentBuilder } from 'discord.js'
 import { env } from '../../env.ts'
+import { championStrip, stripName } from './strip.ts'
 import { logger } from '../../logger.ts'
 import type { Post } from '../poster.ts'
 import {
@@ -184,7 +186,23 @@ export async function renderStack(view: StackView): Promise<Post> {
 
   return orEmbed(
     'stack',
-    async () => ({ kind: 'container', container: await stackContainer(view) }),
+    async () => {
+      const container = await stackContainer(view)
+
+      // The card references attachment://lineup.png, so the bytes have to
+      // travel with the message. championStrip caches, so this is the same
+      // buffer the container just asked for, not a second render.
+      const faces = (view.bestFive?.champions ?? []).filter(
+        (champion): champion is string => champion !== null,
+      )
+      const strip = faces.length > 0 ? await championStrip(faces) : null
+
+      return {
+        kind: 'container',
+        container,
+        ...(strip ? { files: [new AttachmentBuilder(strip, { name: stripName })] } : {}),
+      }
+    },
     fallback,
   )
 }
