@@ -253,6 +253,10 @@ so `npm run typecheck` and `npm test` pass as the project fills out.
 
 ## Rules that keep the bot cheap and correct
 
+- **Discord testing uses the bot test server (`1578277111326707824`).** Run slash commands
+  and post embeds there. Treat **donnie want alpha fc** (`396884382880628736`) as read-only.
+  You may query its rows, check its permissions, and inspect its data. A post or slash
+  command there requires an explicit user request for that specific action in that server.
 - **Every per-server aggregate filters by `guild_members`, not just by match.** A
   `performances` row exists for anyone linked in *any* server, so a query scoped only
   by match id leaks players who never ran `/link` here. `/duo` and `/stack` did exactly

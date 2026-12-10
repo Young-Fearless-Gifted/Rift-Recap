@@ -1,0 +1,438 @@
+# ChatGPT / Codex project instructions
+
+These instructions apply to the entire Rift Recap repository. Read them before
+making changes. They carry the project guidance from `CLAUDE.md` into `AGENTS.md`
+for ChatGPT / Codex.
+
+When changing shared project guidance, update both `AGENTS.md` and `CLAUDE.md` so
+the two assistants follow the same architecture, guardrails, and milestone status.
+Treat the milestone notes below as recorded verification, not proof of the current
+working tree; verify behavior relevant to your changes before claiming it works.
+
+---
+
+# Rift Recap
+
+A Discord bot that watches a friend group's ranked League and TFT games and hypes up how
+everyone played, like an esports caster. One always-on TypeScript process + Postgres.
+
+Full technical design: https://claude.ai/artifact/Pn2GbDG1uMo3ZpbEWJnonm
+
+---
+
+## Riot API policy guardrails — these are not style preferences
+
+Every feature must satisfy all of these. Breaking one can get the API key revoked.
+
+- **Post-game only.** Never surface live or in-game information, and never tell a player
+  what to do in a running game.
+- **Honor, never shame.** Every badge, alert and award is positive. No worst-player callout,
+  no loss streaks, no LP-lost posts, no "most deaths" leaderboard. The MVP is named; nobody
+  else's placement is framed as a ranking.
+- **"Performance score", never a rating.** The 0–10 number scores *one game*. Never label it
+  a player rating, skill rating, MMR or Elo, in code comments, embeds or variable names.
+- **No betting or predictions**, even with fake/joke points.
+- **Opt-in only.** Only players who ran `/link` are tracked. Enemy players are never named
+  or displayed — their stats exist only inside `matches.raw` for lobby percentile math.
+- **No Riot branding** or any implication that Riot endorses this bot.
+
+---
+
+## Commands
+
+```bash
+npm run dev               # run the bot with reload, loading .env
+npm start                 # run the bot (prod: env comes from Railway, not .env)
+npm run typecheck         # tsc --noEmit
+npm test                  # vitest run
+npm run test:watch        # vitest, watch mode
+npm run db:generate       # regenerate the Prisma client after a schema change
+npm run db:migrate        # create + apply a migration (dev)
+npm run db:deploy         # apply migrations (prod)
+npm run db:studio         # browse the database
+npm run commands:register # push slash command definitions to Discord
+npm run rescore           # recompute every performance score after a formula change
+npm run milestones:backfill # write earned milestones silently, after a ladder change
+npm run roles:baselines   # print ROLE_BASELINES from stored games, to paste into the scorer
+```
+
+Environment lives in `.env`, loaded by Node's native `--env-file` (no `dotenv`
+dependency). Copy `.env.example` to `.env` to start. Required keys: `RIOT_API_KEY`,
+`DISCORD_TOKEN`, `DISCORD_CLIENT_ID`, `DATABASE_URL`; optional `LOG_LEVEL`.
+`src/env.ts` validates all of them at startup, so a missing key fails immediately.
+Never commit `.env`.
+
+---
+
+## Stack decisions already made — don't substitute
+
+| Concern | Choice | Note |
+| --- | --- | --- |
+| Runtime | TypeScript on Node 26 | ESM (`"type": "module"`) |
+| Discord | discord.js v14 | v15 is not stable yet |
+| Database | Postgres (Supabase free tier) | |
+| ORM | Prisma 7 | generator is `prisma-client`, not `prisma-client-js` |
+| DB driver | `@prisma/adapter-pg` + `pg` | Prisma 7 *requires* a driver adapter |
+| Riot client | hand-written on native `fetch` | no axios, no SDK |
+| Rate limiting | hand-written sliding window | **never** install a rate-limit package |
+| Scheduling | hand-written min-heap | **never** install a job-queue package |
+| Tests | Vitest | |
+| Hosting | Railway | needs a long-lived process; Vercel can't host the bot |
+
+The hand-written rate limiter and scheduler are the point of the project. Do not replace them
+with a library, even a better one.
+
+### Prisma 7 specifics
+
+```prisma
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated"
+}
+```
+
+Import from the generated output path and pass an adapter — not from `@prisma/client`.
+Relative imports carry a `.ts` extension in this project (see `tsconfig.json`):
+
+```ts
+import { PrismaClient } from './generated/client.ts'
+import { PrismaPg } from '@prisma/adapter-pg'
+const prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString: env.DATABASE_URL }) })
+```
+
+Models are PascalCase, tables and columns snake_case via `@map` / `@@map`. Enums cover
+vocabulary *we* define (badges, roles, record keys); anything Riot defines (champion, tier,
+division, queue type) is stored as `String` so a new Riot value never breaks a write.
+
+Pin `prisma` and `@prisma/client` to the same 7.x version. The `prisma` CLI's npm `latest`
+tag points at an 8.0 release candidate; never install it unpinned.
+
+---
+
+## Build plan
+
+**Current scope: League of Legends only** — ranked solo (`420`), flex (`440`) and Ranked 5s
+(`710`). TFT is deferred until League works end to end.
+Its stubs (`src/matches/scoreTft.ts`, the TFT branches in highlights, the TFT queue id)
+stay unimplemented — leave them alone rather than filling them in opportunistically.
+
+Ten milestones. Each ends in something runnable. Don't start the next until the current one
+works end to end.
+
+- [x] **M0 — Talk to Riot (League only).** ✅ Verified 2026-12-03 against a live personal key. Script turns a Riot ID into a PUUID, fetches the
+      last 5 **League** match ids, and prints each game's result and KDA. No TFT calls.
+      Register the key as a *personal* project the same day: the auto-generated development
+      key expires every 24 hours. The script reads `RIOT_API_KEY` directly rather than going
+      through `src/env.ts`, so it runs before a Discord app or database exists.
+- [x] **M1 — Database + `/link`.** ✅ Verified 2026-12-03: 11 tables live on Supabase,
+      bot online, `/link` and `/setchannel` write real rows. Direct connection (IPv6) is in
+      use; if Railway turns out to be IPv4-only in M8, switch DATABASE_URL to the session
+      pooler — no code change.
+- [x] **M2 — Rate limiter + poller.** ✅ Verified 2026-12-03: limiter + heap under 17 tests,
+      poller ingested 5 real matches, a second poll cost one request and stored nothing.
+      `/live` forces an immediate check.
+- [x] **M3 — Scoring, badges + `/rate`.** ✅ Verified 2026-12-03: 37 tests, all 5 stored
+      games scored, `/rate` live in Discord. Remakes under 5 minutes are stored but not
+      scored. **Weights validated 2026-12-03**: all 10 tracked performances were reviewed
+      against the games as they actually felt and the scores matched — including a
+      15-minute 2/0/7 support game at 8.4, which holds `HIGHEST_SCORE` and was confirmed
+      correct. The weight table is pinned by a test, so changing it has to be deliberate.
+      `npm run rescore` recomputes everything from `matches.raw`, so a re-tune costs one
+      command and no Riot calls.
+- [x] **M4 — Caster squad report.** ✅ Verified 2026-12-03: 56 tests, 2 real flex games
+      detected as squad games, report posted into the server's report channel. Only games
+      started within `POST_FRESHNESS_MS` (3 hours) auto-post, and an existing `squad_games`
+      row means already reported — so a `rescore` never re-posts old games. Full Squad mode
+      was first **witnessed live 2026-12-04**, once a second server with 5 linked
+      players existed: `FULL SQUAD` title, its own caster lines, five badges.
+      **Auto-post witnessed live 2026-12-04**: the poller found a fresh ranked solo game on
+      its own and posted the report unprompted — a loss, reported entirely positively.
+- [x] **M5 — Duo synergy.** ✅ Verified 2026-12-03: `/duo` and `/stack` registered and
+      serving, with both embeds rendered from the 2 real squad games. Pairs come from every 2-combination inside a squad game, counting
+      only players on the squad's own team. A pair needs 3 games together to be crowned, and
+      pairs below an even record are counted but never listed — there is no worst duo.
+      Full Squad got its first live data 2026-12-04: 5 full-squad games in the second
+      server, enough to crown a Best Five.
+- [x] **M6 — Highlights, records, milestones.** ✅ Verified 2026-12-03: 103 tests. Backfill
+      from `matches.raw` set all 4 records, 7 milestones and both players' rank snapshots
+      without one Riot call or one post. `/records` and `/profile` registered and serving. Rank comes from
+      `league/v4/entries/by-puuid` (one `na1` call; Riot retired the summoner-id hop), and is
+      refreshed only after a new ranked game is ingested, never on a poll tick.
+      Promotions post; demotions write a snapshot and post nothing. No live pentakill or
+      rank-up has been seen yet — both paths are unit-tested, not witnessed.
+- [x] **M7 — Sessions + weekly awards.** ✅ Verified 2026-12-03: 130 tests. Backfill built
+      2 sessions from the real squad games and closed both *silently* — a session whose last
+      game is outside the 3-hour window never posts a recap, so importing old games cannot
+      spam the channel. `/squad`, `/leaderboard` and `/recap` registered and serving; the
+      Sunday awards embed renders and correctly **omitted** Biggest Climb and Most Improved
+      because neither had a positive candidate. Awards run on the poll tick, Sunday 18:00
+      server-local, `awards_posted_at` written before posting.
+      **Session recap witnessed live 2026-12-04**, which exposed a real bug: session
+      boundaries were measured from when a game *started*, so a 37-minute game was
+      recapped 49 seconds after it ended and every session held exactly one game. Now
+      measured from the end (`startedAt + durationS`). `SESSION_GAP_MS` is **90 minutes**,
+      not the doc's 30: the window has to contain a whole next game, because a game is
+      invisible until it ends — real games ran up to 39 minutes while the breaks between
+      them were only 4-22. The cost is recap latency; the recap lands 90 minutes after the
+      last game ends. Keep it below `POST_FRESHNESS_MS` or recaps stop posting entirely —
+      a test pins that. Needed one additive column
+      (`guilds.awards_posted_at`) — still 11 tables.
+      **`/leaderboard` is the one place the doc and the Riot guardrails conflict** (the doc
+      wants players ranked by averaged score; the guardrails say the score is never a rating
+      and nobody is placed). It ships as a top-10 cut with a 5-game minimum, no last place
+      marked, and the number always called a performance score. `/squad` is ordered by games
+      played, not score, so the server has exactly one ranked view.
+- [ ] **M8 — Deploy.** Running 24/7 on Railway with the personal key.
+      Repo is deploy-ready and the whole path was verified locally against a real
+      production-only install (`npm install --omit=dev`): `prisma generate` runs without
+      `typescript`, `db:deploy` applies migrations, `npm start` connects, and SIGTERM
+      shuts down cleanly. **`tsx` and `prisma` are runtime dependencies, not dev ones** —
+      native Node cannot run this code (it uses TypeScript parameter properties, which
+      strip-only mode rejects), and the Prisma CLI runs on install and pre-deploy.
+      Still to do: create the Railway service, set the four variables, deploy, and find
+      out whether Railway reaches Supabase over IPv6 or needs the session pooler.
+- [ ] **M9 — Show it off.** Next.js leaderboard page, README screenshots, demo video.
+
+Keep the checkboxes current — tick a milestone only when it runs, not when the code is typed.
+
+---
+
+## Layout
+
+```
+prisma/schema.prisma          the 11 tables (M1)
+prisma.config.ts              Prisma 7 CLI config: schema path + DATABASE_URL
+src/index.ts                  starts the Discord client + poller
+src/env.ts                    zod-validated environment
+src/logger.ts                 pino logger
+src/db.ts                     Prisma client + pg adapter singleton
+src/generated/                generated Prisma client (gitignored build artifact)
+src/riot/riot.ts              the shared RiotClient + RateLimiter singletons
+src/riot/routing.ts           routing values and base URLs
+src/riot/schemas.ts           zod schemas for Riot responses
+src/riot/client.ts            typed fetch wrappers (account, match, tft-match, league)
+src/riot/rateLimiter.ts       sliding windows, one pair per routing value
+src/poller/minHeap.ts         hand-written heap + poll intervals
+src/poller/scheduler.ts       poll loop, backoff, Sunday awards job
+src/matches/ingest.ts         poll a player, dedup, store matches.raw
+src/matches/backfill.ts       catch a newly linked player up, posting nothing
+src/matches/performances.ts   score a stored match, write performances rows
+src/matches/processMatch.ts   squad detection, report assembly, posting
+src/matches/squad.ts          pure squad rules: tracked queues, sizes, post freshness
+src/matches/scoreLeague.ts    percentile scoring, ROLE_WEIGHTS, ROLE_BASELINES
+src/matches/scoreTft.ts       placement-based scoring
+src/matches/badges.ts         MVP + badge assignment
+src/features/awards.ts        weekly awards: compute + Sunday post
+src/features/awardRules.ts    pure award pickers, ladder points, the Sunday gate
+src/features/season.ts        /squad and /leaderboard aggregates
+src/features/alerts.ts        post-match orchestrator: highlights, records, milestones
+src/features/alertRules.ts    pure rules: rank order, multikills, records, milestone ladders
+src/features/highlights.ts    pentakill/quadrakill + rank-up alerts
+src/features/records.ts       server hall of fame, write-before-announce
+src/features/milestones.ts    one-time milestones, write-before-announce
+src/features/rank.ts          rank snapshots + promotion detection (the only extra Riot call)
+src/features/duo.ts           duo + Full Squad queries over squad_games
+src/features/duoRules.ts      pure pair/lineup math: crowning, the no-worst-duo cut
+src/sessions/sessions.ts      session grouping, recaps, stale-recap guard
+src/sessions/sessionRules.ts  pure: the session gap, Carry of the Night
+src/discord/client.ts         the Discord client (Guilds intent only)
+src/discord/health.ts         event-loop lag, gateway drops, interaction age
+src/discord/permissions.ts    pure: what posting needs + the matching invite
+src/discord/commands/         one file per slash command, registered in index.ts
+src/discord/caster/lines.ts   hype-caster templates, random pick
+src/discord/embeds.ts         reports, alerts, recaps (renderer one: embeds)
+src/discord/render/tokens.ts  pure: colour, formatting, queue names, champion keys
+src/discord/render/champions.ts Data Dragon version + portrait URLs and bytes
+src/discord/render/container.ts renderer two: Components V2
+src/discord/render/image.ts   renderer three: satori -> PNG cards
+src/discord/render/index.ts   picks a renderer from REPORT_STYLE, falls back to embeds
+src/discord/poster.ts         send an embed to a guild's report channel
+scripts/registerCommands.ts   push command definitions to Discord
+scripts/rescore.ts            recompute scores after a formula change
+scripts/backfillMilestones.ts write earned milestone rows silently, after a ladder change
+scripts/roleBaselines.ts      print ROLE_BASELINES from every stored game
+scripts/testPost.ts           post one stored game's report, to check the Discord path
+scripts/preview.ts            render every surface in all three styles, no database
+tests/                        limiter, heap, scoring, badges, caster, embeds,
+                              squad + duo + alert + session + award rules
+tests/fakeClock.ts            controllable clock for limiter tests (not a test file)
+tests/factories.ts            participant/match builders for scoring tests
+```
+
+Stubs throw `Error('... not implemented — M<n>')` with the milestone that fills them in,
+so `npm run typecheck` and `npm test` pass as the project fills out.
+
+---
+
+## Rules that keep the bot cheap and correct
+
+- **Discord testing uses the bot test server (`1578277111326707824`).** Run slash commands
+  and post embeds there. Treat **donnie want alpha fc** (`396884382880628736`) as read-only.
+  You may query its rows, check its permissions, and inspect its data. A post or slash
+  command there requires an explicit user request for that specific action in that server.
+- **Every per-server aggregate filters by `guild_members`, not just by match.** A
+  `performances` row exists for anyone linked in *any* server, so a query scoped only
+  by match id leaks players who never ran `/link` here. `/duo` and `/stack` did exactly
+  that until 2026-12-04, and it was invisible while one server held everybody.
+- **The app is user-installable, so a command can run in a server the bot is not in.**
+  `interaction.guild` is null there. `/setchannel` checks that, and checks the bot can
+  actually post in the channel, before writing the row — a channel it cannot reach
+  would leave the database looking configured and the channel silent for good.
+- **"Recently played" is measured from when a game ENDED**, like session boundaries. A
+  game is invisible until it finishes, so a start-based window drops a player to the
+  slow cadence while they are most likely to queue again.
+- **Only `/link` and the poller may call Riot.** Every slash command reads Postgres, so
+  commands answer instantly. If a new command needs a Riot call, that's a design smell.
+- **Dedup before fetching.** Check `matches` for the match ID first, so a 5-stack game costs
+  one match request, not five.
+- **Rate limits are per routing value.** Keep a separate window pair for each (`americas`
+  for account/match, `na1` for league). A personal key allows 20 req/s and 100 req/2min.
+  On a 429, read `Retry-After` and pause only that routing value.
+- **Score against all 10 players in the lobby**, never against the squad only. That's what
+  keeps scores fair as friends rotate in and out.
+- **A raw lobby percentile scores the role, not the game.** Supports sit near 0.94 on
+  vision and 0.06 on CS whatever they do; bot laners near 0.78 on CS and gold. Scoring
+  those directly gave supports 6.28 and top laners 4.87 on average — a point and a half
+  nobody earned. `ROLE_BASELINES` in `scoreLeague.ts` records where each role's
+  percentiles actually sit, as quartiles, and `againstRole` bends a percentile through
+  them so a support is measured against supports. Role spread is now 0.13. Never compare
+  a stat across roles without going through it.
+- **Baselines are quartiles, and that is not fussiness.** Centring on the mean moved top
+  laners not at all (their distributions are skewed); centring on the median still left
+  supports half a point clear (their distributions are squeezed against the ceiling).
+  Three knots handle both. Regenerate with `npm run roles:baselines` when there is
+  markedly more data, paste the table in, then `npm run rescore`.
+- **UTILITY is Riot's word, Support is ours.** The database and `Role` keep Riot's
+  vocabulary, so a wire value never needs translating on the way in. Everything rendered
+  to a person goes through `roleLabel()` in `render/tokens.ts`, which also shortens
+  MIDDLE to Mid and BOTTOM to Bot.
+- **Ranked 5s is queue `710`, `RANKED_PREMADE_5x5`, and Riot does not publish it.** It is
+  absent from `queues.json` (which does list `700` SR Clash and `720` ARAM Clash), so the id
+  comes from live `match-v5` and `league-v4` responses. It is a third LP ladder, separate from
+  solo and flex, and `RANKED_QUEUES` in `src/features/rank.ts` must list it or `/profile`,
+  rank-up alerts and Biggest Climb silently ignore it. Because the queue is premade-only, a
+  five-stack there is the entry requirement rather than an achievement, so its report is
+  titled `THE FIVE` instead of borrowing `FULL SQUAD`.
+- **An untracked queue leaves no trace.** `ingest.ts` drops a game whose `queueId` is not in
+  `TRACKED_QUEUE_IDS` before storing it, logging at `debug`. Nineteen Ranked 5s games were
+  invisible this way until 2026-12-04. When a new queue appears, check for it with
+  `matches/by-puuid/.../ids?queue=<id>` rather than trusting the logs.
+- **Never run two bot processes.** Both hold a gateway session, Discord delivers every
+  interaction to both, and whichever loses the `deferReply` race logs `10062 Unknown
+  interaction` while the user sees the command work fine. A tiny `ageMs` in that error means a
+  duplicate instance, not a slow handler. It also doubles Riot polling and races the squad
+  report's dedup check. After a restart, confirm with `pgrep -fl "tsx watch .*src/index.ts"`.
+- **Store `matches.raw` always.** Re-scoring old games after a formula tweak must stay a
+  one-script job.
+- **A milestone has two forms and they are not interchangeable.** `milestoneLabel` is the
+  heading a card shows ("Won on 5 champions"); `milestoneAnnouncement` is the lowercase
+  noun phrase a caster line drops mid-sentence ("a 5-champion pool"). Feeding the first
+  into the second produced "bibi hits Won on 5 champions" in a live channel. A test pins
+  every phrase as lower case and punctuation-free.
+- **A milestone is a rung on a ladder, never one-per-subject.** The first design gave a
+  milestone for the first win on each champion; after one week of real play a profile
+  carried 22 of them and climbing, which is not a milestone, it is a changelog.
+  `MILESTONE_LADDERS` in `alertRules.ts` fixes what a player can hold (games, MVPs,
+  champions won on), `milestonesReached` returns only the **highest** rung crossed so a
+  backfill cannot announce five rungs at once, and `topMilestones` caps `/profile` at one
+  line per family. `FIRST_WIN_ON_CHAMPION` stays in the enum with its rows intact — they
+  are what the channel announced at the time — and is simply never rendered.
+- **Widening a ladder means running `npm run milestones:backfill` in the same change.**
+  Every tracked player is instantly owed the rows they already earned, and without the
+  backfill the next game each of them plays announces the lot. The script writes the rows
+  and posts nothing, which is the whole point: a written milestone never fires again.
+- **The no-worst cut applies to lineups too, not just pairs.** `listedDuos` keeps pairs
+  at or above an even record because "the bottom of a sorted list reads as a callout";
+  `bestFive` was missing that filter and crowned a **3W 4L** lineup "Best Five" in a live
+  channel — five people named and their worst number called their best. A lineup below
+  even is now shown as **The Lineup**, uncrowned, with its own caster family
+  (`STACK_LINEUP`). Any new "best X" picker needs the same cut.
+- **A caster line must not list what the card already prints.** `BEST_FIVE` interpolated
+  `{lineup}` directly under the line that printed those same five names, so it read
+  "When it is a, b, c, d, e, it is 3W 4L." — the template reading itself out loud. Caster
+  lines take the *fact*, not the roster.
+- **`/stack` leads with what they did together, not with the record.** Hours, combined
+  K/D/A, objectives and vision come before W/L, because a stack with a losing week has
+  still spent five hours in the same lobby and that is the part worth reading. The
+  five champion portraits are **one composed PNG**, not five gallery items: Discord
+  gives no size control over a media gallery and lays five items out as two large tiles
+  over three, filling the card. `render/strip.ts` draws them as a centred row on a wide,
+  short canvas (1000×134) with satori, so Discord's scale-to-width makes the icons small
+  and keeps them on one line. It is the one place the container renderer fetches bytes —
+  satori cannot lay out a remote image — and both the portraits and the composed strip
+  are cached, so a repeated `/stack` draws nothing. A failed strip falls back to the
+  plain gallery rather than losing the portraits, and `Post` carries `files` so the
+  `attachment://` the container references travels with the message.
+- **The hall of fame holds ten records, of two kinds.** Seven are the best single game
+  anyone has had (score, kills, assists, damage, vision, CS/min, objectives); three are
+  career totals that only climb (`MOST_GAMES`, `MOST_MVPS`, `LONGEST_WIN_STREAK`).
+  `/records` lists career first. Adding a key means a migration, because `RecordKey` is a
+  Postgres enum — and it must be a best. There is no key for deaths, losses or a longest
+  losing run, and adding one would break the honour-never-shame rule the bot is built on.
+- **`/link` catches a player up on everything it can, silently.** `backfillPlayer` reads
+  their last 20 ranked games from Riot, takes one rank snapshot, then replays this
+  server's records and milestones over their whole stored history — including games
+  already stored because they linked in another server. Nothing posts: those games are
+  days old, and writing a record or milestone row is exactly what stops it ever firing.
+  That is the pattern for any backfill here — write the rows, skip the announcement.
+- **Milestones, records, recaps and awards fire once.** Write the row — `milestones`,
+  `records`, `sessions.recap_posted_at`, `guilds.awards_posted_at` — *before* announcing. A
+  crash then costs one post instead of duplicating it in a channel other people read.
+- **Anything auto-posted needs a freshness guard.** Squad reports, highlight alerts and
+  session recaps all check the 3-hour window, so a `rescore` or a backfill leaves the
+  database correct and the channel silent. A new auto-post without this guard will dump
+  history into Discord the first time it runs.
+- **Nothing at startup may depend on a devDependency.** A production install has none,
+  and a missing one is a crash loop, not a warning. `src/logger.ts` picks its pretty
+  transport by resolving `pino-pretty` rather than by reading NODE_ENV, because Railway
+  does not set NODE_ENV and the bot died on boot when it was trusted to.
+- **After a schema change, run `npm run db:generate`.** `db:migrate` applies the migration
+  but leaves the generated client stale, and the failure is a `PrismaClientValidationError`
+  at runtime that typecheck does not catch.
+- **A surface is drawn by one of three renderers, chosen by `REPORT_STYLE`.** `embed` is
+  the fallback and needs no network; `container` (the default) is Components V2, the only
+  layout that puts a champion portrait beside each player; `image` renders a PNG with
+  satori. A V2 message may carry no `content` and no `embeds`, which is why `poster.ts`
+  takes a `Post` rather than an embed. Every renderer reads the same view model, so a
+  change of surface never changes what a report says, and every path falls back to an
+  embed — a render that throws would otherwise lose the post for good.
+- **Alerts are containers too, with an accent per kind.** Pentakill red, rank-up and
+  record gold-and-purple, milestone blue, so the channel says what happened before a word
+  is read. A pentakill carries the champion's portrait, because that alert is about one
+  champion. `alerts.ts` builds `HighlightView`s and renders them; it no longer builds
+  embeds directly.
+- **Every slash command replies with a container, whatever `REPORT_STYLE` says.** That
+  variable picks the surface for the three things the bot posts *on its own* — squad
+  report, session recap, weekly awards. A command reply is something a person asked for
+  and is looking at, so it always takes the richest surface; only `REPORT_STYLE=embed`
+  turns them all back, as the escape hatch. Replies go through `replyOptions()` in
+  `poster.ts`, because the V2 flag has to travel with the message and `editReply` and
+  `channel.send` take the same payload through different option types. A command that
+  renders a container must `deferReply()` first when its container awaits a Data Dragon
+  version — `/rate` used to answer with `reply()` and had to change.
+- **A container may hold 40 components, nested ones counted.** A card whose rows
+  each get a section pays section + text + thumbnail per row, and going over does not
+  degrade the card — Discord rejects the whole message and the command answers
+  `Invalid Form Body`. `/squad` cost 6 a player on a base of 5 and broke silently the
+  day a sixth person linked. `squadTableContainer` now builds the portrait version,
+  counts it with `countComponents`, and falls back to one text block for everyone if it
+  does not fit: never drop a member to make room, drop the pictures. Rows joined into a
+  single `text()` with newlines cost one component however many there are, which is why
+  `/records`, `/leaderboard` and `/duo` never hit this. `tests/componentBudget.test.ts`
+  pins every growing card against the limit.
+- **Two surfaces must never open with the same heading.** `/rate` and `/profile` both
+  led with `## name#tag` and were indistinguishable in a channel; `/rate` now says
+  `Last Game — name#tag`. The check is cheap: `npm run preview` writes every container
+  to `preview/*.json`, so the headings can be read side by side.
+- **Nothing drawn on a PNG may contain emoji.** Inter has no emoji glyphs and satori draws
+  a missing glyph as a visible "NO GLYPH" box, so `plain()` strips them on the way to the
+  canvas. Embeds and containers keep theirs.
+- **Data Dragon is not the Riot API.** It is a static CDN with no key and no rate limit, so
+  "only `/link` and the poller may call Riot" does not cover champion portraits. For embeds
+  and containers nothing is fetched at all — the URL goes in the message and Discord loads it.
+- **`npm run preview` renders every surface from sample data**, with no database and no Riot
+  key. Every command reply is in there too, so a new surface is added to the script in the
+  same change that adds it to `container.ts`. It is how the pentakill, rank-up and awards embeds get looked at before they ever
+  fire, and where the M9 screenshots come from. `--post` goes to the bot test server only.
+- Validate every Riot response and every env var with zod at the boundary. TypeScript types
+  alone don't catch a shape change in Riot's JSON.
