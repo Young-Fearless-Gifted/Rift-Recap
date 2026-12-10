@@ -177,11 +177,8 @@ works end to end.
       last game ends. Keep it below `POST_FRESHNESS_MS` or recaps stop posting entirely —
       a test pins that. Needed one additive column
       (`guilds.awards_posted_at`) — still 11 tables.
-      **`/leaderboard` is the one place the doc and the Riot guardrails conflict** (the doc
-      wants players ranked by averaged score; the guardrails say the score is never a rating
-      and nobody is placed). It ships as a top-10 cut with a 5-game minimum, no last place
-      marked, and the number always called a performance score. `/squad` is ordered by games
-      played, not score, so the server has exactly one ranked view.
+      `/leaderboard` now spotlights one standalone performance from the last seven days.
+      `/squad` shows tracked ranked games ordered by games played.
 - [ ] **M8 — Deploy.** Running 24/7 on Railway with the personal key.
       Repo is deploy-ready and the whole path was verified locally against a real
       production-only install (`npm install --omit=dev`): `prisma generate` runs without
@@ -224,7 +221,7 @@ src/matches/scoreTft.ts       placement-based scoring
 src/matches/badges.ts         MVP + badge assignment
 src/features/awards.ts        weekly awards: compute + Sunday post
 src/features/awardRules.ts    pure award pickers, ladder points, the Sunday gate
-src/features/season.ts        /squad and /leaderboard aggregates
+src/features/season.ts        /squad totals and /leaderboard weekly game spotlight
 src/features/alerts.ts        post-match orchestrator: highlights, records, milestones
 src/features/alertRules.ts    pure rules: rank order, multikills, records, milestone ladders
 src/features/highlights.ts    pentakill/quadrakill + rank-up alerts

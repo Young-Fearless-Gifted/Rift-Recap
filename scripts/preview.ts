@@ -21,6 +21,9 @@ import { logger } from '../src/logger.ts'
 import {
   highlightAlert,
   profileEmbed,
+  duoDetailEmbed,
+  leaderboardEmbed,
+  rateEmbed,
   sessionRecap,
   squadReport,
   squadTableEmbed,
@@ -90,17 +93,15 @@ const squadView = async (): Promise<SquadReportView> => ({
 })
 
 const recapView = (): SessionRecapView => ({
-  games: 5,
-  startedAt: new Date('2026-12-04T23:04:00Z'),
-  endedAt: new Date('2026-12-05T02:16:00Z'),
+  games: 3,
+  wins: 2,
+  startedAt: new Date('2026-12-05T03:10:00Z'),
+  endedAt: new Date('2026-12-05T05:15:00Z'),
   players: [
-    { gameName: 'bibi', games: 5, wins: 3, losses: 2, avgScore: 6.6, mvps: 3, isCarry: true },
-    { gameName: 'notkael', games: 5, wins: 3, losses: 2, avgScore: 6.5, mvps: 1, isCarry: false },
-    { gameName: 'fumu', games: 5, wins: 3, losses: 2, avgScore: 5.4, mvps: 1, isCarry: false },
-    { gameName: 'Graupel', games: 3, wins: 2, losses: 1, avgScore: 4.8, mvps: 0, isCarry: false },
-    { gameName: 'mimumashin', games: 3, wins: 2, losses: 1, avgScore: 4.6, mvps: 0, isCarry: false },
+    { gameName: 'bibi', games: 3, avgScore: 7.0, mvps: 1, isCarry: false },
+    { gameName: 'fumu', games: 3, avgScore: 7.5, mvps: 2, isCarry: true },
   ],
-  carryLine: 'bibi carried the night — 6.6 average across the session.',
+  highlight: '**Game 3** · fumu recorded 54 vision score on Sona',
 })
 
 const awardsView = (): WeeklyAwardsView => ({
@@ -149,9 +150,9 @@ const alertViews = (): Record<string, HighlightView> => ({
 
 const squadTableView = (): { rows: readonly SquadRowView[] } => ({
   rows: [
-    { gameName: 'bibi', games: 22, wins: 11, losses: 11, avgScore: 6.5, mvps: 8, topChampion: 'Ahri' },
-    { gameName: 'fumu', games: 22, wins: 11, losses: 11, avgScore: 6.4, mvps: 5, topChampion: 'Sona' },
-    { gameName: 'ODD EYE CIRCLE', games: 10, wins: 3, losses: 7, avgScore: 6.2, mvps: 2, topChampion: 'Jhin' },
+    { gameName: 'bibi', games: 24, wins: 13, losses: 11, mvps: 7, topChampion: 'Ekko' },
+    { gameName: 'fumu', games: 22, wins: 11, losses: 11, mvps: 4, topChampion: 'Sona' },
+    { gameName: 'ODD EYE CIRCLE', games: 10, wins: 3, losses: 7, mvps: 2, topChampion: 'Ezreal' },
   ],
 })
 
@@ -161,9 +162,9 @@ const profileView = (): ProfileView => ({
   games: 22,
   wins: 11,
   losses: 11,
-  avgScore: 6.4,
-  mvps: 5,
-  signatureChamp: { champion: 'Sona', games: 6, avgScore: 7.7 },
+  avgScore: 5.5,
+  mvps: 4,
+  signatureChamp: { champion: 'Sona', games: 6, avgScore: 6.9 },
   signatureMinGames: 5,
   badges: [
     { label: 'Vision King', emoji: '👁', count: 7 },
@@ -172,7 +173,7 @@ const profileView = (): ProfileView => ({
     { label: 'Playmaker', emoji: '🤝', count: 1 },
     { label: 'Objective Hunter', emoji: '🎯', count: 1 },
   ],
-  milestones: ['Tenth MVP', 'First win on Sona'],
+  milestones: ['10 tracked games', 'First MVP', 'Won on 5 champions'],
   ranks: [
     { queue: 'Ranked Solo/Duo', rank: 'Platinum II', lp: 69 },
     { queue: 'Ranked 5s', rank: 'Gold I', lp: 75 },
@@ -185,18 +186,18 @@ const rateView = (): RateView => ({
   tagLine: 'aeri',
   champion: 'Sona',
   role: 'UTILITY',
-  win: true,
-  kills: 2,
-  deaths: 0,
-  assists: 7,
-  score: 8.4,
-  badge: 'MVP',
-  isMvp: true,
-  killParticipation: 0.64,
-  damageShare: 0.11,
-  csPerMinute: 1.9,
-  visionPerMinute: 1.74,
-  startedAt: new Date(Date.now() - 42 * 60_000),
+  win: false,
+  kills: 0,
+  deaths: 4,
+  assists: 12,
+  score: 6.1,
+  badge: null,
+  isMvp: false,
+  killParticipation: 0.48,
+  damageShare: 0.07,
+  csPerMinute: 1.0,
+  visionPerMinute: 3.52,
+  startedAt: new Date(Date.now() - 2 * 86_400_000),
   queueId: 420,
 })
 
@@ -213,14 +214,18 @@ const duoBoardView = (): DuoBoardView => ({
 
 const duoDetailView = (): DuoDetailView => ({
   nameA: 'fumu',
-  nameB: 'bibi',
+  nameB: 'ODD EYE CIRCLE',
   games: 7,
-  wins: 4,
-  losses: 3,
-  avgScore: 6.4,
-  bestAvgScore: 8.1,
-  championA: 'Sona',
-  championB: 'Ahri',
+  wins: 3,
+  losses: 4,
+  avgScore: 5.3,
+  bestGame: {
+    avgScore: 7.2,
+    queueId: 440,
+    startedAt: new Date('2026-12-06T04:18:00Z'),
+    championA: 'Rengar',
+    championB: 'Ezreal',
+  },
 })
 
 const stackView = (): StackView => ({
@@ -250,12 +255,16 @@ const stackView = (): StackView => ({
 })
 
 const leaderboardView = (): LeaderboardView => ({
-  rows: [
-    { gameName: 'bibi', games: 22, avgScore: 6.5 },
-    { gameName: 'fumu', games: 22, avgScore: 6.4 },
-    { gameName: 'ODD EYE CIRCLE', games: 10, avgScore: 6.2 },
-  ],
-  minGames: 5,
+  gameName: 'bibi',
+  champion: 'Ekko',
+  queueId: 440,
+  startedAt: new Date('2026-12-07T04:20:00Z'),
+  role: 'MIDDLE',
+  score: 8.8,
+  kills: 14,
+  assists: 8,
+  visionScore: 25,
+  objectiveTakedowns: 4,
 })
 
 const recordsView = (): RecordsView => ({
@@ -310,6 +319,9 @@ await json('leaderboard.container', leaderboardContainer(leaderboardView()).toJS
 await json('records.container', recordsContainer(recordsView()).toJSON())
 await json('squad-table.embed', squadTableEmbed(squadTableView()).toJSON())
 await json('profile.embed', profileEmbed(profileView()).toJSON())
+await json('duo-detail.embed', duoDetailEmbed(duoDetailView()).toJSON())
+await json('leaderboard.embed', leaderboardEmbed(leaderboardView()).toJSON())
+await json('rate.embed', rateEmbed(rateView()).toJSON())
 
 // Style three: rendered cards.
 const started = Date.now()

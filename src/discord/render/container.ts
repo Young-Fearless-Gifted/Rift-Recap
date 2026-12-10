@@ -27,11 +27,11 @@ import { championIconUrlAt, dataDragonVersion } from './champions.ts'
 import { championStrip, stripName } from './strip.ts'
 import {
   COLORS,
+  discordTime,
   duration,
   kda,
   kdaRatio,
   monthDay,
-  pct,
   queueName,
   resultColor,
   roleLabel,
@@ -40,6 +40,20 @@ import {
   winLoss,
   winRate,
 } from './tokens.ts'
+import {
+  SPOTLIGHT_EMPTY,
+  SPOTLIGHT_TITLE,
+  SPOTLIGHT_WINDOW,
+  duoBestGameLines,
+  profileBadgeLines,
+  rateStats,
+  sessionPlayerLine,
+  sessionRecapHeading,
+  sessionRecapTime,
+  signatureChampLine,
+  spotlightLines,
+  squadRowLines,
+} from '../embeds.ts'
 import type {
   DuoBoardView,
   DuoDetailView,
@@ -171,49 +185,21 @@ export async function squadReportContainer(view: SquadReportView): Promise<Conta
  * champions, so a per-player picture would be a lie about what they played.
  */
 export function sessionRecapContainer(view: SessionRecapView): ContainerBuilder {
-  const clock = (date: Date): string =>
-    date.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })
-
   const container = new ContainerBuilder()
     .setAccentColor(COLORS.record)
     .addTextDisplayComponents(
-      text(`## 🌙 Session Recap · ${view.games} game${view.games === 1 ? '' : 's'}`),
-      text(`-# ${clock(view.startedAt)} – ${clock(view.endedAt)}`),
+      text(`## ${sessionRecapHeading(view)}`),
+      text(`-# ${sessionRecapTime(view)}`),
     )
 
-  if (view.carryLine) {
-    container.addTextDisplayComponents(text(`*${view.carryLine}*`))
-  }
+  if (view.highlight) container.addTextDisplayComponents(text(view.highlight))
 
-  container.addSeparatorComponents(divider())
-
-  for (const player of view.players) {
-    const mvps =
-      player.mvps > 0 ? ` · ${player.mvps} MVP${player.mvps === 1 ? '' : 's'}` : ''
-    const carry = player.isCarry ? '  🌙 **Carry of the Night**' : ''
-
-    container.addTextDisplayComponents(
-      text(
-        `\`${scoreBar(player.avgScore)}\` **${score(player.avgScore)}** · ${player.gameName}` +
-          `\n-# ${player.games} game${player.games === 1 ? '' : 's'} · ${player.wins}W ${player.losses}L${mvps}${carry}`,
-      ),
-    )
-  }
-
-  container.addSeparatorComponents(divider()).addTextDisplayComponents(
-    text('-# Average performance score across the session'),
+  return container.addSeparatorComponents(divider()).addTextDisplayComponents(
+    text(view.players.map(sessionPlayerLine).join('\n\n')),
   )
-
-  return container
 }
 
-/**
- * The season table as a container.
- *
- * Ordered by games played, not by score — the server already has exactly one
- * ranked view in `/leaderboard`, and this is not meant to be a second one.
- * Each row carries the player's most-played champion as its portrait.
- */
+/** The linked roster, ordered by games played. */
 export async function squadTableContainer(view: {
   readonly rows: readonly SquadRowView[]
 }): Promise<ContainerBuilder> {
@@ -224,29 +210,17 @@ export async function squadTableContainer(view: {
       .setAccentColor(COLORS.milestone)
       .addTextDisplayComponents(
         text('## 📋 Squad'),
-        text('-# Tracked games this season'),
+        text('-# Tracked ranked games'),
       )
       .addSeparatorComponents(divider())
 
-  const footer = (container: ContainerBuilder): ContainerBuilder =>
-    container.addTextDisplayComponents(
-      text('-# Ordered by games played · performance scores are per game'),
-    )
-
   if (view.rows.length === 0) {
     return header().addTextDisplayComponents(
-      text('Nobody has linked an account here yet. Run `/link` to start.'),
+      text('Nobody has tracked games yet. Run `/link` and play a ranked game.'),
     )
   }
 
-  const headline = (player: SquadRowView): string => {
-    const mvps = player.mvps > 0 ? ` · ${player.mvps} MVP${player.mvps === 1 ? '' : 's'}` : ''
-    return (
-      `**${player.gameName}** · ${player.games} game${player.games === 1 ? '' : 's'}\n` +
-      `${winLoss(player.wins, player.losses)} · ${winRate(player.wins, player.losses)}${mvps}\n` +
-      `-# \`${scoreBar(player.avgScore)}\` ${score(player.avgScore)} average`
-    )
-  }
+  const headline = (player: SquadRowView): string => squadRowLines(player).join('\n')
 
   // A portrait beside every name is the layout worth having, so try it first
   // and measure the result rather than trusting a sum written by hand.
@@ -267,15 +241,12 @@ export async function squadTableContainer(view: {
       portraits.addTextDisplayComponents(text(headline(player)))
     }
   }
-  footer(portraits)
 
   if (countComponents(portraits.toJSON()) <= MAX_COMPONENTS) return portraits
 
   // Too many players for a picture each. Everyone still gets a row: a squad
   // table that drops members is worse than one without portraits.
-  return footer(
-    header().addTextDisplayComponents(text(view.rows.map(headline).join('\n\n'))),
-  )
+  return header().addTextDisplayComponents(text(view.rows.map(headline).join('\n\n')))
 }
 
 /**
@@ -304,8 +275,7 @@ export async function profileContainer(view: ProfileView): Promise<ContainerBuil
       new SectionBuilder()
         .addTextDisplayComponents(
           text('**Signature champ**'),
-          text(`**${champ.champion}** — ${score(champ.avgScore)} average`),
-          text(`-# over ${champ.games} game${champ.games === 1 ? '' : 's'}`),
+          text(signatureChampLine(view)),
         )
         .setThumbnailAccessory(
           new ThumbnailBuilder({
@@ -316,9 +286,7 @@ export async function profileContainer(view: ProfileView): Promise<ContainerBuil
     )
   } else {
     container.addTextDisplayComponents(
-      text(
-        `-# No signature champ yet — that needs ${view.signatureMinGames} games on one champion.`,
-      ),
+      text(`-# ${signatureChampLine(view)}`),
     )
   }
 
@@ -326,7 +294,7 @@ export async function profileContainer(view: ProfileView): Promise<ContainerBuil
     .addSeparatorComponents(divider())
     .addTextDisplayComponents(
       text(
-        `\`${scoreBar(view.avgScore)}\` **${score(view.avgScore)}** average` +
+        `**${score(view.avgScore)}** avg. performance score` +
           `   ·   👑 **${view.mvps}** MVP${view.mvps === 1 ? '' : 's'}`,
       ),
     )
@@ -340,8 +308,8 @@ export async function profileContainer(view: ProfileView): Promise<ContainerBuil
 
   if (view.badges.length > 0) {
     container.addSeparatorComponents(divider()).addTextDisplayComponents(
-      text('**Badges earned**'),
-      text(view.badges.map((b) => `${b.emoji} ${b.label} ×${b.count}`).join('\n')),
+      text('**Most-earned badges**'),
+      text(profileBadgeLines(view).join('\n')),
     )
   }
 
@@ -353,9 +321,7 @@ export async function profileContainer(view: ProfileView): Promise<ContainerBuil
     )
   }
 
-  return container.addSeparatorComponents(divider()).addTextDisplayComponents(
-    text('-# Performance scores, averaged over tracked games'),
-  )
+  return container
 }
 
 /* ------------------------------------------------ the rest of the commands */
@@ -369,7 +335,7 @@ export async function profileContainer(view: ProfileView): Promise<ContainerBuil
 export async function rateContainer(view: RateView): Promise<ContainerBuilder> {
   const version = await dataDragonVersion()
   const badge =
-    view.badge === 'MVP'
+    view.badge === 'MVP' || view.isMvp
       ? `${MVP.emoji} ${MVP.label}`
       : view.badge
         ? `${BADGES[view.badge].emoji} ${BADGES[view.badge].label}`
@@ -384,8 +350,7 @@ export async function rateContainer(view: RateView): Promise<ContainerBuilder> {
       // commands answering with the same title is a real confusion.
       text(`## 🎮 Last Game — ${view.gameName}#${view.tagLine}`),
       text(
-        `-# ${queueName(view.queueId)} · ${view.win ? 'WIN' : 'LOSS'} · ` +
-          `<t:${Math.floor(view.startedAt.getTime() / 1000)}:R>`,
+        `-# ${queueName(view.queueId)} · ${view.win ? 'WIN' : 'LOSS'} · ${discordTime(view.startedAt, 'R')}`,
       ),
     )
     .addSeparatorComponents(divider())
@@ -397,7 +362,7 @@ export async function rateContainer(view: RateView): Promise<ContainerBuilder> {
             `${kda(view.kills, view.deaths, view.assists)}  ·  ` +
               `${kdaRatio(view.kills, view.deaths, view.assists)} KDA`,
           ),
-          text(`-# \`${scoreBar(view.score)}\` ${score(view.score)}${badge ? ` · ${badge}` : ''}`),
+          text(`**${score(view.score)}/10** performance score${badge ? ` · ${badge}` : ''}`),
         )
         .setThumbnailAccessory(
           new ThumbnailBuilder({
@@ -407,18 +372,7 @@ export async function rateContainer(view: RateView): Promise<ContainerBuilder> {
         ),
     )
     .addSeparatorComponents(divider())
-    .addTextDisplayComponents(
-      text(
-        `**${pct(view.killParticipation)}** kill participation   ·   ` +
-          `**${pct(view.damageShare)}** of team damage`,
-      ),
-      text(
-        `**${view.csPerMinute.toFixed(1)}** CS/min   ·   ` +
-          `**${view.visionPerMinute.toFixed(2)}** vision/min`,
-      ),
-    )
-    .addSeparatorComponents(divider())
-    .addTextDisplayComponents(text('-# Performance score for this game'))
+    .addTextDisplayComponents(...rateStats(view).map(text))
 }
 
 /** The duo board: who plays well together, with nobody placed last. */
@@ -437,7 +391,7 @@ export function duoBoardContainer(view: DuoBoardView): ContainerBuilder {
       text(`👑 **${best.nameA} + ${best.nameB}**`),
       text(
         `${best.games} together · ${winLoss(best.wins, best.losses)} · ` +
-          `${winRate(best.wins, best.losses)} · \`${scoreBar(best.avgScore)}\` ${score(best.avgScore)}`,
+          `${winRate(best.wins, best.losses)} · ${score(best.avgScore)} avg. performance score`,
       ),
     )
     if (view.casterLine) container.addTextDisplayComponents(text(`*${view.casterLine}*`))
@@ -467,66 +421,25 @@ export function duoBoardContainer(view: DuoBoardView): ContainerBuilder {
     .addTextDisplayComponents(text('-# Pairs on the same team · performance scores are per game'))
 }
 
-/**
- * One pair's own record — their shared stat, never a placement.
- *
- * Each player gets a section with the champion they actually play together,
- * so the card shows who the duo *is*, not just two names and a number. A
- * section carries one thumbnail, which is why this is two sections and not
- * one: a pair has two faces.
- */
-export async function duoDetailContainer(view: DuoDetailView): Promise<ContainerBuilder> {
-  const version = await dataDragonVersion()
-
+/** One pair’s shared history, with their best game in focus. */
+export function duoDetailContainer(view: DuoDetailView): ContainerBuilder {
   const container = new ContainerBuilder()
     .setAccentColor(COLORS.gold)
     .addTextDisplayComponents(
       text(`## 🤝 ${view.nameA} + ${view.nameB}`),
-      text(`-# ${view.games} ranked game${view.games === 1 ? '' : 's'} on the same team`),
-    )
-    .addSeparatorComponents(divider())
-
-  const side = (name: string, champion: string | null | undefined): void => {
-    if (champion) {
-      container.addSectionComponents(
-        new SectionBuilder()
-          .addTextDisplayComponents(text(`**${name}**`), text(`-# mostly ${champion}`))
-          .setThumbnailAccessory(
-            new ThumbnailBuilder({
-              media: { url: championIconUrlAt(version, champion) },
-              description: champion,
-            }),
-          ),
-      )
-    } else {
-      container.addTextDisplayComponents(text(`**${name}**`))
-    }
-  }
-
-  side(view.nameA, view.championA)
-  side(view.nameB, view.championB)
-
-  container
-    .addSeparatorComponents(divider())
-    .addTextDisplayComponents(
-      text(
-        `${winLoss(view.wins, view.losses)}  ·  ${winRate(view.wins, view.losses)}  ·  ` +
-          `\`${scoreBar(view.avgScore)}\` **${score(view.avgScore)}** together`,
-      ),
+      text(`-# ${view.games} ranked game${view.games === 1 ? '' : 's'} on the same team · ${winLoss(view.wins, view.losses)}`),
     )
 
-  if (view.bestAvgScore !== null) {
-    container
-      .addSeparatorComponents(divider())
-      .addTextDisplayComponents(
-        text('**Best game together**'),
-        text(`\`${scoreBar(view.bestAvgScore)}\` ${score(view.bestAvgScore)} averaged across the pair`),
-      )
+  if (view.bestGame) {
+    container.addSeparatorComponents(divider()).addTextDisplayComponents(
+      text('**Best game together**'),
+      ...duoBestGameLines(view.bestGame).map(text),
+    )
   }
 
-  return container
-    .addSeparatorComponents(divider())
-    .addTextDisplayComponents(text('-# Performance scores, averaged across the pair'))
+  return container.addTextDisplayComponents(
+    text(`-# ${score(view.avgScore)} average performance score across shared games`),
+  )
 }
 
 /** Full Squad: the five-stack record and the Best Five lineup. */
@@ -661,41 +574,15 @@ export async function stackContainer(view: StackView): Promise<ContainerBuilder>
     .addTextDisplayComponents(text('-# Performance scores are per game'))
 }
 
-/**
- * The top list.
- *
- * A cut, not a ranking of the server: qualified players only, and nobody is
- * shown in a last place. The number is always called a performance score.
- */
 export function leaderboardContainer(view: LeaderboardView): ContainerBuilder {
   const container = new ContainerBuilder()
     .setAccentColor(COLORS.gold)
-    .addTextDisplayComponents(
-      text('## 🏆 Top Performances'),
-      text(`-# Best average performance score · ${view.minGames} game minimum`),
-    )
+    .addTextDisplayComponents(text(`## ${SPOTLIGHT_TITLE}`), text(`-# ${SPOTLIGHT_WINDOW}`))
     .addSeparatorComponents(divider())
 
-  if (view.rows.length === 0) {
-    return container.addTextDisplayComponents(
-      text(`Nobody has ${view.minGames} tracked games yet. Play a few more and this fills in.`),
-    )
-  }
-
-  return container
-    .addTextDisplayComponents(
-      text(
-        view.rows
-          .map(
-            (row) =>
-              `\`${scoreBar(row.avgScore)}\` **${score(row.avgScore)}** · ${row.gameName}\n` +
-              `-# ${row.games} game${row.games === 1 ? '' : 's'}`,
-          )
-          .join('\n'),
-      ),
-    )
-    .addSeparatorComponents(divider())
-    .addTextDisplayComponents(text('-# A performance score rates one game, not a player'))
+  return container.addTextDisplayComponents(
+    text(view ? spotlightLines(view).join('\n') : SPOTLIGHT_EMPTY),
+  )
 }
 
 /** The hall of fame — current holders only. */

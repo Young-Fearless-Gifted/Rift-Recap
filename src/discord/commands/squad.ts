@@ -4,11 +4,11 @@ import { replyOptions } from '../poster.ts'
 import { renderSquadTable } from '../render/index.ts'
 import type { Command } from './index.ts'
 
-/** Postgres only — season totals per linked player. */
+/** Postgres only — tracked ranked totals per linked player. */
 export const squad: Command = {
   data: new SlashCommandBuilder()
     .setName('squad')
-    .setDescription('Season table: games, record, average score and MVPs'),
+    .setDescription('Tracked ranked games, records and MVPs'),
 
   async execute(interaction) {
     const guildId = interaction.guildId
@@ -31,7 +31,6 @@ export const squad: Command = {
           games: stat.games,
           wins: stat.wins,
           losses: stat.games - stat.wins,
-          avgScore: stat.avgScore,
           mvps: stat.mvps,
           topChampion: stat.topChampion,
         })),

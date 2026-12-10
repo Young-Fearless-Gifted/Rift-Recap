@@ -95,18 +95,16 @@ describe('the 40-component budget', () => {
         members: [0, 1, 2, 3, 4].map(member),
       }),
       sessionRecapContainer({
-        games: 9, startedAt: new Date(), endedAt: new Date(),
-        carryLine: 'player0 carried the night.',
+        games: 9, wins: 5, startedAt: new Date(), endedAt: new Date(),
+        highlight: 'Game 2 · player0 had 14 assists on Ahri',
         players: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => ({
-          gameName: `player${n}`, games: 9, wins: 5, losses: 4,
+          gameName: `player${n}`, games: 9,
           avgScore: 6.1, mvps: 2, isCarry: n === 0,
         })),
       }),
       leaderboardContainer({
-        minGames: 5,
-        rows: Array.from({ length: 10 }, (_, n) => ({
-          gameName: `player${n}`, games: 20, avgScore: 7 - n * 0.1,
-        })),
+        gameName: 'player0', champion: 'Ahri', queueId: 440, startedAt: new Date(),
+        role: 'MIDDLE', score: 9.2, kills: 14, assists: 8, visionScore: 25, objectiveTakedowns: 4,
       }),
       recordsContainer({
         rows: Array.from({ length: 10 }, (_, n) => ({

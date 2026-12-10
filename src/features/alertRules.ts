@@ -295,13 +295,18 @@ export function milestoneLabel(hit: MilestoneHit): string {
  * history — they are what the channel announced at the time — but the card
  * only ever shows one line per family.
  */
-export function topMilestones<T extends MilestoneHit>(rows: readonly T[]): T[] {
+export function topMilestones<T extends MilestoneHit>(
+  rows: readonly T[],
+  currentMvpCount = Infinity,
+): T[] {
   const best = new Map<MilestoneKey, T>()
 
   for (const row of rows) {
     // A key outside the current ladders is a retired milestone. Keep the row,
     // leave it off the card.
     if (!(row.key in MILESTONE_LADDERS)) continue
+    // Rescoring can change the current total. Keep previously announced rows in history.
+    if (row.key === 'MVP_COUNT' && Number(row.detail) > currentMvpCount) continue
 
     const held = best.get(row.key)
     if (!held || Number(row.detail) > Number(held.detail)) best.set(row.key, row)

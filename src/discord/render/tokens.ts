@@ -36,6 +36,27 @@ export const INK = {
   gold: '#d4a72c',
 } as const
 
+/** A recorded contribution suited to the player's role. */
+export function gameContribution(game: {
+  readonly role: string | null
+  readonly kills: number
+  readonly assists: number
+  readonly visionScore: number
+  readonly objectiveTakedowns: number
+}): string | null {
+  if (game.role === 'UTILITY' && game.visionScore > 0) return `${game.visionScore} vision score`
+  if (game.role === 'JUNGLE' && game.objectiveTakedowns > 0) {
+    return `${game.objectiveTakedowns} objective takedown${game.objectiveTakedowns === 1 ? '' : 's'}`
+  }
+  if (game.assists >= game.kills && game.assists > 0) return `${game.assists} assist${game.assists === 1 ? '' : 's'}`
+  if (game.kills > 0) return `${game.kills} kill${game.kills === 1 ? '' : 's'}`
+  return game.visionScore > 0 ? `${game.visionScore} vision score` : null
+}
+
+export function discordTime(date: Date, style: 'd' | 'f' | 't' | 'R'): string {
+  return `<t:${Math.floor(date.getTime() / 1000)}:${style}>`
+}
+
 /* ------------------------------------------------------------- number work */
 
 export const pct = (value: number): string => `${Math.round(value * 100)}%`

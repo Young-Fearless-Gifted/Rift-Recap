@@ -68,7 +68,23 @@ export const duo: Command = {
         return
       }
 
-      const names = await playerNames(pair.puuids)
+      const [names, bestMatch] = await Promise.all([
+        playerNames(pair.puuids),
+        pair.bestMatchId
+          ? prisma.match.findUnique({
+              where: { matchId: pair.bestMatchId },
+              select: {
+                queueId: true,
+                startedAt: true,
+                performances: {
+                  where: { puuid: { in: [...pair.puuids] } },
+                  select: { puuid: true, champion: true },
+                },
+              },
+            })
+          : null,
+      ])
+      const bestChampions = new Map(bestMatch?.performances.map((row) => [row.puuid, row.champion]))
       const detail = {
         nameA: names.get(pair.puuids[0]) ?? 'Unknown',
         nameB: names.get(pair.puuids[1]) ?? 'Unknown',
@@ -76,9 +92,15 @@ export const duo: Command = {
         wins: pair.wins,
         losses: pair.losses,
         avgScore: pair.avgScore,
-        bestAvgScore: pair.bestMatchId === null ? null : pair.bestAvgScore,
-        championA: pair.champions[0],
-        championB: pair.champions[1],
+        bestGame: bestMatch
+          ? {
+              queueId: bestMatch.queueId,
+              startedAt: bestMatch.startedAt,
+              avgScore: pair.bestAvgScore,
+              championA: bestChampions.get(pair.puuids[0]),
+              championB: bestChampions.get(pair.puuids[1]),
+            }
+          : null,
       }
 
       await interaction.editReply(replyOptions(await renderDuoDetail(detail)))

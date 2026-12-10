@@ -10,15 +10,15 @@ import { prisma } from '../db.ts'
 import { logger } from '../logger.ts'
 import { post, postEmbed } from '../discord/poster.ts'
 import { isFreshEnoughToPost } from '../matches/squad.ts'
+import { matchSummary } from '../riot/schemas.ts'
 import { sessionRecap, type SessionRecapView } from '../discord/embeds.ts'
 import { renderSessionRecap } from '../discord/render/index.ts'
-import { casterLine } from '../discord/caster/lines.ts'
+import { gameContribution } from '../discord/render/tokens.ts'
 import {
   SESSION_GAP_MS,
   carryOfTheNight,
   isDueForRecap,
   joinsSession,
-  rankSessionStats,
   type SessionPlayerStat,
 } from './sessionRules.ts'
 
@@ -78,6 +78,8 @@ export interface SessionRecapData {
   readonly startedAt: Date
   readonly lastGameAt: Date
   readonly games: number
+  readonly wins: number
+  readonly highlight: string | null
   readonly stats: readonly (SessionPlayerStat & { readonly gameName: string })[]
   readonly carry: (SessionPlayerStat & { readonly gameName: string }) | null
 }
@@ -99,15 +101,27 @@ export async function sessionRecapData(sessionId: string): Promise<SessionRecapD
   const matchIds = session.matches.map((row) => row.matchId)
   if (matchIds.length === 0) return null
 
+  const squadGames = await prisma.squadGame.findMany({
+    where: { guildId: session.guildId, matchId: { in: matchIds } },
+    select: { matchId: true, teamId: true, match: { select: { raw: true } } },
+    orderBy: [{ match: { startedAt: 'asc' } }, { matchId: 'asc' }],
+  })
+  const squads = new Map(squadGames.map((game, index) => [
+    game.matchId, { teamId: game.teamId, number: index + 1 },
+  ]))
+
   const members = await prisma.guildMember.findMany({
     where: { guildId: session.guildId },
     select: { puuid: true },
   })
   const puuids = members.map((member) => member.puuid)
 
-  const performances = await prisma.performance.findMany({
+  const linkedPerformances = await prisma.performance.findMany({
     where: { matchId: { in: matchIds }, puuid: { in: puuids } },
+    orderBy: [{ score: 'desc' }, { matchId: 'asc' }, { puuid: 'asc' }],
     select: {
+      matchId: true, teamId: true, champion: true, role: true,
+      kills: true, assists: true, visionScore: true, objectiveTakedowns: true,
       puuid: true,
       win: true,
       score: true,
@@ -115,6 +129,26 @@ export async function sessionRecapData(sessionId: string): Promise<SessionRecapD
       player: { select: { gameName: true } },
     },
   })
+
+  const performances = linkedPerformances.filter((row) => squads.get(row.matchId)?.teamId === row.teamId)
+  const winningMatches = new Set(performances.filter((row) => row.win).map((row) => row.matchId))
+  // Count the squad result even when members who played that game have since unlinked.
+  for (const game of squadGames) {
+    if (winningMatches.has(game.matchId)) continue
+    const parsed = matchSummary.safeParse(game.match.raw)
+    if (parsed.success && parsed.data.info.teams.some((team) => team.teamId === game.teamId && team.win)) {
+      winningMatches.add(game.matchId)
+    }
+  }
+
+  let highlight: string | null = null
+  for (const row of performances) {
+    const game = squads.get(row.matchId)
+    const contribution = gameContribution(row)
+    if (!game || !contribution) continue
+    highlight = `**Game ${game.number}** · ${row.player.gameName} recorded ${contribution} on ${row.champion}`
+    break
+  }
 
   const tallies = new Map<
     string,
@@ -147,7 +181,9 @@ export async function sessionRecapData(sessionId: string): Promise<SessionRecapD
     startedAt: session.startedAt,
     lastGameAt: session.lastGameAt,
     games: matchIds.length,
-    stats: rankSessionStats(stats),
+    wins: winningMatches.size,
+    highlight,
+    stats: stats.sort((a, b) => a.gameName.localeCompare(b.gameName)),
     carry: carryOfTheNight(stats),
   }
 }
@@ -161,23 +197,17 @@ export async function buildSessionRecapView(
 
   return {
     games: data.games,
+    wins: data.wins,
+    highlight: data.highlight,
     startedAt: data.startedAt,
     endedAt: data.lastGameAt,
     players: data.stats.map((stat) => ({
       gameName: stat.gameName,
       games: stat.games,
-      wins: stat.wins,
-      losses: stat.games - stat.wins,
       avgScore: stat.avgScore,
       mvps: stat.mvps,
       isCarry: stat.puuid === data.carry?.puuid,
     })),
-    carryLine: data.carry
-      ? casterLine('CARRY', {
-          name: data.carry.gameName,
-          score: data.carry.avgScore.toFixed(1),
-        })
-      : null,
   }
 }
 

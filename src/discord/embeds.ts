@@ -3,7 +3,9 @@ import { BADGES, MVP, type BadgeKey } from '../matches/badges.ts'
 import { TRACKED_QUEUE_IDS } from '../matches/squad.ts'
 import {
   codeBlock,
+  discordTime,
   duration,
+  gameContribution,
   kda,
   kdaRatio,
   padLeft,
@@ -36,7 +38,17 @@ export interface RateView {
 
 const pct = (value: number): string => `${Math.round(value * 100)}%`
 
-/** A performance score for one game — never described as a rating or rank. */
+export function rateStats(view: RateView): readonly [string, string] {
+  const participation = `**${pct(view.killParticipation)}** kill participation`
+  const damage = `**${pct(view.damageShare)}** of team damage`
+  const farm = `**${view.csPerMinute.toFixed(1)}** CS/min`
+  const vision = `**${view.visionPerMinute.toFixed(2)}** vision/min`
+  return view.role === 'UTILITY'
+    ? [`${participation} · ${vision}`, `${damage} · ${farm}`]
+    : [`${damage} · ${participation}`, `${farm} · ${vision}`]
+}
+
+/** A performance score for one game. */
 export function rateEmbed(view: RateView): EmbedBuilder {
   const award =
     view.badge === 'MVP' || view.isMvp
@@ -44,28 +56,17 @@ export function rateEmbed(view: RateView): EmbedBuilder {
       : view.badge
         ? `${BADGES[view.badge].emoji} ${BADGES[view.badge].label}`
         : null
+  const role = roleLabel(view.role)
 
   return new EmbedBuilder()
-    .setTitle(`${view.gameName}#${view.tagLine} — ${view.score.toFixed(1)} / 10`)
-    .setDescription(
-      [
-        `**${view.champion}**${roleLabel(view.role) ? ` · ${roleLabel(view.role)}` : ''} · ${view.kills}/${view.deaths}/${view.assists} · ${view.win ? 'Win' : 'Loss'}`,
-        award ? `${award}` : null,
-      ]
-        .filter((line) => line !== null)
-        .join('\n'),
-    )
-    .setColor(view.win ? 0x4ade80 : 0x94a3b8)
-    .addFields(
-      { name: 'Kill participation', value: pct(view.killParticipation), inline: true },
-      { name: 'Damage share', value: pct(view.damageShare), inline: true },
-      { name: 'CS / min', value: view.csPerMinute.toFixed(1), inline: true },
-      { name: 'Vision / min', value: view.visionPerMinute.toFixed(2), inline: true },
-    )
-    .setFooter({
-      text: `${queueName(view.queueId)} · performance score for this game`,
-    })
-    .setTimestamp(view.startedAt)
+    .setTitle(`🎮 Last Game — ${view.gameName}#${view.tagLine}`)
+    .setDescription([
+      `${queueName(view.queueId)} · ${view.win ? 'WIN' : 'LOSS'} · ${discordTime(view.startedAt, 'R')}`,
+      `**${view.champion}**${role ? ` · ${role}` : ''} · ${kda(view.kills, view.deaths, view.assists)}`,
+      `**${fmtScore(view.score)}/10** performance score${award ? ` · ${award}` : ''}`,
+      ...rateStats(view),
+    ].join('\n'))
+    .setColor(resultColor(view.win))
 }
 
 export interface SquadMemberView {
@@ -255,28 +256,34 @@ export function duoBoardEmbed(view: DuoBoardView): EmbedBuilder {
 }
 
 export interface DuoDetailView extends DuoPairView {
-  /** Their best shared game, by the two scores averaged. */
-  readonly bestAvgScore: number | null
-  /** Each one's most-played champion in their shared games, for the portraits. */
-  readonly championA?: string | null
-  readonly championB?: string | null
+  readonly bestGame: {
+    readonly queueId: number
+    readonly startedAt: Date
+    readonly avgScore: number
+    readonly championA?: string
+    readonly championB?: string
+  } | null
 }
 
-/** One pair's own record together — their shared stat, not a ranking. */
+export function duoBestGameLines(game: NonNullable<DuoDetailView['bestGame']>): string[] {
+  const champions = [game.championA, game.championB].filter(Boolean).join(' + ')
+  return [
+    `${queueName(game.queueId)} · ${discordTime(game.startedAt, 'd')}${champions ? ` · ${champions}` : ''}`,
+    `**${fmtScore(game.avgScore)}/10** average performance score for the pair`,
+  ]
+}
+
 export function duoDetailEmbed(view: DuoDetailView): EmbedBuilder {
-  return new EmbedBuilder()
+  const embed = new EmbedBuilder()
     .setTitle(`🤝 ${pairName(view)}`)
-    .setDescription(
-      `**${record(view)}** together across ${view.games} game${view.games === 1 ? '' : 's'}.`,
-    )
+    .setDescription(`${view.games} ranked game${view.games === 1 ? '' : 's'} on the same team · ${record(view)}`)
     .setColor(0x60a5fa)
-    .addFields(
-      { name: 'Average together', value: view.avgScore.toFixed(1), inline: true },
-      ...(view.bestAvgScore === null
-        ? []
-        : [{ name: 'Best game together', value: view.bestAvgScore.toFixed(1), inline: true }]),
-    )
-    .setFooter({ text: 'Performance scores, averaged over their games together' })
+
+  if (view.bestGame) {
+    embed.addFields({ name: 'Best game together', value: duoBestGameLines(view.bestGame).join('\n') })
+  }
+
+  return embed.setFooter({ text: `${fmtScore(view.avgScore)} average performance score across shared games` })
 }
 
 export interface StackView {
@@ -417,27 +424,38 @@ export interface ProfileView {
 }
 
 /** One player's own card. Nothing on it compares them to another player. */
+export function signatureChampLine(view: ProfileView): string {
+  const champ = view.signatureChamp
+  return champ
+    ? `**${champ.champion}** · ${fmtScore(champ.avgScore)} avg. performance score across ${champ.games} games`
+    : `Play ${view.signatureMinGames} games on one champion to unlock a signature champ.`
+}
+
+export function profileBadgeLines(view: ProfileView): string[] {
+  return [...view.badges]
+    .sort((a, b) => b.count - a.count)
+    .slice(0, 3)
+    .map((badge) => `${badge.emoji} ${badge.label} ×${badge.count}`)
+}
+
 export function profileEmbed(view: ProfileView): EmbedBuilder {
-  const signature = view.signatureChamp
-    ? `**${view.signatureChamp.champion}** — ${view.signatureChamp.avgScore.toFixed(1)} avg over ${view.signatureChamp.games} games`
-    : `No signature champ yet — it needs ${view.signatureMinGames} games on one champion.`
 
   const badges =
     view.badges.length === 0
       ? 'No badges yet.'
-      : view.badges.map((badge) => `${badge.emoji} ${badge.label} ×${badge.count}`).join('\n')
+      : profileBadgeLines(view).join('\n')
 
   const embed = new EmbedBuilder()
     .setTitle(`${view.gameName}#${view.tagLine}`)
     .setDescription(
       [
         `${view.games} tracked game${view.games === 1 ? '' : 's'} · ${view.wins}W ${view.losses}L`,
-        `**Signature champ**\n${signature}`,
+        `**Signature champ**\n${signatureChampLine(view)}`,
       ].join('\n\n'),
     )
     .setColor(0x818cf8)
     .addFields(
-      { name: 'Average score', value: view.avgScore.toFixed(1), inline: true },
+      { name: 'Average performance score', value: view.avgScore.toFixed(1), inline: true },
       { name: 'MVPs', value: String(view.mvps), inline: true },
     )
 
@@ -449,7 +467,7 @@ export function profileEmbed(view: ProfileView): EmbedBuilder {
     })
   }
 
-  embed.addFields({ name: 'Badges earned', value: badges, inline: false })
+  embed.addFields({ name: 'Most-earned badges', value: badges, inline: false })
 
   if (view.milestones.length > 0) {
     // First win on a champion fires once per champion, so this list grows without
@@ -472,8 +490,6 @@ export function profileEmbed(view: ProfileView): EmbedBuilder {
 export interface SessionPlayerView {
   readonly gameName: string
   readonly games: number
-  readonly wins: number
-  readonly losses: number
   readonly avgScore: number
   readonly mvps: number
   readonly isCarry: boolean
@@ -481,37 +497,37 @@ export interface SessionPlayerView {
 
 export interface SessionRecapView {
   readonly games: number
+  readonly wins: number
   readonly startedAt: Date
   readonly endedAt: Date
   readonly players: readonly SessionPlayerView[]
-  /** Caster call for Carry of the Night. */
-  readonly carryLine: string | null
+  readonly highlight: string | null
 }
 
-const clock = (date: Date): string =>
-  date.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })
+export function sessionRecapHeading(view: SessionRecapView): string {
+  return `🌙 Session Recap · ${view.games} game${view.games === 1 ? '' : 's'} · ${view.wins} win${view.wins === 1 ? '' : 's'}`
+}
 
-/**
- * The night's recap. Carry of the Night is named, the same way the MVP is;
- * everyone else's line is their own stats, not a placing.
- */
+export function sessionRecapTime(view: SessionRecapView): string {
+  return `${discordTime(view.startedAt, 'f')} – ${discordTime(view.endedAt, 't')}`
+}
+
+export function sessionPlayerLine(player: SessionPlayerView): string {
+  const carry = player.isCarry ? ' · 🌙 **Carry of the Night**' : ''
+  const mvps = player.mvps > 0 ? ` · ${player.mvps} MVP${player.mvps === 1 ? '' : 's'}` : ''
+  return `**${player.gameName}**${carry}\n` +
+    `-# ${player.games} game${player.games === 1 ? '' : 's'} · ${fmtScore(player.avgScore)} avg. performance score${mvps}`
+}
+
 export function sessionRecap(view: SessionRecapView): EmbedBuilder {
-  const roster = view.players
-    .map((player) => {
-      const carry = player.isCarry ? ' 🌙 Carry of the Night' : ''
-      const mvps = player.mvps > 0 ? ` · ${player.mvps} MVP${player.mvps === 1 ? '' : 's'}` : ''
-      return `**${player.avgScore.toFixed(1)}** · ${player.gameName} — ${player.games} game${player.games === 1 ? '' : 's'}, ${player.wins}W ${player.losses}L${mvps}${carry}`
-    })
-    .join('\n')
-
   return new EmbedBuilder()
-    .setTitle(
-      `🌙 Session Recap — ${view.games} game${view.games === 1 ? '' : 's'} (${clock(view.startedAt)}–${clock(view.endedAt)})`,
-    )
-    .setDescription([view.carryLine, roster].filter((part) => part !== null).join('\n\n'))
+    .setTitle(sessionRecapHeading(view))
+    .setDescription([
+      sessionRecapTime(view),
+      view.highlight,
+      ...view.players.map(sessionPlayerLine),
+    ].filter(Boolean).join('\n\n'))
     .setColor(0xa78bfa)
-    .setFooter({ text: 'Average performance score across the session' })
-    .setTimestamp(view.endedAt)
 }
 
 export interface AwardRowView {
@@ -557,82 +573,53 @@ export interface SquadRowView {
   readonly games: number
   readonly wins: number
   readonly losses: number
-  readonly avgScore: number
   readonly mvps: number
-  /** Most-played champion, used as the row's portrait by the container. */
   readonly topChampion?: string | null
 }
 
-/**
- * The season table: every linked player, ordered by games played.
- *
- * Ordered by participation on purpose. `/leaderboard` is the server's one
- * ranked view, and a second table sorted by score would quietly become another.
- */
+export function squadRowLines(row: SquadRowView): string[] {
+  const mvps = row.mvps > 0 ? ` · ${row.mvps} MVP${row.mvps === 1 ? '' : 's'}` : ''
+  return [
+    `**${row.gameName}** · ${row.games} game${row.games === 1 ? '' : 's'}${mvps}`,
+    `-# ${row.wins}W ${row.losses}L${row.topChampion ? ` · Most played · ${row.topChampion}` : ''}`,
+  ]
+}
+
 export function squadTableEmbed(view: { readonly rows: readonly SquadRowView[] }): EmbedBuilder {
-  if (view.rows.length === 0) {
-    return new EmbedBuilder()
-      .setTitle('📋 Squad')
-      .setDescription('Nobody has tracked games yet. Run `/link` and play a ranked game.')
-      .setColor(0x94a3b8)
-  }
-
-  const rows = view.rows
-    .map(
-      (row) =>
-        `**${row.gameName}** — ${row.games} game${row.games === 1 ? '' : 's'}, ${row.wins}W ${row.losses}L · ${row.avgScore.toFixed(1)} avg${row.mvps > 0 ? ` · ${row.mvps} MVP${row.mvps === 1 ? '' : 's'}` : ''}`,
-    )
-    .join('\n')
-
   return new EmbedBuilder()
     .setTitle('📋 Squad')
-    .setDescription(rows)
+    .setDescription(view.rows.length > 0
+      ? view.rows.map((row) => squadRowLines(row).join('\n')).join('\n\n')
+      : 'Nobody has tracked games yet. Run `/link` and play a ranked game.')
     .setColor(0x38bdf8)
-    .setFooter({ text: 'Tracked games this season · performance scores are per game' })
+    .setFooter({ text: 'Tracked ranked games' })
 }
 
-export interface LeaderboardRowView {
+export type LeaderboardView = ({
   readonly gameName: string
-  readonly games: number
-  readonly avgScore: number
+  readonly champion: string
+  readonly queueId: number
+  readonly startedAt: Date
+  readonly score: number
+} & Parameters<typeof gameContribution>[0]) | null
+
+export const SPOTLIGHT_TITLE = '🏆 Weekly Game Spotlight'
+export const SPOTLIGHT_WINDOW = 'Last 7 days · highest single-game performance score'
+export const SPOTLIGHT_EMPTY = 'No tracked ranked games in the last seven days.'
+
+export function spotlightLines(view: NonNullable<LeaderboardView>): string[] {
+  const contribution = gameContribution(view)
+  return [
+    `**${view.gameName}** · ${view.champion}`,
+    `${queueName(view.queueId)} · ${discordTime(view.startedAt, 'd')}`,
+    `**${fmtScore(view.score)}/10** performance score${contribution ? ` · ${contribution}` : ''}`,
+  ]
 }
 
-export interface LeaderboardView {
-  readonly rows: readonly LeaderboardRowView[]
-  readonly minGames: number
-}
-
-const PLACE = ['🥇', '🥈', '🥉']
-
-/**
- * Average performance score across tracked games, best first.
- *
- * Deliberately top-only: the list is capped by the caller and no last place is
- * marked, so this never becomes a worst-player table. The score is always
- * described as a performance score — never a rating, skill rating or rank.
- */
 export function leaderboardEmbed(view: LeaderboardView): EmbedBuilder {
-  if (view.rows.length === 0) {
-    return new EmbedBuilder()
-      .setTitle('⭐ Leaderboard')
-      .setDescription(
-        `Nobody has ${view.minGames} tracked games yet. Play a few more and this fills in.`,
-      )
-      .setColor(0x94a3b8)
-  }
-
-  const rows = view.rows
-    .map(
-      (row, index) =>
-        `${PLACE[index] ?? '　'} **${row.avgScore.toFixed(1)}** · ${row.gameName} — ${row.games} games`,
-    )
-    .join('\n')
-
   return new EmbedBuilder()
-    .setTitle('⭐ Leaderboard')
-    .setDescription(rows)
+    .setTitle(SPOTLIGHT_TITLE)
+    .setDescription(view ? spotlightLines(view).join('\n') : SPOTLIGHT_EMPTY)
     .setColor(0xfbbf24)
-    .setFooter({
-      text: `Average performance score, minimum ${view.minGames} tracked games`,
-    })
+    .setFooter({ text: SPOTLIGHT_WINDOW })
 }

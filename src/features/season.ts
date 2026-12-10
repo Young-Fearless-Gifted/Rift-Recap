@@ -1,39 +1,33 @@
 /**
- * Season-wide tables: `/squad` and `/leaderboard`.
+ * Tracked ranked totals and the weekly game spotlight.
  *
  * Postgres only, and scoped to one server's linked players.
  */
 import { prisma } from '../db.ts'
 
-/** A player needs this many tracked games before appearing on the leaderboard. */
-export const LEADERBOARD_MIN_GAMES = 5
-
-/** Keeps the leaderboard a top list rather than a full ranking of everyone. */
-export const LEADERBOARD_SIZE = 10
+const WEEK_MS = 7 * 24 * 60 * 60 * 1000
 
 export interface SeasonStat {
   readonly puuid: string
   readonly gameName: string
   readonly games: number
   readonly wins: number
-  readonly avgScore: number
   readonly mvps: number
-  /** Most-played champion this season — the face for their row. */
+  /** Most-played champion across tracked games — the face for their row. */
   readonly topChampion: string | null
 }
 
-/** Every linked player's season totals for this server. */
+/** Every linked player's tracked ranked totals for this server. */
 export async function seasonStats(guildId: string): Promise<SeasonStat[]> {
   const members = await prisma.guildMember.findMany({ where: { guildId }, select: { puuid: true } })
   const puuids = members.map((member) => member.puuid)
   if (puuids.length === 0) return []
 
   const performances = await prisma.performance.findMany({
-    where: { puuid: { in: puuids } },
+    where: { puuid: { in: puuids }, match: { game: 'LOL' } },
     select: {
       puuid: true,
       win: true,
-      score: true,
       isMvp: true,
       champion: true,
       player: { select: { gameName: true } },
@@ -46,7 +40,6 @@ export async function seasonStats(guildId: string): Promise<SeasonStat[]> {
       gameName: string
       games: number
       wins: number
-      total: number
       mvps: number
       champions: Map<string, number>
     }
@@ -58,14 +51,12 @@ export async function seasonStats(guildId: string): Promise<SeasonStat[]> {
         gameName: performance.player.gameName,
         games: 0,
         wins: 0,
-        total: 0,
         mvps: 0,
         champions: new Map<string, number>(),
       }
 
     tally.games += 1
     if (performance.win) tally.wins += 1
-    tally.total += performance.score
     if (performance.isMvp) tally.mvps += 1
     tally.champions.set(
       performance.champion,
@@ -79,7 +70,6 @@ export async function seasonStats(guildId: string): Promise<SeasonStat[]> {
     gameName: tally.gameName,
     games: tally.games,
     wins: tally.wins,
-    avgScore: tally.total / tally.games,
     mvps: tally.mvps,
     topChampion: mostPlayed(tally.champions),
   }))
@@ -99,14 +89,19 @@ function mostPlayed(champions: ReadonlyMap<string, number>): string | null {
   return best
 }
 
-/**
- * The leaderboard rows: qualified players only, best average first, capped.
- *
- * The cap is what keeps this a top list — nobody is shown in a last place.
- */
-export function leaderboardRows(stats: readonly SeasonStat[]): SeasonStat[] {
-  return [...stats]
-    .filter((stat) => stat.games >= LEADERBOARD_MIN_GAMES)
-    .sort((a, b) => b.avgScore - a.avgScore || b.games - a.games)
-    .slice(0, LEADERBOARD_SIZE)
+/** One completed game by a currently linked player in the last seven days. */
+export async function weeklySpotlight(guildId: string, now = Date.now()) {
+  return prisma.performance.findFirst({
+    where: {
+      player: { memberships: { some: { guildId } } },
+      match: { game: 'LOL', startedAt: { gte: new Date(now - WEEK_MS), lte: new Date(now) } },
+    },
+    orderBy: [{ score: 'desc' }, { match: { startedAt: 'desc' } }, { puuid: 'asc' }],
+    select: {
+      champion: true, role: true, score: true, kills: true, assists: true,
+      visionScore: true, objectiveTakedowns: true,
+      player: { select: { gameName: true } },
+      match: { select: { queueId: true, startedAt: true } },
+    },
+  })
 }

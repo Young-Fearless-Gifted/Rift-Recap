@@ -71,6 +71,7 @@ export const profile: Command = {
 
     const games = performances.length
     const wins = performances.filter((row) => row.win).length
+    const mvps = performances.filter((row) => row.isMvp).length
 
     // Group by champion for the signature champ.
     const runs = new Map<string, { total: number; games: number }>()
@@ -110,7 +111,7 @@ export const profile: Command = {
       wins,
       losses: games - wins,
       avgScore: games === 0 ? 0 : performances.reduce((sum, row) => sum + row.score, 0) / games,
-      mvps: performances.filter((row) => row.isMvp).length,
+      mvps,
       signatureChamp: signature,
       signatureMinGames: SIGNATURE_MIN_GAMES,
       badges: [...badgeCounts]
@@ -121,7 +122,7 @@ export const profile: Command = {
           count,
         })),
       // Top rung per family only — otherwise the card grows for ever.
-      milestones: topMilestones(milestones).map(milestoneLabel),
+      milestones: topMilestones(milestones, mvps).map(milestoneLabel),
       ranks: [...latestByQueue.values()].map((snapshot) => ({
         queue: QUEUE_LABELS[snapshot.queue] ?? snapshot.queue,
         rank: `${snapshot.tier.charAt(0)}${snapshot.tier.slice(1).toLowerCase()} ${snapshot.division}`,

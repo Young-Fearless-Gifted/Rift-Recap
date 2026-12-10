@@ -258,6 +258,16 @@ describe('what a profile lists', () => {
     ])
   })
 
+  it('falls back to an earned MVP rung when the stored milestone exceeds the current total', () => {
+    const rows = [
+      { key: 'MVP_COUNT' as const, detail: '1' },
+      { key: 'MVP_COUNT' as const, detail: '5' },
+    ]
+    expect(topMilestones(rows, 4)).toEqual([rows[0]])
+    expect(topMilestones(rows, 5)).toEqual([rows[1]])
+    expect(topMilestones(rows, 0)).toEqual([])
+  })
+
   it('is capped at one line per family however long the history', () => {
     const rows = MILESTONE_LADDERS.GAMES_PLAYED.map((rung) => ({
       key: 'GAMES_PLAYED' as const,
