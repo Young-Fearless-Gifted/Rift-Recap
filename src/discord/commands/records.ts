@@ -1,7 +1,8 @@
 import { MessageFlags, SlashCommandBuilder } from 'discord.js'
 import { RECORD_LABELS, formatRecordValue, type RecordKey } from '../../features/alertRules.ts'
 import { currentRecords } from '../../features/records.ts'
-import { recordsEmbed } from '../embeds.ts'
+import { replyOptions } from '../poster.ts'
+import { renderRecords } from '../render/index.ts'
 import type { Command } from './index.ts'
 
 /** A fixed order, so the hall of fame does not shuffle between calls. */
@@ -33,24 +34,22 @@ export const records: Command = {
     const held = await currentRecords(guildId)
     const byKey = new Map(held.map((record) => [record.key, record]))
 
-    await interaction.editReply({
-      embeds: [
-        recordsEmbed({
-          rows: ORDER.flatMap((key) => {
-            const record = byKey.get(key)
-            return record
-              ? [
-                  {
-                    label: RECORD_LABELS[key],
-                    gameName: record.gameName,
-                    value: formatRecordValue(key, record.value),
-                    setAt: record.setAt,
-                  },
-                ]
-              : []
-          }),
-        }),
-      ],
-    })
+    const view = {
+      rows: ORDER.flatMap((key) => {
+        const record = byKey.get(key)
+        return record
+          ? [
+              {
+                label: RECORD_LABELS[key],
+                gameName: record.gameName,
+                value: formatRecordValue(key, record.value),
+                setAt: record.setAt,
+              },
+            ]
+          : []
+      }),
+    }
+
+    await interaction.editReply(replyOptions(await renderRecords(view)))
   },
 }

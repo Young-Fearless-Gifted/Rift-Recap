@@ -45,9 +45,15 @@ const view = (overrides: Partial<SquadReportView> = {}): SquadReportView => ({
 })
 
 describe('squadReport', () => {
-  it('titles a squad win with the queue and duration', () => {
+  const field = (data: ReturnType<ReturnType<typeof squadReport>['toJSON']>, name: string) =>
+    data.fields?.find((entry) => entry.name === name)?.value ?? ''
+
+  it('titles with the heading and puts the result on the author line', () => {
+    // Result first, the way a stats site reads it: the author line carries the
+    // outcome and the title says only what kind of game it was.
     const data = squadReport(view()).toJSON()
-    expect(data.title).toBe('⚔️ SQUAD — Ranked Flex — WIN (32:34)')
+    expect(data.title).toBe('⚔️ SQUAD')
+    expect(data.author?.name).toBe('Ranked Flex · WIN · 32:34')
   })
 
   it('switches the heading for a full squad', () => {
@@ -59,30 +65,56 @@ describe('squadReport', () => {
     // Queue 710 is premade-only, so five linked players is the queue's entry
     // requirement; calling it FULL SQUAD would celebrate the obvious.
     const data = squadReport(view({ queueId: 710, isFullSquad: true })).toJSON()
-    expect(data.title).toBe('⚔️ THE FIVE — Ranked 5s — WIN (32:34)')
-    expect(data.title).not.toContain('FULL SQUAD')
+    expect(data.title).toBe('⚔️ THE FIVE')
+    expect(data.author?.name).toBe('Ranked 5s · WIN · 32:34')
+    expect(JSON.stringify(data)).not.toContain('FULL SQUAD')
   })
 
   it('still calls a partial Ranked 5s squad a squad', () => {
     const data = squadReport(view({ queueId: 710, isFullSquad: false })).toJSON()
-    expect(data.title).toBe('⚔️ SQUAD — Ranked 5s — WIN (32:34)')
+    expect(data.title).toBe('⚔️ SQUAD')
+  })
+
+  it('honours a heading the caller already decided', () => {
+    const data = squadReport(view({ heading: '⚔️ THE FIVE' })).toJSON()
+    expect(data.title).toBe('⚔️ THE FIVE')
+  })
+
+  it('puts the scoreboard in a code block so its columns line up', () => {
+    const board = field(squadReport(view()).toJSON(), 'Scoreboard')
+    expect(board.startsWith('```')).toBe(true)
+
+    const [header, first] = board.split('\n').slice(1)
+    expect(header).toContain('PLAYER')
+    expect(header).toContain('SCORE')
+    // The score column is right-aligned, so every line ends at the same
+    // offset and ends with its own number.
+    expect(first).toHaveLength(header?.length ?? 0)
+    expect(first?.endsWith('7.3')).toBe(true)
   })
 
   it('lists the squad highest score first with their awards', () => {
     const data = squadReport(view()).toJSON()
-    expect(data.description).toContain('**7.3** · fumu')
-    expect(data.description).toContain('👑 MVP')
-    expect(data.description).toContain('💰 Farm Lord')
-    expect(data.description?.indexOf('fumu')).toBeLessThan(
-      data.description?.indexOf('ODD EYE CIRCLE') ?? 0,
-    )
+    const board = field(data, 'Scoreboard')
+    const awards = field(data, 'Awards')
+
+    expect(board).toContain('fumu')
+    expect(board).toContain('7.3')
+    expect(awards).toContain('👑 MVP')
+    expect(awards).toContain('💰 Farm Lord')
+    expect(board.indexOf('fumu')).toBeLessThan(board.indexOf('ODD EYE CIRCLE'))
+  })
+
+  it('opens with the MVP caster line', () => {
+    const data = squadReport(view()).toJSON()
+    expect(data.description).toContain('fumu takes MVP.')
   })
 
   it('shows team objectives but omits the ones that did not happen', () => {
-    const data = squadReport(view({ barons: 0, heralds: 0 })).toJSON()
-    expect(data.description).toContain('3 dragons')
-    expect(data.description).not.toContain('baron')
-    expect(data.description).not.toContain('herald')
+    const objectives = field(squadReport(view({ barons: 0, heralds: 0 })).toJSON(), 'Objectives')
+    expect(objectives).toContain('3 dragons')
+    expect(objectives).not.toContain('baron')
+    expect(objectives).not.toContain('herald')
   })
 
   it('never names anyone outside the squad', () => {

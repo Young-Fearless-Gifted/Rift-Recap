@@ -4,7 +4,8 @@ import { BADGES, type BadgeKey } from '../../matches/badges.ts'
 import { SIGNATURE_MIN_GAMES, milestoneLabel, signatureChamp } from '../../features/alertRules.ts'
 import { milestonesOf } from '../../features/milestones.ts'
 import { QUEUE_LABELS, RANKED_QUEUES } from '../../features/rank.ts'
-import { profileEmbed } from '../embeds.ts'
+import { replyOptions } from '../poster.ts'
+import { renderProfile } from '../render/index.ts'
 import type { Command } from './index.ts'
 
 /** Postgres only — aggregates over performances, milestones and rank snapshots. */
@@ -97,34 +98,31 @@ export const profile: Command = {
       if (!latestByQueue.has(snapshot.queue)) latestByQueue.set(snapshot.queue, snapshot)
     }
 
-    await interaction.editReply({
-      embeds: [
-        profileEmbed({
-          gameName: player.gameName,
-          tagLine: player.tagLine,
-          games,
-          wins,
-          losses: games - wins,
-          avgScore:
-            games === 0 ? 0 : performances.reduce((sum, row) => sum + row.score, 0) / games,
-          mvps: performances.filter((row) => row.isMvp).length,
-          signatureChamp: signature,
-          signatureMinGames: SIGNATURE_MIN_GAMES,
-          badges: [...badgeCounts]
-            .sort((a, b) => b[1] - a[1])
-            .map(([key, count]) => ({
-              label: BADGES[key].label,
-              emoji: BADGES[key].emoji,
-              count,
-            })),
-          milestones: milestones.map(milestoneLabel),
-          ranks: [...latestByQueue.values()].map((snapshot) => ({
-            queue: QUEUE_LABELS[snapshot.queue] ?? snapshot.queue,
-            rank: `${snapshot.tier.charAt(0)}${snapshot.tier.slice(1).toLowerCase()} ${snapshot.division}`,
-            lp: snapshot.lp,
-          })),
-        }),
-      ],
-    })
+    const view = {
+      gameName: player.gameName,
+      tagLine: player.tagLine,
+      games,
+      wins,
+      losses: games - wins,
+      avgScore: games === 0 ? 0 : performances.reduce((sum, row) => sum + row.score, 0) / games,
+      mvps: performances.filter((row) => row.isMvp).length,
+      signatureChamp: signature,
+      signatureMinGames: SIGNATURE_MIN_GAMES,
+      badges: [...badgeCounts]
+        .sort((a, b) => b[1] - a[1])
+        .map(([key, count]) => ({
+          label: BADGES[key].label,
+          emoji: BADGES[key].emoji,
+          count,
+        })),
+      milestones: milestones.map(milestoneLabel),
+      ranks: [...latestByQueue.values()].map((snapshot) => ({
+        queue: QUEUE_LABELS[snapshot.queue] ?? snapshot.queue,
+        rank: `${snapshot.tier.charAt(0)}${snapshot.tier.slice(1).toLowerCase()} ${snapshot.division}`,
+        lp: snapshot.lp,
+      })),
+    }
+
+    await interaction.editReply(replyOptions(await renderProfile(view)))
   },
 }

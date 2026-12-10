@@ -1,4 +1,4 @@
-import type { Client, EmbedBuilder } from 'discord.js'
+import { AttachmentBuilder, type Client, type ContainerBuilder, type EmbedBuilder, MessageFlags } from 'discord.js'
 import { logger } from '../logger.ts'
 
 let client: Client | null = null
@@ -8,8 +8,20 @@ export function setPosterClient(next: Client): void {
   client = next
 }
 
-/** Send an embed to a guild's report channel. Returns whether it was delivered. */
-export async function postEmbed(channelId: string, embed: EmbedBuilder): Promise<boolean> {
+/**
+ * One post, in whichever form its renderer produced.
+ *
+ * Three shapes rather than one because Discord will not mix them: a message
+ * sent with `IsComponentsV2` may carry no `content` and no `embeds`, so the
+ * choice has to be made before the message is built, not after.
+ */
+export type Post =
+  | { readonly kind: 'embed'; readonly embed: EmbedBuilder }
+  | { readonly kind: 'container'; readonly container: ContainerBuilder }
+  | { readonly kind: 'image'; readonly png: Buffer; readonly name: string }
+
+/** Send a rendered post to a channel. Returns whether it was delivered. */
+export async function post(channelId: string, payload: Post): Promise<boolean> {
   if (!client) {
     logger.warn('no Discord client set; nothing posted')
     return false
@@ -22,10 +34,53 @@ export async function postEmbed(channelId: string, embed: EmbedBuilder): Promise
       return false
     }
 
-    await channel.send({ embeds: [embed] })
+    switch (payload.kind) {
+      case 'embed':
+        await channel.send({ embeds: [payload.embed] })
+        break
+      case 'container':
+        await channel.send({
+          components: [payload.container],
+          flags: MessageFlags.IsComponentsV2,
+        })
+        break
+      case 'image':
+        await channel.send({
+          files: [new AttachmentBuilder(payload.png, { name: payload.name })],
+        })
+        break
+    }
+
     return true
   } catch (error) {
-    logger.error({ error, channelId }, 'failed to post to the report channel')
+    logger.error({ error, channelId, kind: payload.kind }, 'failed to post to the report channel')
     return false
+  }
+}
+
+/** The long-standing shorthand. Every embed-only caller still uses this. */
+export const postEmbed = (channelId: string, embed: EmbedBuilder): Promise<boolean> =>
+  post(channelId, { kind: 'embed', embed })
+
+/**
+ * The same rendered post, shaped for a slash-command reply.
+ *
+ * `editReply` and `channel.send` take the same three shapes but through
+ * different option types, and the Components V2 flag has to travel with the
+ * message either way.
+ */
+export function replyOptions(payload: Post): {
+  embeds?: EmbedBuilder[]
+  components?: ContainerBuilder[]
+  files?: AttachmentBuilder[]
+  flags?: MessageFlags.IsComponentsV2
+} {
+  switch (payload.kind) {
+    case 'embed':
+      return { embeds: [payload.embed] }
+    case 'container':
+      return { components: [payload.container], flags: MessageFlags.IsComponentsV2 }
+    case 'image':
+      return { files: [new AttachmentBuilder(payload.png, { name: payload.name })] }
   }
 }

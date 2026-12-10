@@ -1,7 +1,8 @@
 import { MessageFlags, SlashCommandBuilder } from 'discord.js'
 import { prisma } from '../../db.ts'
 import type { BadgeKey } from '../../matches/badges.ts'
-import { rateEmbed } from '../embeds.ts'
+import { replyOptions } from '../poster.ts'
+import { renderRate } from '../render/index.ts'
 import type { Command } from './index.ts'
 
 /** Postgres only — no Riot call, so it answers instantly. */
@@ -53,28 +54,29 @@ export const rate: Command = {
       return
     }
 
-    await interaction.reply({
-      embeds: [
-        rateEmbed({
-          gameName: performance.player.gameName,
-          tagLine: performance.player.tagLine,
-          champion: performance.champion,
-          role: performance.role,
-          win: performance.win,
-          kills: performance.kills,
-          deaths: performance.deaths,
-          assists: performance.assists,
-          score: performance.score,
-          badge: performance.badge as BadgeKey | 'MVP' | null,
-          isMvp: performance.isMvp,
-          killParticipation: performance.killParticipation,
-          damageShare: performance.damageShare,
-          csPerMinute: performance.csPerMinute,
-          visionPerMinute: performance.visionPerMinute,
-          startedAt: performance.match.startedAt,
-          queueId: performance.match.queueId,
-        }),
-      ],
-    })
+    // Deferred because the container resolves a Data Dragon version first.
+    await interaction.deferReply()
+
+    const view = {
+      gameName: performance.player.gameName,
+      tagLine: performance.player.tagLine,
+      champion: performance.champion,
+      role: performance.role,
+      win: performance.win,
+      kills: performance.kills,
+      deaths: performance.deaths,
+      assists: performance.assists,
+      score: performance.score,
+      badge: performance.badge as BadgeKey | 'MVP' | null,
+      isMvp: performance.isMvp,
+      killParticipation: performance.killParticipation,
+      damageShare: performance.damageShare,
+      csPerMinute: performance.csPerMinute,
+      visionPerMinute: performance.visionPerMinute,
+      startedAt: performance.match.startedAt,
+      queueId: performance.match.queueId,
+    }
+
+    await interaction.editReply(replyOptions(await renderRate(view)))
   },
 }

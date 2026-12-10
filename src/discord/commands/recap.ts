@@ -1,5 +1,7 @@
 import { MessageFlags, SlashCommandBuilder } from 'discord.js'
-import { buildSessionRecap, latestRecappedSession } from '../../sessions/sessions.ts'
+import { buildSessionRecapView, latestRecappedSession } from '../../sessions/sessions.ts'
+import { replyOptions } from '../poster.ts'
+import { renderSessionRecap } from '../render/index.ts'
 import type { Command } from './index.ts'
 
 /** Postgres only — rebuilds the latest recap rather than storing the embed. */
@@ -28,12 +30,12 @@ export const recap: Command = {
       return
     }
 
-    const embed = await buildSessionRecap(sessionId)
-    if (!embed) {
+    const view = await buildSessionRecapView(sessionId)
+    if (!view) {
       await interaction.editReply('That session has no scored games to recap.')
       return
     }
 
-    await interaction.editReply({ embeds: [embed] })
+    await interaction.editReply(replyOptions(await renderSessionRecap(view)))
   },
 }

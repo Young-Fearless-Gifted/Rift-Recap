@@ -158,3 +158,6 @@ vite.config.ts.timestamp-*
 
 # Prisma generated client (build artifact, regenerated from schema.prisma)
 src/generated/
+
+# rendered previews (npm run preview)
+preview/

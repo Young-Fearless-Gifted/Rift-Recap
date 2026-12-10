@@ -9,7 +9,9 @@ import {
   playerNames,
 } from '../../features/duo.ts'
 import { casterLine } from '../caster/lines.ts'
-import { duoBoardEmbed, duoDetailEmbed, type DuoPairView } from '../embeds.ts'
+import type { DuoPairView } from '../embeds.ts'
+import { replyOptions } from '../poster.ts'
+import { renderDuoBoard, renderDuoDetail } from '../render/index.ts'
 import type { Command } from './index.ts'
 
 /** Postgres only — an aggregate over performances joined to squad_games. */
@@ -67,19 +69,17 @@ export const duo: Command = {
       }
 
       const names = await playerNames(pair.puuids)
-      await interaction.editReply({
-        embeds: [
-          duoDetailEmbed({
-            nameA: names.get(pair.puuids[0]) ?? 'Unknown',
-            nameB: names.get(pair.puuids[1]) ?? 'Unknown',
-            games: pair.games,
-            wins: pair.wins,
-            losses: pair.losses,
-            avgScore: pair.avgScore,
-            bestAvgScore: pair.bestMatchId === null ? null : pair.bestAvgScore,
-          }),
-        ],
-      })
+      const detail = {
+        nameA: names.get(pair.puuids[0]) ?? 'Unknown',
+        nameB: names.get(pair.puuids[1]) ?? 'Unknown',
+        games: pair.games,
+        wins: pair.wins,
+        losses: pair.losses,
+        avgScore: pair.avgScore,
+        bestAvgScore: pair.bestMatchId === null ? null : pair.bestAvgScore,
+      }
+
+      await interaction.editReply(replyOptions(await renderDuoDetail(detail)))
       return
     }
 
@@ -105,20 +105,18 @@ export const duo: Command = {
 
     const crownedView = crowned ? toView(crowned) : null
 
-    await interaction.editReply({
-      embeds: [
-        duoBoardEmbed({
-          pairs: listed.map(toView),
-          crowned: crownedView,
-          minGamesToCrown: MIN_DUO_GAMES,
-          casterLine: crownedView
-            ? casterLine('DUO_CROWN', {
-                duo: `${crownedView.nameA} + ${crownedView.nameB}`,
-                record: `${crownedView.wins}W ${crownedView.losses}L`,
-              })
-            : null,
-        }),
-      ],
-    })
+    const board = {
+      pairs: listed.map(toView),
+      crowned: crownedView,
+      minGamesToCrown: MIN_DUO_GAMES,
+      casterLine: crownedView
+        ? casterLine('DUO_CROWN', {
+            duo: `${crownedView.nameA} + ${crownedView.nameB}`,
+            record: `${crownedView.wins}W ${crownedView.losses}L`,
+          })
+        : null,
+    }
+
+    await interaction.editReply(replyOptions(await renderDuoBoard(board)))
   },
 }

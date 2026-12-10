@@ -8,9 +8,10 @@
  */
 import { prisma } from '../db.ts'
 import { logger } from '../logger.ts'
-import { postEmbed } from '../discord/poster.ts'
+import { post, postEmbed } from '../discord/poster.ts'
 import { isFreshEnoughToPost } from '../matches/squad.ts'
-import { sessionRecap } from '../discord/embeds.ts'
+import { sessionRecap, type SessionRecapView } from '../discord/embeds.ts'
+import { renderSessionRecap } from '../discord/render/index.ts'
 import { casterLine } from '../discord/caster/lines.ts'
 import {
   SESSION_GAP_MS,
@@ -151,12 +152,14 @@ export async function sessionRecapData(sessionId: string): Promise<SessionRecapD
   }
 }
 
-/** Build the recap embed for a session, or null if there is nothing to show. */
-export async function buildSessionRecap(sessionId: string) {
+/** The recap's content, with no decision about how it is drawn. */
+export async function buildSessionRecapView(
+  sessionId: string,
+): Promise<SessionRecapView | null> {
   const data = await sessionRecapData(sessionId)
   if (!data || data.stats.length === 0) return null
 
-  return sessionRecap({
+  return {
     games: data.games,
     startedAt: data.startedAt,
     endedAt: data.lastGameAt,
@@ -175,7 +178,13 @@ export async function buildSessionRecap(sessionId: string) {
           score: data.carry.avgScore.toFixed(1),
         })
       : null,
-  })
+  }
+}
+
+/** The recap as an embed — what `/recap` replies with. */
+export async function buildSessionRecap(sessionId: string) {
+  const view = await buildSessionRecapView(sessionId)
+  return view ? sessionRecap(view) : null
 }
 
 /**
@@ -200,7 +209,7 @@ export async function closeIdleSessions(now: number = Date.now()): Promise<numbe
     // run after importing old games would post a recap for every past night.
     const stale = !isFreshEnoughToPost(session.lastGameAt, now)
 
-    const embed = stale ? null : await buildSessionRecap(session.id)
+    const view = stale ? null : await buildSessionRecapView(session.id)
     await prisma.session.update({
       where: { id: session.id },
       data: { recapPostedAt: new Date(now) },
@@ -209,12 +218,12 @@ export async function closeIdleSessions(now: number = Date.now()): Promise<numbe
       logger.debug({ sessionId: session.id }, 'session closed without a recap: too old')
       continue
     }
-    if (!embed) continue
+    if (!view) continue
 
     const guild = await prisma.guild.findUnique({ where: { id: session.guildId } })
     if (!guild?.reportChannelId) continue
 
-    if (await postEmbed(guild.reportChannelId, embed)) posted += 1
+    if (await post(guild.reportChannelId, await renderSessionRecap(view))) posted += 1
     logger.info({ sessionId: session.id, guildId: session.guildId }, 'session recap posted')
   }
 

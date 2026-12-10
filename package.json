@@ -21,15 +21,19 @@
     "db:deploy": "prisma migrate deploy",
     "db:studio": "prisma studio",
     "commands:register": "tsx --env-file-if-exists=.env scripts/registerCommands.ts",
-    "rescore": "tsx --env-file-if-exists=.env scripts/rescore.ts"
+    "rescore": "tsx --env-file-if-exists=.env scripts/rescore.ts",
+    "preview": "tsx --env-file=.env scripts/preview.ts"
   },
   "dependencies": {
+    "@fontsource/inter": "^5.3.1",
     "@prisma/adapter-pg": "^7.10.1",
     "@prisma/client": "^7.10.1",
+    "@resvg/resvg-js": "^2.6.2",
     "discord.js": "^14.28.1",
     "pg": "^8.23.1",
     "pino": "^10.4.0",
     "prisma": "^7.10.1",
+    "satori": "^0.64.3",
     "tsx": "^4.23.15",
     "zod": "^4.6.7"
   },

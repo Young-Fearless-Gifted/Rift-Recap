@@ -1,6 +1,17 @@
 import { EmbedBuilder } from 'discord.js'
 import { BADGES, MVP, type BadgeKey } from '../matches/badges.ts'
 import { TRACKED_QUEUE_IDS } from '../matches/squad.ts'
+import {
+  codeBlock,
+  duration,
+  kda,
+  kdaRatio,
+  padLeft,
+  padRight,
+  queueName,
+  resultColor,
+  score as fmtScore,
+} from './render/tokens.ts'
 
 export interface RateView {
   readonly gameName: string
@@ -20,12 +31,6 @@ export interface RateView {
   readonly visionPerMinute: number
   readonly startedAt: Date
   readonly queueId: number
-}
-
-const QUEUE_NAMES: Record<number, string> = {
-  420: 'Ranked Solo/Duo',
-  440: 'Ranked Flex',
-  710: 'Ranked 5s',
 }
 
 const pct = (value: number): string => `${Math.round(value * 100)}%`
@@ -57,7 +62,7 @@ export function rateEmbed(view: RateView): EmbedBuilder {
       { name: 'Vision / min', value: view.visionPerMinute.toFixed(2), inline: true },
     )
     .setFooter({
-      text: `${QUEUE_NAMES[view.queueId] ?? `Queue ${view.queueId}`} · performance score for this game`,
+      text: `${queueName(view.queueId)} · performance score for this game`,
     })
     .setTimestamp(view.startedAt)
 }
@@ -73,6 +78,11 @@ export interface SquadMemberView {
   readonly score: number
   readonly badge: BadgeKey | 'MVP' | null
   readonly isMvp: boolean
+  /** Optional, because the scoring tests build members without them. */
+  readonly csPerMinute?: number
+  readonly visionScore?: number
+  /** Pre-rendered award text, so a renderer needs no badge table. */
+  readonly badgeLabel?: string | null
 }
 
 export interface SquadReportView {
@@ -92,10 +102,22 @@ export interface SquadReportView {
   readonly mvpLine: string | null
   /** Caster call for the result, closing it. */
   readonly casterLine: string
+  /**
+   * Overrides the heading. Set by the caller so every renderer agrees, rather
+   * than each one re-deriving THE FIVE / FULL SQUAD / SQUAD from the queue.
+   */
+  readonly heading?: string
+  /** Champion portrait for the MVP. Resolved by the caller: embeds are sync. */
+  readonly thumbnailUrl?: string | null
 }
 
-const duration = (seconds: number): string =>
-  `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
+/** THE FIVE, FULL SQUAD or SQUAD — the one place that decision is made. */
+export function squadHeading(isFullSquad: boolean, queueId: number): string {
+  if (!isFullSquad) return '⚔️ SQUAD'
+  // Ranked 5s is premade-only, so a five-stack there is the queue's entry
+  // requirement rather than something the squad pulled off.
+  return queueId === TRACKED_QUEUE_IDS.RANKED_5S ? '⚔️ THE FIVE' : '⚔️ FULL SQUAD'
+}
 
 const award = (member: SquadMemberView): string => {
   if (member.isMvp || member.badge === 'MVP') return `${MVP.emoji} ${MVP.label}`
@@ -104,22 +126,20 @@ const award = (member: SquadMemberView): string => {
 }
 
 /**
- * The squad report. Your team only — opposing players are never named or shown,
- * and every award on it is a positive one.
+ * The squad report, as an embed.
+ *
+ * Laid out result-first, the way a stats site reads: the author line carries
+ * the outcome, the title names what kind of game it was, and the scoreboard is
+ * a fenced block so its columns actually line up — Discord renders embed text
+ * in a proportional font, and a column of numbers in it never aligns.
+ *
+ * Your team only. Opposing players are never named or shown, and every award
+ * on it is a positive one.
  */
 export function squadReport(view: SquadReportView): EmbedBuilder {
-  const queue = QUEUE_NAMES[view.queueId] ?? `Queue ${view.queueId}`
-  // Ranked 5s is premade-only, so a five-stack there is the queue's entry
-  // requirement rather than something the squad pulled off. It gets its own
-  // heading instead of borrowing FULL SQUAD's.
-  const heading = !view.isFullSquad
-    ? '⚔️ SQUAD'
-    : view.queueId === TRACKED_QUEUE_IDS.RANKED_5S
-      ? '⚔️ THE FIVE'
-      : '⚔️ FULL SQUAD'
+  const heading = view.heading ?? squadHeading(view.isFullSquad, view.queueId)
 
   const objectives = [
-    `${view.teamKills}/${view.teamDeaths}/${view.teamAssists}`,
     view.dragons > 0 ? `${view.dragons} dragon${view.dragons === 1 ? '' : 's'}` : null,
     view.barons > 0 ? `${view.barons} baron${view.barons === 1 ? '' : 's'}` : null,
     view.heralds > 0 ? `${view.heralds} herald${view.heralds === 1 ? '' : 's'}` : null,
@@ -129,27 +149,56 @@ export function squadReport(view: SquadReportView): EmbedBuilder {
     .join(' · ')
 
   // Highest score first; the squad's own order, never a ranking of players.
-  const roster = [...view.members]
-    .sort((a, b) => b.score - a.score)
-    .map((member) => {
-      const badge = award(member)
-      return [
-        `**${member.score.toFixed(1)}** · ${member.gameName}`,
-        `${member.champion} ${member.kills}/${member.deaths}/${member.assists}`,
-        badge,
-      ]
-        .filter((part) => part !== '')
-        .join(' — ')
-    })
-    .join('\n')
+  const roster = [...view.members].sort((a, b) => b.score - a.score)
 
-  return new EmbedBuilder()
-    .setTitle(`${heading} — ${queue} — ${view.win ? 'WIN' : 'LOSS'} (${duration(view.durationS)})`)
-    .setDescription(
-      [view.mvpLine, `Team: ${objectives}`, roster].filter((part) => part !== null).join('\n\n'),
+  const table = codeBlock([
+    padRight('PLAYER', 14) + padRight('CHAMPION', 13) + padRight('K/D/A', 8) + padLeft('SCORE', 5),
+    ...roster.map(
+      (member) =>
+        padRight(member.gameName, 14) +
+        padRight(member.champion, 13) +
+        padRight(kda(member.kills, member.deaths, member.assists), 8) +
+        padLeft(fmtScore(member.score), 5),
+    ),
+  ])
+
+  const awards = roster
+    .map((member) => {
+      const label = award(member)
+      return label === '' ? null : `${label} — ${member.gameName}`
+    })
+    .filter((line) => line !== null)
+
+  const embed = new EmbedBuilder()
+    .setAuthor({
+      name: `${queueName(view.queueId)} · ${view.win ? 'WIN' : 'LOSS'} · ${duration(view.durationS)}`,
+    })
+    .setTitle(heading)
+    .setColor(resultColor(view.win))
+    .addFields(
+      {
+        name: 'Team',
+        value: kda(view.teamKills, view.teamDeaths, view.teamAssists),
+        inline: true,
+      },
+      {
+        name: 'Team KDA',
+        value: kdaRatio(view.teamKills, view.teamDeaths, view.teamAssists),
+        inline: true,
+      },
+      { name: 'Objectives', value: objectives === '' ? '—' : objectives, inline: true },
+      { name: 'Scoreboard', value: table, inline: false },
     )
-    .setColor(view.win ? 0x4ade80 : 0x94a3b8)
-    .setFooter({ text: `“${view.casterLine}” · performance scores for this game` })
+
+  if (view.mvpLine) embed.setDescription(`*${view.mvpLine}*`)
+  if (view.thumbnailUrl) embed.setThumbnail(view.thumbnailUrl)
+  if (awards.length > 0) {
+    embed.addFields({ name: 'Awards', value: awards.join('\n'), inline: false })
+  }
+
+  return embed.setFooter({
+    text: `“${view.casterLine}” · performance scores for this game`,
+  })
 }
 
 export interface DuoPairView {
@@ -484,6 +533,8 @@ export interface SquadRowView {
   readonly losses: number
   readonly avgScore: number
   readonly mvps: number
+  /** Most-played champion, used as the row's portrait by the container. */
+  readonly topChampion?: string | null
 }
 
 /**

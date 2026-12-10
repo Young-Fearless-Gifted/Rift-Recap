@@ -8,8 +8,8 @@
 import { prisma } from '../db.ts'
 import { logger } from '../logger.ts'
 import { longestWinStreak } from './alertRules.ts'
-import { postEmbed } from '../discord/poster.ts'
-import { weeklyAwardsEmbed } from '../discord/embeds.ts'
+import { post } from '../discord/poster.ts'
+import { renderWeeklyAwards } from '../discord/render/index.ts'
 import { casterLine } from '../discord/caster/lines.ts'
 import {
   AWARD_EMOJI,
@@ -232,7 +232,7 @@ export async function postWeeklyAwards(now: number = Date.now()): Promise<number
     // A quiet week earns no post at all, rather than an empty awards embed.
     if (awards.length === 0 || !guild.reportChannelId) continue
 
-    const embed = weeklyAwardsEmbed({
+    const view = {
       casterLine: casterLine('WEEKLY'),
       rows: awards.map((award) => ({
         emoji: AWARD_EMOJI[award.key],
@@ -240,9 +240,9 @@ export async function postWeeklyAwards(now: number = Date.now()): Promise<number
         subject: award.subject,
         value: award.value,
       })),
-    })
+    }
 
-    if (await postEmbed(guild.reportChannelId, embed)) posted += 1
+    if (await post(guild.reportChannelId, await renderWeeklyAwards(view))) posted += 1
     logger.info({ guildId: guild.id, awards: awards.length }, 'weekly awards posted')
   }
 

@@ -1,10 +1,17 @@
 import { prisma } from '../db.ts'
 import { casterLine } from '../discord/caster/lines.ts'
-import { squadReport, type SquadMemberView } from '../discord/embeds.ts'
-import { postEmbed } from '../discord/poster.ts'
+import {
+  squadHeading,
+  squadReport,
+  type SquadMemberView,
+  type SquadReportView,
+} from '../discord/embeds.ts'
+import { post } from '../discord/poster.ts'
+import { championIconUrl } from '../discord/render/champions.ts'
+import { renderSquadReport } from '../discord/render/index.ts'
 import { logger } from '../logger.ts'
 import type { MatchSummary } from '../riot/schemas.ts'
-import type { BadgeKey } from './badges.ts'
+import { BADGES, MVP, type BadgeKey } from './badges.ts'
 import { recordPerformances } from './performances.ts'
 import { runAlerts } from '../features/alerts.ts'
 import { recordSessionGame } from '../sessions/sessions.ts'
@@ -87,41 +94,58 @@ export async function processMatch(
         continue
       }
 
-      const embed = await buildSquadReport(matchId, match, teamId, squadPuuids, isFullSquad)
-      if (!embed) continue
+      const view = await buildSquadReportView(matchId, match, teamId, squadPuuids, isFullSquad)
+      if (!view) continue
 
-      const posted = await postEmbed(guild.reportChannelId, embed)
-      logger.info({ matchId, guildId, posted, size: squadPuuids.length }, 'squad report')
+      const posted = await post(guild.reportChannelId, await renderSquadReport(view))
+      logger.info(
+        { matchId, guildId, posted, size: squadPuuids.length, style: view.heading },
+        'squad report',
+      )
     }
   }
 }
 
-/** Exported so a report can be previewed without posting it. */
-export async function buildSquadReport(
+/**
+ * Everything a renderer needs for one squad's report, and nothing about how it
+ * is drawn. The three renderers all consume this, so a change of surface never
+ * changes what the report says.
+ */
+export async function buildSquadReportView(
   matchId: string,
   match: MatchSummary,
   teamId: number,
   squadPuuids: readonly string[],
   isFullSquad: boolean,
-): Promise<ReturnType<typeof squadReport> | null> {
+): Promise<SquadReportView | null> {
   const performances = await prisma.performance.findMany({
     where: { matchId, puuid: { in: [...squadPuuids] } },
     include: { player: true },
   })
   if (performances.length === 0) return null
 
-  const members: SquadMemberView[] = performances.map((performance) => ({
-    gameName: performance.player.gameName,
-    tagLine: performance.player.tagLine,
-    champion: performance.champion,
-    role: performance.role,
-    kills: performance.kills,
-    deaths: performance.deaths,
-    assists: performance.assists,
-    score: performance.score,
-    badge: performance.badge as BadgeKey | 'MVP' | null,
-    isMvp: performance.isMvp,
-  }))
+  const members: SquadMemberView[] = performances.map((performance) => {
+    const badge = performance.badge as BadgeKey | null
+    return {
+      gameName: performance.player.gameName,
+      tagLine: performance.player.tagLine,
+      champion: performance.champion,
+      role: performance.role,
+      kills: performance.kills,
+      deaths: performance.deaths,
+      assists: performance.assists,
+      score: performance.score,
+      badge: performance.badge as BadgeKey | 'MVP' | null,
+      isMvp: performance.isMvp,
+      csPerMinute: performance.csPerMinute,
+      visionScore: performance.visionScore,
+      badgeLabel: performance.isMvp
+        ? `${MVP.emoji} ${MVP.label}`
+        : badge
+          ? `${BADGES[badge].emoji} ${BADGES[badge].label}`
+          : null,
+    }
+  })
 
   const side = match.info.participants.filter((participant) => participant.teamId === teamId)
   const team = match.info.teams.find((entry) => entry.teamId === teamId)
@@ -145,7 +169,11 @@ export async function buildSquadReport(
       ? 'WIN'
       : 'LOSS'
 
-  return squadReport({
+  // The portrait belongs to whoever the report leads with: the MVP, or the
+  // top score when no MVP was named.
+  const face = mvp ?? [...members].sort((a, b) => b.score - a.score)[0]
+
+  return {
     queueId: match.info.queueId,
     win,
     durationS: match.info.gameDuration,
@@ -160,7 +188,21 @@ export async function buildSquadReport(
     members,
     mvpLine,
     casterLine: casterLine(resultEvent),
-  })
+    heading: squadHeading(isFullSquad, match.info.queueId),
+    thumbnailUrl: face ? await championIconUrl(face.champion) : null,
+  }
+}
+
+/** Exported so a report can be previewed without posting it. */
+export async function buildSquadReport(
+  matchId: string,
+  match: MatchSummary,
+  teamId: number,
+  squadPuuids: readonly string[],
+  isFullSquad: boolean,
+): Promise<ReturnType<typeof squadReport> | null> {
+  const view = await buildSquadReportView(matchId, match, teamId, squadPuuids, isFullSquad)
+  return view ? squadReport(view) : null
 }
 
 /**

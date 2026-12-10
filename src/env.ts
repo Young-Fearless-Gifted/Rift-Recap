@@ -10,6 +10,15 @@ const schema = z.object({
   DISCORD_CLIENT_ID: z.string().min(1),
   DATABASE_URL: z.string().min(1),
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace']).default('info'),
+  /**
+   * How the auto-posted squad report and session recap are drawn.
+   *
+   * `container` is the default: Discord's Components V2, which is the only
+   * layout that puts a champion portrait beside each player without rendering
+   * anything. `embed` is the classic surface, kept as a fallback. `image`
+   * renders a PNG — the best-looking and the slowest.
+   */
+  REPORT_STYLE: z.enum(['embed', 'container', 'image']).default('container'),
 })
 
 export type Env = z.infer<typeof schema>

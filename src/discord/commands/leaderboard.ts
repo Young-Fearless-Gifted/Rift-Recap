@@ -1,6 +1,7 @@
 import { MessageFlags, SlashCommandBuilder } from 'discord.js'
 import { LEADERBOARD_MIN_GAMES, leaderboardRows, seasonStats } from '../../features/season.ts'
-import { leaderboardEmbed } from '../embeds.ts'
+import { replyOptions } from '../poster.ts'
+import { renderLeaderboard } from '../render/index.ts'
 import type { Command } from './index.ts'
 
 /**
@@ -27,17 +28,15 @@ export const leaderboard: Command = {
     await interaction.deferReply()
     const rows = leaderboardRows(await seasonStats(guildId))
 
-    await interaction.editReply({
-      embeds: [
-        leaderboardEmbed({
-          rows: rows.map((row) => ({
-            gameName: row.gameName,
-            games: row.games,
-            avgScore: row.avgScore,
-          })),
-          minGames: LEADERBOARD_MIN_GAMES,
-        }),
-      ],
-    })
+    const view = {
+      rows: rows.map((row) => ({
+        gameName: row.gameName,
+        games: row.games,
+        avgScore: row.avgScore,
+      })),
+      minGames: LEADERBOARD_MIN_GAMES,
+    }
+
+    await interaction.editReply(replyOptions(await renderLeaderboard(view)))
   },
 }

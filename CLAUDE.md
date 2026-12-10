@@ -224,11 +224,17 @@ src/discord/health.ts         event-loop lag, gateway drops, interaction age
 src/discord/permissions.ts    pure: what posting needs + the matching invite
 src/discord/commands/         one file per slash command, registered in index.ts
 src/discord/caster/lines.ts   hype-caster templates, random pick
-src/discord/embeds.ts         reports, alerts, recaps
+src/discord/embeds.ts         reports, alerts, recaps (renderer one: embeds)
+src/discord/render/tokens.ts  pure: colour, formatting, queue names, champion keys
+src/discord/render/champions.ts Data Dragon version + portrait URLs and bytes
+src/discord/render/container.ts renderer two: Components V2
+src/discord/render/image.ts   renderer three: satori -> PNG cards
+src/discord/render/index.ts   picks a renderer from REPORT_STYLE, falls back to embeds
 src/discord/poster.ts         send an embed to a guild's report channel
 scripts/registerCommands.ts   push command definitions to Discord
 scripts/rescore.ts            recompute scores after a formula change
 scripts/testPost.ts           post one stored game's report, to check the Discord path
+scripts/preview.ts            render every surface in all three styles, no database
 tests/                        limiter, heap, scoring, badges, caster, embeds,
                               squad + duo + alert + session + award rules
 tests/fakeClock.ts            controllable clock for limiter tests (not a test file)
@@ -294,5 +300,35 @@ so `npm run typecheck` and `npm test` pass as the project fills out.
 - **After a schema change, run `npm run db:generate`.** `db:migrate` applies the migration
   but leaves the generated client stale, and the failure is a `PrismaClientValidationError`
   at runtime that typecheck does not catch.
+- **A surface is drawn by one of three renderers, chosen by `REPORT_STYLE`.** `embed` is
+  the fallback and needs no network; `container` (the default) is Components V2, the only
+  layout that puts a champion portrait beside each player; `image` renders a PNG with
+  satori. A V2 message may carry no `content` and no `embeds`, which is why `poster.ts`
+  takes a `Post` rather than an embed. Every renderer reads the same view model, so a
+  change of surface never changes what a report says, and every path falls back to an
+  embed — a render that throws would otherwise lose the post for good.
+- **Every slash command replies with a container, whatever `REPORT_STYLE` says.** That
+  variable picks the surface for the three things the bot posts *on its own* — squad
+  report, session recap, weekly awards. A command reply is something a person asked for
+  and is looking at, so it always takes the richest surface; only `REPORT_STYLE=embed`
+  turns them all back, as the escape hatch. Replies go through `replyOptions()` in
+  `poster.ts`, because the V2 flag has to travel with the message and `editReply` and
+  `channel.send` take the same payload through different option types. A command that
+  renders a container must `deferReply()` first when its container awaits a Data Dragon
+  version — `/rate` used to answer with `reply()` and had to change.
+- **Two surfaces must never open with the same heading.** `/rate` and `/profile` both
+  led with `## name#tag` and were indistinguishable in a channel; `/rate` now says
+  `Last Game — name#tag`. The check is cheap: `npm run preview` writes every container
+  to `preview/*.json`, so the headings can be read side by side.
+- **Nothing drawn on a PNG may contain emoji.** Inter has no emoji glyphs and satori draws
+  a missing glyph as a visible "NO GLYPH" box, so `plain()` strips them on the way to the
+  canvas. Embeds and containers keep theirs.
+- **Data Dragon is not the Riot API.** It is a static CDN with no key and no rate limit, so
+  "only `/link` and the poller may call Riot" does not cover champion portraits. For embeds
+  and containers nothing is fetched at all — the URL goes in the message and Discord loads it.
+- **`npm run preview` renders every surface from sample data**, with no database and no Riot
+  key. Every command reply is in there too, so a new surface is added to the script in the
+  same change that adds it to `container.ts`. It is how the pentakill, rank-up and awards embeds get looked at before they ever
+  fire, and where the M9 screenshots come from. `--post` goes to the bot test server only.
 - Validate every Riot response and every env var with zod at the boundary. TypeScript types
   alone don't catch a shape change in Riot's JSON.
