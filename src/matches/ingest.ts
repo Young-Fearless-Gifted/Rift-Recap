@@ -12,11 +12,31 @@ import { TRACKED_QUEUE_IDS } from './squad.ts'
 /** How far back a single poll looks. Five covers a long session between polls. */
 export const MATCH_FETCH_COUNT = 5
 
+/**
+ * How far back a freshly linked player is read.
+ *
+ * Twenty-one Riot calls at worst — one for the id list, twenty for details —
+ * which fits inside a single 100-per-2-minutes window with room for the
+ * poller to keep working around it.
+ */
+export const BACKFILL_FETCH_COUNT = 20
+
 const TRACKED: readonly number[] = Object.values(TRACKED_QUEUE_IDS)
 
 export interface PollResult {
   readonly nextPollAt: Date
   readonly newMatchIds: readonly string[]
+}
+
+export interface PollOptions {
+  /** How many of their recent matches to look at. */
+  readonly count?: number
+  /**
+   * Whether anything found may be announced. False when reading a player's
+   * history on `/link`: those games are days old and posting them would
+   * dump history into a channel other people read.
+   */
+  readonly post?: boolean
 }
 
 /**
@@ -25,8 +45,9 @@ export interface PollResult {
  * The dedup check happens before any match detail is fetched, so a game with
  * five linked players costs one match request rather than five.
  */
-export async function pollPlayer(puuid: string): Promise<PollResult> {
-  const recentIds = await riot.getMatchIds(puuid, MATCH_FETCH_COUNT)
+export async function pollPlayer(puuid: string, options: PollOptions = {}): Promise<PollResult> {
+  const post = options.post ?? true
+  const recentIds = await riot.getMatchIds(puuid, options.count ?? MATCH_FETCH_COUNT)
 
   const known = await prisma.match.findMany({
     where: { matchId: { in: [...recentIds] } },
@@ -70,8 +91,8 @@ export async function pollPlayer(puuid: string): Promise<PollResult> {
     const scored = await recordPerformances(matchId, match)
     if (scored > 0) {
       logger.debug({ matchId, scored }, 'scored linked players')
-      await processMatch(matchId, match, { post: true })
-      await runAlerts(matchId, match, { post: true })
+      await processMatch(matchId, match, { post })
+      await runAlerts(matchId, match, { post })
     }
 
     // Everyone linked who played in this game becomes Active, not just whoever

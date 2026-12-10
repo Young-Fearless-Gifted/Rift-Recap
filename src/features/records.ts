@@ -71,44 +71,52 @@ async function candidatesFor(guildId: string, matchId: string): Promise<Candidat
 
   const performances = await prisma.performance.findMany({
     where: { matchId, puuid: { in: puuids } },
-    select: { puuid: true, score: true, kills: true },
+    select: {
+      puuid: true,
+      score: true,
+      kills: true,
+      assists: true,
+      damageToChampions: true,
+      visionScore: true,
+      csPerMinute: true,
+      objectiveTakedowns: true,
+    },
   })
 
   const candidates: Candidate[] = []
 
   for (const performance of performances) {
-    candidates.push({
-      key: 'HIGHEST_SCORE',
-      puuid: performance.puuid,
-      value: performance.score,
-      matchId,
-    })
-    candidates.push({
-      key: 'MOST_KILLS',
-      puuid: performance.puuid,
-      value: performance.kills,
-      matchId,
-    })
+    // Bests from this one game.
+    const fromThisGame: readonly (readonly [RecordKey, number])[] = [
+      ['HIGHEST_SCORE', performance.score],
+      ['MOST_KILLS', performance.kills],
+      ['MOST_ASSISTS', performance.assists],
+      ['MOST_DAMAGE', performance.damageToChampions],
+      ['HIGHEST_VISION', performance.visionScore],
+      ['BEST_CS_PER_MIN', performance.csPerMinute],
+      ['MOST_OBJECTIVES', performance.objectiveTakedowns],
+    ]
+    for (const [key, value] of fromThisGame) {
+      candidates.push({ key, puuid: performance.puuid, value, matchId })
+    }
 
-    // Streak and MVP count are career totals, so they are not tied to one match.
+    // Career totals, so they are not tied to one match. These are the ones
+    // that only climb: a player who keeps playing keeps the games record
+    // moving, which is the point of having it.
     const history = await prisma.performance.findMany({
       where: { puuid: performance.puuid },
       orderBy: { match: { startedAt: 'asc' } },
       select: { win: true, isMvp: true },
     })
 
-    candidates.push({
-      key: 'LONGEST_WIN_STREAK',
-      puuid: performance.puuid,
-      value: currentWinStreak(history.map((row) => row.win)),
-      matchId: null,
-    })
-    candidates.push({
-      key: 'MOST_MVPS',
-      puuid: performance.puuid,
-      value: history.filter((row) => row.isMvp).length,
-      matchId: null,
-    })
+    const career: readonly (readonly [RecordKey, number])[] = [
+      ['LONGEST_WIN_STREAK', currentWinStreak(history.map((row) => row.win))],
+      ['MOST_MVPS', history.filter((row) => row.isMvp).length],
+      ['MOST_GAMES', history.length],
+    ]
+    for (const [key, value] of career) {
+      candidates.push({ key, puuid: performance.puuid, value, matchId: null })
+    }
   }
 
   return candidates

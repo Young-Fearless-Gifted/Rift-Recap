@@ -27,6 +27,7 @@ import {
   weeklyAwardsEmbed,
   type DuoBoardView,
   type DuoDetailView,
+  type HighlightView,
   type LeaderboardView,
   type ProfileView,
   type RateView,
@@ -40,6 +41,7 @@ import {
 import {
   duoBoardContainer,
   duoDetailContainer,
+  highlightContainer,
   leaderboardContainer,
   profileContainer,
   rateContainer,
@@ -49,6 +51,7 @@ import {
   squadTableContainer,
   stackContainer,
 } from '../src/discord/render/container.ts'
+import { COLORS } from '../src/discord/render/tokens.ts'
 import { squadReportImage, weeklyAwardsImage } from '../src/discord/render/image.ts'
 import { championIconUrl } from '../src/discord/render/champions.ts'
 import { post, setPosterClient } from '../src/discord/poster.ts'
@@ -109,6 +112,39 @@ const awardsView = (): WeeklyAwardsView => ({
     { emoji: '👁', label: 'Vision King', subject: 'Graupel', value: '1.84 vision / min' },
     { emoji: '🎯', label: 'Best Game', subject: 'bibi', value: '9.2 on Ahri' },
   ],
+})
+
+/** The four alerts. None of them has ever fired in a real server. */
+const alertViews = (): Record<string, HighlightView> => ({
+  pentakill: {
+    emoji: '🔥',
+    heading: 'PENTAKILL',
+    casterLine: 'bibi just took all five. Ahri, and nobody left standing.',
+    detail: 'Ahri · 5 kills',
+    accent: COLORS.pentakill,
+    champion: 'Ahri',
+  },
+  'rank-up': {
+    emoji: '🏆',
+    heading: 'RANK UP',
+    casterLine: 'fumu is Gold II. Up and not looking back.',
+    detail: 'Ranked Solo/Duo · Gold II · 34 LP',
+    accent: COLORS.rankUp,
+  },
+  'server-record': {
+    emoji: '📜',
+    heading: 'NEW SERVER RECORD',
+    casterLine: 'Write it down: notkael, 17, most kills in a game.',
+    detail: 'Most kills in a game: 17 · previous 14',
+    accent: COLORS.record,
+  },
+  milestone: {
+    emoji: '🏅',
+    heading: 'MILESTONE',
+    casterLine: 'Put it on the board — bibi hits a 5-champion pool.',
+    detail: 'Won on 5 champions',
+    accent: COLORS.milestone,
+  },
 })
 
 const squadTableView = (): { rows: readonly SquadRowView[] } => ({
@@ -244,30 +280,18 @@ const json = async (name: string, value: unknown): Promise<void> => {
 await json('squad-report.embed', squadReport(squad).toJSON())
 await json('session-recap.embed', sessionRecap(recapView()).toJSON())
 await json('weekly-awards.embed', weeklyAwardsEmbed(awardsView()).toJSON())
-await json(
-  'pentakill.embed',
-  highlightAlert({
-    emoji: '🔥',
-    heading: 'PENTAKILL',
-    casterLine: 'bibi just took all five. Ahri, and nobody left standing.',
-    detail: 'Ahri · 5 kills',
-  }).toJSON(),
-)
-await json(
-  'rank-up.embed',
-  highlightAlert({
-    emoji: '🏆',
-    heading: 'RANK UP',
-    casterLine: 'fumu is Gold II. Up and not looking back.',
-    detail: 'Ranked Solo/Duo · GOLD II · 34 LP',
-  }).toJSON(),
-)
+for (const [name, view] of Object.entries(alertViews())) {
+  await json(`${name}.embed`, highlightAlert(view).toJSON())
+}
 
 // Style two: Components V2.
 await json('squad-report.container', (await squadReportContainer(squad)).toJSON())
 await json('session-recap.container', sessionRecapContainer(recapView()).toJSON())
 await json('squad-table.container', (await squadTableContainer(squadTableView())).toJSON())
 await json('profile.container', (await profileContainer(profileView())).toJSON())
+for (const [name, view] of Object.entries(alertViews())) {
+  await json(`${name}.container`, (await highlightContainer(view)).toJSON())
+}
 await json('rate.container', (await rateContainer(rateView())).toJSON())
 await json('duo-board.container', duoBoardContainer(duoBoardView()).toJSON())
 await json('duo-detail.container', (await duoDetailContainer(duoDetailView())).toJSON())

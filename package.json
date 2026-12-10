@@ -23,7 +23,8 @@
     "commands:register": "tsx --env-file-if-exists=.env scripts/registerCommands.ts",
     "rescore": "tsx --env-file-if-exists=.env scripts/rescore.ts",
     "preview": "tsx --env-file=.env scripts/preview.ts",
-    "milestones:backfill": "tsx --env-file=.env scripts/backfillMilestones.ts"
+    "milestones:backfill": "tsx --env-file=.env scripts/backfillMilestones.ts",
+    "roles:baselines": "tsx --env-file=.env scripts/roleBaselines.ts"
   },
   "dependencies": {
     "@fontsource/inter": "^5.3.1",

@@ -10,15 +10,21 @@ import { prisma } from '../db.ts'
 import { logger } from '../logger.ts'
 import type { MatchSummary } from '../riot/schemas.ts'
 import { isFreshEnoughToPost } from '../matches/squad.ts'
-import { postEmbed } from '../discord/poster.ts'
-import { highlightAlert } from '../discord/embeds.ts'
+import type { HighlightView } from '../discord/embeds.ts'
+import { post } from '../discord/poster.ts'
+import { renderHighlight } from '../discord/render/index.ts'
+import { COLORS } from '../discord/render/tokens.ts'
 import { casterLine } from '../discord/caster/lines.ts'
-import { formatRecordValue, milestoneLabel, RECORD_LABELS } from './alertRules.ts'
+import {
+  formatRecordValue,
+  milestoneAnnouncement,
+  milestoneLabel,
+  RECORD_LABELS,
+} from './alertRules.ts'
 import { multiKillHighlights, rankUpHighlights, type Highlight } from './highlights.ts'
 import { checkRecords } from './records.ts'
 import { checkMilestones } from './milestones.ts'
 import { QUEUE_LABELS, refreshRank, type Promotion } from './rank.ts'
-import { EmbedBuilder } from 'discord.js'
 
 export interface AlertOptions {
   /** False during a rescore: write everything, post nothing, call Riot never. */
@@ -26,9 +32,10 @@ export interface AlertOptions {
   readonly now?: number
 }
 
-function highlightEmbed(highlight: Highlight): EmbedBuilder {
+/** Each kind of alert gets its own colour, so the channel reads at a glance. */
+function highlightView(highlight: Highlight): HighlightView {
   if (highlight.kind === 'MULTI_KILL') {
-    return highlightAlert({
+    return {
       emoji: '🔥',
       heading: highlight.key === 'PENTAKILL' ? 'PENTAKILL' : 'QUADRAKILL',
       casterLine: casterLine(highlight.key, {
@@ -37,19 +44,23 @@ function highlightEmbed(highlight: Highlight): EmbedBuilder {
         kills: String(highlight.kills),
       }),
       detail: `${highlight.champion} · ${highlight.kills} kills`,
-    })
+      accent: COLORS.pentakill,
+      champion: highlight.champion,
+    }
   }
 
-  return highlightAlert({
+  const queue = QUEUE_LABELS[highlight.queue] ?? highlight.queue
+  return {
     emoji: '🏆',
     heading: 'RANK UP',
     casterLine: casterLine('RANK_UP', {
       name: highlight.gameName,
       rank: highlight.to,
-      queue: QUEUE_LABELS[highlight.queue] ?? highlight.queue,
+      queue,
     }),
-    detail: `${QUEUE_LABELS[highlight.queue] ?? highlight.queue} · ${highlight.to} · ${highlight.lp} LP`,
-  })
+    detail: `${queue} · ${highlight.to} · ${highlight.lp} LP`,
+    accent: COLORS.rankUp,
+  }
 }
 
 /**
@@ -98,7 +109,7 @@ export async function runAlerts(
   }
 
   for (const [guildId, guildPuuids] of byGuild) {
-    const embeds: EmbedBuilder[] = []
+    const alerts: HighlightView[] = []
 
     const highlights: Highlight[] = [
       ...(await multiKillHighlights(match, guildPuuids)),
@@ -106,7 +117,7 @@ export async function runAlerts(
         promotions.filter((promotion) => guildPuuids.includes(promotion.puuid)),
       )),
     ]
-    embeds.push(...highlights.map(highlightEmbed))
+    alerts.push(...highlights.map(highlightView))
 
     // Written whether or not we post, so the database is right either way.
     const broken = await checkRecords(guildId, matchId)
@@ -120,44 +131,42 @@ export async function runAlerts(
 
     for (const record of broken) {
       const value = formatRecordValue(record.key, record.value)
-      embeds.push(
-        highlightAlert({
-          emoji: '📜',
-          heading: 'NEW SERVER RECORD',
-          casterLine: casterLine('RECORD', {
-            name: nameOf.get(record.puuid) ?? 'Someone',
-            value,
-            label: RECORD_LABELS[record.key].toLowerCase(),
-          }),
-          // The number it beat, never the player it was taken from.
-          detail:
-            record.previous === null
-              ? `${RECORD_LABELS[record.key]}: ${value} — first on the board`
-              : `${RECORD_LABELS[record.key]}: ${value} · previous ${formatRecordValue(record.key, record.previous)}`,
+      alerts.push({
+        emoji: '📜',
+        heading: 'NEW SERVER RECORD',
+        casterLine: casterLine('RECORD', {
+          name: nameOf.get(record.puuid) ?? 'Someone',
+          value,
+          label: RECORD_LABELS[record.key].toLowerCase(),
         }),
-      )
+        // The number it beat, never the player it was taken from.
+        detail:
+          record.previous === null
+            ? `${RECORD_LABELS[record.key]}: ${value} — first on the board`
+            : `${RECORD_LABELS[record.key]}: ${value} · previous ${formatRecordValue(record.key, record.previous)}`,
+        accent: COLORS.record,
+      })
     }
 
     for (const milestone of reached) {
-      const label = milestoneLabel(milestone)
-      embeds.push(
-        highlightAlert({
-          emoji: '🎯',
-          heading: 'MILESTONE',
-          casterLine: casterLine('MILESTONE', {
-            name: nameOf.get(milestone.puuid) ?? 'Someone',
-            label,
-          }),
-          detail: null,
+      alerts.push({
+        emoji: '🏅',
+        heading: 'MILESTONE',
+        casterLine: casterLine('MILESTONE', {
+          name: nameOf.get(milestone.puuid) ?? 'Someone',
+          // The caster form, not the card form: this one goes mid-sentence.
+          label: milestoneAnnouncement(milestone),
         }),
-      )
+        detail: milestoneLabel(milestone),
+        accent: COLORS.milestone,
+      })
     }
 
-    if (embeds.length === 0) continue
+    if (alerts.length === 0) continue
 
     if (!options.post || !fresh) {
       logger.debug(
-        { matchId, guildId, alerts: embeds.length, fresh },
+        { matchId, guildId, alerts: alerts.length, fresh },
         'alerts recorded but not posted',
       )
       continue
@@ -166,7 +175,9 @@ export async function runAlerts(
     const guild = await prisma.guild.findUnique({ where: { id: guildId } })
     if (!guild?.reportChannelId) continue
 
-    for (const embed of embeds) await postEmbed(guild.reportChannelId, embed)
-    logger.info({ matchId, guildId, alerts: embeds.length }, 'alerts posted')
+    for (const alert of alerts) {
+      await post(guild.reportChannelId, await renderHighlight(alert))
+    }
+    logger.info({ matchId, guildId, alerts: alerts.length }, 'alerts posted')
   }
 }

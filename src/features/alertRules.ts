@@ -89,19 +89,52 @@ export function multiKillOf(participant: {
 
 /* ---------------------------------------------------------------- records */
 
-export type RecordKey = 'HIGHEST_SCORE' | 'MOST_KILLS' | 'LONGEST_WIN_STREAK' | 'MOST_MVPS'
+export type RecordKey =
+  | 'HIGHEST_SCORE'
+  | 'MOST_KILLS'
+  | 'MOST_ASSISTS'
+  | 'MOST_DAMAGE'
+  | 'HIGHEST_VISION'
+  | 'BEST_CS_PER_MIN'
+  | 'MOST_OBJECTIVES'
+  | 'LONGEST_WIN_STREAK'
+  | 'MOST_MVPS'
+  | 'MOST_GAMES'
 
-/** Every record is a best. There is deliberately no "most deaths" key. */
+/**
+ * Every record is a best. There is deliberately no "most deaths" key, no
+ * longest losing run and no lowest anything — adding one would break the
+ * honour-never-shame rule the whole bot is built on.
+ *
+ * Two kinds live here together. Most are the best single game anyone has
+ * had; `LONGEST_WIN_STREAK`, `MOST_MVPS` and `MOST_GAMES` are career totals
+ * that climb as people keep playing. Both belong on a hall of fame.
+ */
 export const RECORD_LABELS: Record<RecordKey, string> = {
   HIGHEST_SCORE: 'Highest performance score',
   MOST_KILLS: 'Most kills in a game',
+  MOST_ASSISTS: 'Most assists in a game',
+  MOST_DAMAGE: 'Most damage in a game',
+  HIGHEST_VISION: 'Highest vision score',
+  BEST_CS_PER_MIN: 'Best CS per minute',
+  MOST_OBJECTIVES: 'Most objective takedowns',
   LONGEST_WIN_STREAK: 'Longest win streak',
   MOST_MVPS: 'Most MVPs',
+  MOST_GAMES: 'Most tracked games',
 }
 
-/** Scores carry a decimal; kills, streaks and MVP counts are whole numbers. */
+/** Which records are career totals rather than one game's worth. */
+export const CAREER_RECORDS: readonly RecordKey[] = [
+  'LONGEST_WIN_STREAK',
+  'MOST_MVPS',
+  'MOST_GAMES',
+]
+
+/** Scores and CS/min carry a decimal; damage is big enough to want a comma. */
 export function formatRecordValue(key: RecordKey, value: number): string {
-  return key === 'HIGHEST_SCORE' ? value.toFixed(1) : String(Math.round(value))
+  if (key === 'HIGHEST_SCORE' || key === 'BEST_CS_PER_MIN') return value.toFixed(1)
+  if (key === 'MOST_DAMAGE') return Math.round(value).toLocaleString('en-US')
+  return String(Math.round(value))
 }
 
 /**
@@ -215,6 +248,29 @@ export function milestonesReached(counts: MilestoneCounts): MilestoneHit[] {
   add('CHAMPION_POOL', counts.championsWonOn)
 
   return hits
+}
+
+/**
+ * How a milestone reads inside a caster line.
+ *
+ * Separate from `milestoneLabel` because the two sit in different grammar.
+ * A card wants a heading — "Won on 5 champions". A caster line drops the
+ * same thing mid-sentence — "bibi hits Won on 5 champions" — which is how
+ * the first version of this shipped, and it read like a broken string
+ * template because it was one. These are lowercase noun phrases that survive
+ * being embedded anywhere.
+ */
+export function milestoneAnnouncement(hit: MilestoneHit): string {
+  const rung = Number(hit.detail)
+
+  switch (hit.key) {
+    case 'GAMES_PLAYED':
+      return `${rung} tracked game${rung === 1 ? '' : 's'}`
+    case 'MVP_COUNT':
+      return rung === 1 ? 'a first MVP' : `${rung} MVPs`
+    case 'CHAMPION_POOL':
+      return `a ${rung}-champion pool`
+  }
 }
 
 /** A milestone's display name, with its rung folded in. */

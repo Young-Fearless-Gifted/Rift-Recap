@@ -25,6 +25,7 @@ import {
   kda,
   kdaRatio,
   queueName,
+  roleLabel,
   score as fmtScore,
   winLoss,
 } from './tokens.ts'
@@ -252,7 +253,7 @@ export async function squadReportImage(view: SquadReportView): Promise<Buffer> {
               ? [span({ fontSize: 12, fontWeight: 700, color: INK.gold, marginLeft: '8px' }, award.toUpperCase())]
               : []),
           ]),
-          span({ fontSize: 14, color: INK.dim, marginTop: '3px' }, `${member.champion}${member.role ? ` · ${member.role}` : ''}`),
+          span({ fontSize: 14, color: INK.dim, marginTop: '3px' }, `${member.champion}${roleLabel(member.role) ? ` · ${roleLabel(member.role)}` : ''}`),
         ]),
         col({ width: '126px' }, [
           span({ fontSize: 20, fontWeight: 600 }, kda(member.kills, member.deaths, member.assists)),

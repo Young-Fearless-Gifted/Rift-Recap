@@ -7,10 +7,18 @@ import type { Command } from './index.ts'
 
 /** A fixed order, so the hall of fame does not shuffle between calls. */
 const ORDER: readonly RecordKey[] = [
+  // Career totals first — they are the ones that say who has been here.
+  'MOST_GAMES',
+  'MOST_MVPS',
+  'LONGEST_WIN_STREAK',
+  // Then the best single games.
   'HIGHEST_SCORE',
   'MOST_KILLS',
-  'LONGEST_WIN_STREAK',
-  'MOST_MVPS',
+  'MOST_ASSISTS',
+  'MOST_DAMAGE',
+  'HIGHEST_VISION',
+  'BEST_CS_PER_MIN',
+  'MOST_OBJECTIVES',
 ]
 
 /** Postgres only — reads the records table the match pipeline writes. */

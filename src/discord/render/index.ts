@@ -13,6 +13,7 @@ import type { Post } from '../poster.ts'
 import {
   duoBoardEmbed,
   duoDetailEmbed,
+  highlightAlert,
   leaderboardEmbed,
   profileEmbed,
   rateEmbed,
@@ -24,6 +25,7 @@ import {
   weeklyAwardsEmbed,
   type DuoBoardView,
   type DuoDetailView,
+  type HighlightView,
   type LeaderboardView,
   type ProfileView,
   type RateView,
@@ -37,6 +39,7 @@ import {
 import {
   duoBoardContainer,
   duoDetailContainer,
+  highlightContainer,
   leaderboardContainer,
   profileContainer,
   rateContainer,
@@ -193,4 +196,16 @@ function sync(
   if (env.REPORT_STYLE === 'embed') return Promise.resolve(fallback())
 
   return orEmbed(surface, async () => ({ kind: 'container', container: container() }), fallback)
+}
+
+/** A pentakill, rank-up, record or milestone alert. */
+export async function renderHighlight(view: HighlightView): Promise<Post> {
+  const fallback = (): Post => embedPost(highlightAlert(view))
+  if (env.REPORT_STYLE === 'embed') return fallback()
+
+  return orEmbed(
+    'highlight',
+    async () => ({ kind: 'container', container: await highlightContainer(view) }),
+    fallback,
+  )
 }

@@ -1,12 +1,16 @@
 import { describe, expect, it } from 'vitest'
 import {
+  ROLE_BASELINES,
   ROLE_WEIGHTS,
   SCORED_STATS,
+  againstRole,
   parseRole,
   percentileOf,
   scoreFromPercentiles,
   scoreLobby,
+  type Knots,
   type Percentiles,
+  type Role,
 } from '../src/matches/scoreLeague.ts'
 import { match, participant } from './factories.ts'
 
@@ -164,6 +168,105 @@ describe('validated role weights', () => {
       for (const stat of SCORED_STATS) {
         expect(ROLE_WEIGHTS[stat][role] / total, `${stat} for ${role}`).toBeLessThan(0.5)
       }
+    }
+  })
+})
+
+describe('againstRole', () => {
+  // A support's vision: they are at the top of the lobby whatever they do.
+  const support: Knots = [0.89, 0.94, 1.0]
+
+  it('puts the role median at exactly the middle', () => {
+    expect(againstRole(0.94, support)).toBeCloseTo(0.5, 5)
+  })
+
+  it('maps each quartile of the role onto a quarter of the output', () => {
+    expect(againstRole(0.89, support)).toBeCloseTo(0.25, 5)
+    expect(againstRole(1.0, support)).toBeCloseTo(0.75, 5)
+  })
+
+  it('separates a good support from an ordinary one', () => {
+    // Raw, these are 0.06 apart and the weighting cannot see the difference.
+    const ordinary = againstRole(0.89, support)
+    const good = againstRole(0.94, support)
+    expect(good - ordinary).toBeGreaterThan(0.2)
+  })
+
+  it('keeps the ends pinned, so nobody is scored outside the lobby', () => {
+    expect(againstRole(0, support)).toBe(0)
+    expect(againstRole(1, [0.2, 0.4, 0.6])).toBeCloseTo(1, 5)
+  })
+
+  it('tops out at the upper quartile when a quarter of the role ties there', () => {
+    // q3 is 1.0: at least a quarter of supports are at the lobby ceiling for
+    // vision every game. Reaching it makes you top-quartile, not best — there
+    // is nobody above to be better than.
+    expect(againstRole(1, support)).toBeCloseTo(0.75, 5)
+  })
+
+  it('clamps input that is already out of range', () => {
+    expect(againstRole(-1, support)).toBe(againstRole(0, support))
+    expect(againstRole(2, support)).toBe(againstRole(1, support))
+  })
+
+  it('survives a role piled up on one value', () => {
+    // Every player in the role sits at the same percentile: no slope to read.
+    const flatKnots: Knots = [0.5, 0.5, 0.5]
+    const out = againstRole(0.5, flatKnots)
+    expect(out).toBeGreaterThanOrEqual(0)
+    expect(out).toBeLessThanOrEqual(1)
+  })
+
+  it('rises monotonically, so playing better never scores lower', () => {
+    const knots: Knots = [0.22, 0.5, 0.78]
+    let previous = -1
+    for (let p = 0; p <= 1.0001; p += 0.01) {
+      const value = againstRole(p, knots)
+      expect(value).toBeGreaterThanOrEqual(previous)
+      previous = value
+    }
+  })
+})
+
+describe('ROLE_BASELINES', () => {
+  const ROLES: readonly Role[] = ['TOP', 'JUNGLE', 'MIDDLE', 'BOTTOM', 'UTILITY']
+
+  it('covers every stat and every role', () => {
+    for (const stat of SCORED_STATS) {
+      for (const role of ROLES) {
+        expect(ROLE_BASELINES[stat]?.[role], `${stat}.${role}`).toBeDefined()
+      }
+    }
+  })
+
+  it('holds sorted knots inside [0, 1]', () => {
+    for (const stat of SCORED_STATS) {
+      for (const role of ROLES) {
+        const [q1, q2, q3] = ROLE_BASELINES[stat][role]
+        expect(q1, `${stat}.${role} q1`).toBeGreaterThanOrEqual(0)
+        expect(q3, `${stat}.${role} q3`).toBeLessThanOrEqual(1)
+        expect(q1).toBeLessThanOrEqual(q2)
+        expect(q2).toBeLessThanOrEqual(q3)
+      }
+    }
+  })
+
+  it('still records the role skew it exists to cancel', () => {
+    // If these ever read like everyone else's, the table was regenerated
+    // from a dataset that cannot see roles, and scoring is back to measuring
+    // the role instead of the game.
+    expect(ROLE_BASELINES.visionPerMinute.UTILITY[1]).toBeGreaterThan(0.8)
+    expect(ROLE_BASELINES.csPerMinute.UTILITY[1]).toBeLessThan(0.2)
+    expect(ROLE_BASELINES.csPerMinute.BOTTOM[1]).toBeGreaterThan(0.6)
+  })
+
+  it('scores a player at their role median at about 5', () => {
+    for (const role of ROLES) {
+      const atMedian = Object.fromEntries(
+        SCORED_STATS.map((stat) => [stat, againstRole(ROLE_BASELINES[stat][role][1], ROLE_BASELINES[stat][role])]),
+      ) as Percentiles
+
+      expect(scoreFromPercentiles(atMedian, role), role).toBeCloseTo(5, 5)
     }
   })
 })

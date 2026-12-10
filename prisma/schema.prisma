@@ -46,12 +46,19 @@ enum Badge {
   FARM_LORD
 }
 
-/// Bests only — never a worst-of list.
+/// Bests only — never a worst-of list. There is no key here for deaths,
+/// losses or a longest losing run, and there never will be.
 enum RecordKey {
   HIGHEST_SCORE
   MOST_KILLS
+  MOST_ASSISTS
+  MOST_DAMAGE
+  HIGHEST_VISION
+  BEST_CS_PER_MIN
+  MOST_OBJECTIVES
   LONGEST_WIN_STREAK
   MOST_MVPS
+  MOST_GAMES
 }
 
 /// Every milestone is a rung on a ladder, so the number a player can hold is

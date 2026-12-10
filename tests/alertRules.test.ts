@@ -9,6 +9,7 @@ import {
   formatRecordValue,
   isPromotion,
   longestWinStreak,
+  milestoneAnnouncement,
   milestoneLabel,
   milestonesReached,
   multiKillOf,
@@ -195,6 +196,43 @@ describe('milestones', () => {
         expect(milestonesReached(counts)).toContainEqual({ key, detail: String(rung) })
       }
     }
+  })
+
+  it('reads as a noun phrase inside a caster line', () => {
+    // The card label is a heading; this one lands mid-sentence. Shipping the
+    // heading into the template produced "bibi hits Won on 5 champions".
+    const templates = [
+      (l: string) => `bibi just reached ${l}. That is a milestone.`,
+      (l: string) => `Milestone unlocked: bibi, ${l}.`,
+      (l: string) => `Put it on the board — bibi hits ${l}.`,
+      (l: string) => `That is ${l} for bibi. One for the history books.`,
+    ]
+
+    for (const hit of [
+      { key: 'GAMES_PLAYED' as const, detail: '100' },
+      { key: 'MVP_COUNT' as const, detail: '1' },
+      { key: 'MVP_COUNT' as const, detail: '25' },
+      { key: 'CHAMPION_POOL' as const, detail: '5' },
+    ]) {
+      const phrase = milestoneAnnouncement(hit)
+
+      // Nothing dropped mid-sentence may open with a capital, and nothing
+      // may carry punctuation that ends the sentence early.
+      expect(phrase[0], phrase).toBe(phrase[0]?.toLowerCase())
+      expect(phrase, phrase).not.toMatch(/[.!?]/)
+
+      // And it has to read as a thing, not an action: "hits won on 5
+      // champions" is still wrong even in lower case.
+      for (const template of templates) {
+        expect(template(phrase), phrase).not.toMatch(/\b(hits|reached) (won|put|got|made)\b/)
+      }
+    }
+  })
+
+  it('says what each milestone is, in both forms', () => {
+    expect(milestoneAnnouncement({ key: 'GAMES_PLAYED', detail: '100' })).toBe('100 tracked games')
+    expect(milestoneAnnouncement({ key: 'MVP_COUNT', detail: '1' })).toBe('a first MVP')
+    expect(milestoneAnnouncement({ key: 'CHAMPION_POOL', detail: '5' })).toBe('a 5-champion pool')
   })
 
   it('labels each family in its own words', () => {

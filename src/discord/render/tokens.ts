@@ -16,6 +16,9 @@ export const COLORS = {
   record: 0xa371f7,
   milestone: 0x2f81f7,
   neutral: 0x6e7681,
+  /** Alert accents, so the channel says which kind it is before it is read. */
+  pentakill: 0xf85149,
+  rankUp: 0xd4a72c,
 } as const
 
 export const resultColor = (win: boolean): number => (win ? COLORS.win : COLORS.loss)
@@ -114,6 +117,24 @@ const KEY_ALIASES: Record<string, string> = {
   FiddleSticks: 'Fiddlesticks',
   Wukong: 'MonkeyKing',
 }
+
+/**
+ * What the role is called on a card.
+ *
+ * Riot's wire value for the bot-lane support is UTILITY, and that is what
+ * the database stores — Riot's vocabulary stays Riot's. Nobody calls it that
+ * out loud, so nothing rendered to a person does either.
+ */
+export const ROLE_LABELS: Record<string, string> = {
+  TOP: 'Top',
+  JUNGLE: 'Jungle',
+  MIDDLE: 'Mid',
+  BOTTOM: 'Bot',
+  UTILITY: 'Support',
+}
+
+export const roleLabel = (role: string | null | undefined): string | null =>
+  role ? (ROLE_LABELS[role] ?? role) : null
 
 export const championKey = (championName: string): string =>
   KEY_ALIASES[championName] ?? championName

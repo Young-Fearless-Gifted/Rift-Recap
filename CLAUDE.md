@@ -40,6 +40,7 @@ npm run db:studio         # browse the database
 npm run commands:register # push slash command definitions to Discord
 npm run rescore           # recompute every performance score after a formula change
 npm run milestones:backfill # write earned milestones silently, after a ladder change
+npm run roles:baselines   # print ROLE_BASELINES from stored games, to paste into the scorer
 ```
 
 Environment lives in `.env`, loaded by Node's native `--env-file` (no `dotenv`
@@ -201,10 +202,11 @@ src/riot/rateLimiter.ts       sliding windows, one pair per routing value
 src/poller/minHeap.ts         hand-written heap + poll intervals
 src/poller/scheduler.ts       poll loop, backoff, Sunday awards job
 src/matches/ingest.ts         poll a player, dedup, store matches.raw
+src/matches/backfill.ts       catch a newly linked player up, posting nothing
 src/matches/performances.ts   score a stored match, write performances rows
 src/matches/processMatch.ts   squad detection, report assembly, posting
 src/matches/squad.ts          pure squad rules: tracked queues, sizes, post freshness
-src/matches/scoreLeague.ts    percentile scoring, ROLE_WEIGHTS
+src/matches/scoreLeague.ts    percentile scoring, ROLE_WEIGHTS, ROLE_BASELINES
 src/matches/scoreTft.ts       placement-based scoring
 src/matches/badges.ts         MVP + badge assignment
 src/features/awards.ts        weekly awards: compute + Sunday post
@@ -235,6 +237,7 @@ src/discord/poster.ts         send an embed to a guild's report channel
 scripts/registerCommands.ts   push command definitions to Discord
 scripts/rescore.ts            recompute scores after a formula change
 scripts/backfillMilestones.ts write earned milestone rows silently, after a ladder change
+scripts/roleBaselines.ts      print ROLE_BASELINES from every stored game
 scripts/testPost.ts           post one stored game's report, to check the Discord path
 scripts/preview.ts            render every surface in all three styles, no database
 tests/                        limiter, heap, scoring, badges, caster, embeds,
@@ -270,6 +273,22 @@ so `npm run typecheck` and `npm test` pass as the project fills out.
   On a 429, read `Retry-After` and pause only that routing value.
 - **Score against all 10 players in the lobby**, never against the squad only. That's what
   keeps scores fair as friends rotate in and out.
+- **A raw lobby percentile scores the role, not the game.** Supports sit near 0.94 on
+  vision and 0.06 on CS whatever they do; bot laners near 0.78 on CS and gold. Scoring
+  those directly gave supports 6.28 and top laners 4.87 on average — a point and a half
+  nobody earned. `ROLE_BASELINES` in `scoreLeague.ts` records where each role's
+  percentiles actually sit, as quartiles, and `againstRole` bends a percentile through
+  them so a support is measured against supports. Role spread is now 0.13. Never compare
+  a stat across roles without going through it.
+- **Baselines are quartiles, and that is not fussiness.** Centring on the mean moved top
+  laners not at all (their distributions are skewed); centring on the median still left
+  supports half a point clear (their distributions are squeezed against the ceiling).
+  Three knots handle both. Regenerate with `npm run roles:baselines` when there is
+  markedly more data, paste the table in, then `npm run rescore`.
+- **UTILITY is Riot's word, Support is ours.** The database and `Role` keep Riot's
+  vocabulary, so a wire value never needs translating on the way in. Everything rendered
+  to a person goes through `roleLabel()` in `render/tokens.ts`, which also shortens
+  MIDDLE to Mid and BOTTOM to Bot.
 - **Ranked 5s is queue `710`, `RANKED_PREMADE_5x5`, and Riot does not publish it.** It is
   absent from `queues.json` (which does list `700` SR Clash and `720` ARAM Clash), so the id
   comes from live `match-v5` and `league-v4` responses. It is a third LP ladder, separate from
@@ -288,6 +307,11 @@ so `npm run typecheck` and `npm test` pass as the project fills out.
   report's dedup check. After a restart, confirm with `pgrep -fl "tsx watch .*src/index.ts"`.
 - **Store `matches.raw` always.** Re-scoring old games after a formula tweak must stay a
   one-script job.
+- **A milestone has two forms and they are not interchangeable.** `milestoneLabel` is the
+  heading a card shows ("Won on 5 champions"); `milestoneAnnouncement` is the lowercase
+  noun phrase a caster line drops mid-sentence ("a 5-champion pool"). Feeding the first
+  into the second produced "bibi hits Won on 5 champions" in a live channel. A test pins
+  every phrase as lower case and punctuation-free.
 - **A milestone is a rung on a ladder, never one-per-subject.** The first design gave a
   milestone for the first win on each champion; after one week of real play a profile
   carried 22 of them and climbing, which is not a milestone, it is a changelog.
@@ -300,6 +324,18 @@ so `npm run typecheck` and `npm test` pass as the project fills out.
   Every tracked player is instantly owed the rows they already earned, and without the
   backfill the next game each of them plays announces the lot. The script writes the rows
   and posts nothing, which is the whole point: a written milestone never fires again.
+- **The hall of fame holds ten records, of two kinds.** Seven are the best single game
+  anyone has had (score, kills, assists, damage, vision, CS/min, objectives); three are
+  career totals that only climb (`MOST_GAMES`, `MOST_MVPS`, `LONGEST_WIN_STREAK`).
+  `/records` lists career first. Adding a key means a migration, because `RecordKey` is a
+  Postgres enum — and it must be a best. There is no key for deaths, losses or a longest
+  losing run, and adding one would break the honour-never-shame rule the bot is built on.
+- **`/link` catches a player up on everything it can, silently.** `backfillPlayer` reads
+  their last 20 ranked games from Riot, takes one rank snapshot, then replays this
+  server's records and milestones over their whole stored history — including games
+  already stored because they linked in another server. Nothing posts: those games are
+  days old, and writing a record or milestone row is exactly what stops it ever firing.
+  That is the pattern for any backfill here — write the rows, skip the announcement.
 - **Milestones, records, recaps and awards fire once.** Write the row — `milestones`,
   `records`, `sessions.recap_posted_at`, `guilds.awards_posted_at` — *before* announcing. A
   crash then costs one post instead of duplicating it in a channel other people read.
@@ -321,6 +357,11 @@ so `npm run typecheck` and `npm test` pass as the project fills out.
   takes a `Post` rather than an embed. Every renderer reads the same view model, so a
   change of surface never changes what a report says, and every path falls back to an
   embed — a render that throws would otherwise lose the post for good.
+- **Alerts are containers too, with an accent per kind.** Pentakill red, rank-up and
+  record gold-and-purple, milestone blue, so the channel says what happened before a word
+  is read. A pentakill carries the champion's portrait, because that alert is about one
+  champion. `alerts.ts` builds `HighlightView`s and renders them; it no longer builds
+  embeds directly.
 - **Every slash command replies with a container, whatever `REPORT_STYLE` says.** That
   variable picks the surface for the three things the bot posts *on its own* — squad
   report, session recap, weekly awards. A command reply is something a person asked for

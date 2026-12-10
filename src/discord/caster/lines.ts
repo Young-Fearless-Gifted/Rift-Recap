@@ -98,7 +98,7 @@ export const LINES: Record<LineEvent, readonly string[]> = {
     '{name} just reached {label}. That is a milestone.',
     'Milestone unlocked: {name}, {label}.',
     'Put it on the board — {name} hits {label}.',
-    '{label} for {name}. One for the history books.',
+    'That is {label} for {name}. One for the history books.',
   ],
   CARRY: [
     '{name} carried the night — {score} average across the session.',

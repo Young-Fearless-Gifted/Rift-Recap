@@ -10,6 +10,7 @@ import {
   padRight,
   queueName,
   resultColor,
+  roleLabel,
   score as fmtScore,
 } from './render/tokens.ts'
 
@@ -48,7 +49,7 @@ export function rateEmbed(view: RateView): EmbedBuilder {
     .setTitle(`${view.gameName}#${view.tagLine} — ${view.score.toFixed(1)} / 10`)
     .setDescription(
       [
-        `**${view.champion}**${view.role ? ` · ${view.role}` : ''} · ${view.kills}/${view.deaths}/${view.assists} · ${view.win ? 'Win' : 'Loss'}`,
+        `**${view.champion}**${roleLabel(view.role) ? ` · ${roleLabel(view.role)}` : ''} · ${view.kills}/${view.deaths}/${view.assists} · ${view.win ? 'Win' : 'Loss'}`,
         award ? `${award}` : null,
       ]
         .filter((line) => line !== null)
@@ -332,6 +333,10 @@ export interface HighlightView {
   readonly casterLine: string
   /** Short supporting facts, e.g. the champion and KDA. */
   readonly detail: string | null
+  /** Accent for the container. Defaults to gold. */
+  readonly accent?: number
+  /** Drawn beside the text when the alert is about one champion. */
+  readonly champion?: string | null
 }
 
 /** A single celebratory moment, posted on its own right after the game. */

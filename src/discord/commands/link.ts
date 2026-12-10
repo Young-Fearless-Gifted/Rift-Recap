@@ -2,7 +2,7 @@ import { MessageFlags, SlashCommandBuilder } from 'discord.js'
 import { Prisma } from '../../generated/client.ts'
 import { prisma } from '../../db.ts'
 import { parseRiotId } from '../../riot/riotId.ts'
-import { reprocessRecent } from '../../matches/processMatch.ts'
+import { backfillPlayer } from '../../matches/backfill.ts'
 import { scheduler } from '../../poller/scheduler.ts'
 import { riot } from '../../riot/riot.ts'
 import type { Command } from './index.ts'
@@ -73,12 +73,34 @@ export const link: Command = {
     // Put the new player in front of the poller now, not at the next restart.
     await scheduler.refresh()
 
-    // Matches stored before this link were deduped away by the poller, so this
-    // player has no rows in them. Score them now; posting stays off.
-    await reprocessRecent()
+    // Say it worked before the slow part. Reading their history takes about
+    // twenty Riot calls, and they should not watch a spinner for it.
+    await interaction.editReply(
+      `Linked to **${account.gameName}#${account.tagLine}**. ` +
+        'Reading your recent ranked games — one moment.',
+    )
+
+    const caught = await backfillPlayer(guildId, account.puuid)
+
+    const parts = [
+      caught.scored > 0
+        ? `Found **${caught.scored}** tracked game${caught.scored === 1 ? '' : 's'}` +
+          (caught.stored > 0 ? ` (${caught.stored} newly fetched)` : '')
+        : 'No ranked games in your recent history yet',
+    ]
+    if (caught.rankFound) parts.push('rank is on your profile')
+    if (caught.records > 0) {
+      parts.push(`you took **${caught.records}** server record${caught.records === 1 ? '' : 's'}`)
+    }
+    if (caught.milestones > 0) {
+      parts.push(`**${caught.milestones}** milestone${caught.milestones === 1 ? '' : 's'} backdated`)
+    }
 
     await interaction.editReply(
-      `Linked to **${account.gameName}#${account.tagLine}**. Your ranked games will be recapped from now on.`,
+      `Linked to **${account.gameName}#${account.tagLine}**.\n` +
+        `${parts.join(' · ')}.\n` +
+        '-# Nothing was posted to the channel — history stays quiet. ' +
+        'Try `/profile` or `/records`.',
     )
   },
 }

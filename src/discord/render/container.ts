@@ -30,6 +30,7 @@ import {
   pct,
   queueName,
   resultColor,
+  roleLabel,
   score,
   scoreBar,
   winLoss,
@@ -38,6 +39,7 @@ import {
 import type {
   DuoBoardView,
   DuoDetailView,
+  HighlightView,
   LeaderboardView,
   ProfileView,
   RateView,
@@ -115,7 +117,7 @@ export async function squadReportContainer(view: SquadReportView): Promise<Conta
       .addTextDisplayComponents(
         text(
           `**${member.gameName}** — ${member.champion}` +
-            (member.role ? ` · ${member.role}` : ''),
+            (roleLabel(member.role) ? ` · ${roleLabel(member.role)}` : ''),
         ),
         text(`${kda(member.kills, member.deaths, member.assists)}  ·  ${extras}`),
         text(
@@ -337,7 +339,7 @@ export async function rateContainer(view: RateView): Promise<ContainerBuilder> {
         ? `${BADGES[view.badge].emoji} ${BADGES[view.badge].label}`
         : null
 
-  const role = view.role ? ` · ${view.role}` : ''
+  const role = roleLabel(view.role) ? ` · ${roleLabel(view.role)}` : ''
 
   return new ContainerBuilder()
     .setAccentColor(resultColor(view.win))
@@ -608,4 +610,39 @@ export function recordsContainer(view: RecordsView): ContainerBuilder {
     )
     .addSeparatorComponents(divider())
     .addTextDisplayComponents(text('-# Performance scores are per game'))
+}
+
+/**
+ * A highlight alert — a pentakill, a rank-up, a record, a milestone.
+ *
+ * These are the smallest things the bot posts and they were the plainest: a
+ * title, two lines, the same gold bar every time. A container gives them a
+ * colour that says which kind it is at a glance, and a portrait when the
+ * alert is about one champion, which a pentakill always is.
+ */
+export async function highlightContainer(view: HighlightView): Promise<ContainerBuilder> {
+  const container = new ContainerBuilder()
+    .setAccentColor(view.accent ?? COLORS.gold)
+    .addTextDisplayComponents(text(`## ${view.emoji} ${view.heading}`))
+
+  const lines = [text(`*${view.casterLine}*`)]
+  if (view.detail) lines.push(text(`-# ${view.detail}`))
+
+  if (view.champion) {
+    const version = await dataDragonVersion()
+    container.addSectionComponents(
+      new SectionBuilder()
+        .addTextDisplayComponents(...lines)
+        .setThumbnailAccessory(
+          new ThumbnailBuilder({
+            media: { url: championIconUrlAt(version, view.champion) },
+            description: view.champion,
+          }),
+        ),
+    )
+  } else {
+    container.addSeparatorComponents(divider()).addTextDisplayComponents(...lines)
+  }
+
+  return container
 }
