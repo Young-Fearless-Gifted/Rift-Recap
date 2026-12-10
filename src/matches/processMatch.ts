@@ -97,9 +97,17 @@ export async function processMatch(
       const view = await buildSquadReportView(matchId, match, teamId, squadPuuids, isFullSquad)
       if (!view) continue
 
-      const posted = await post(guild.reportChannelId, await renderSquadReport(view))
+      const messageId = await post(guild.reportChannelId, await renderSquadReport(view))
+      // Remembered so the session recap can link back here and this game's
+      // alerts can reply to it.
+      if (messageId) {
+        await prisma.squadGame.update({
+          where: { guildId_matchId: { guildId, matchId } },
+          data: { reportChannelId: guild.reportChannelId, reportMessageId: messageId },
+        })
+      }
       logger.info(
-        { matchId, guildId, posted, size: squadPuuids.length, style: view.heading },
+        { matchId, guildId, posted: messageId !== null, size: squadPuuids.length, style: view.heading },
         'squad report',
       )
     }

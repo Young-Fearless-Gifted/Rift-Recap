@@ -4,7 +4,9 @@ import { matchSummary } from '../../riot/schemas.ts'
 import { scoreLobby } from '../../matches/scoreLeague.ts'
 import type { BadgeKey } from '../../matches/badges.ts'
 import { replyOptions } from '../poster.ts'
+import { buildIdsOf, describeBuild } from '../render/build.ts'
 import { renderRate } from '../render/index.ts'
+import { opggProfileUrl } from '../render/tokens.ts'
 import type { Command } from './index.ts'
 
 /** Postgres only — no Riot call, so it answers instantly. */
@@ -65,6 +67,10 @@ export const rate: Command = {
     const scoring = scored && Math.abs(scored.score - performance.score) < 1e-6
       ? scored.breakdown
       : undefined
+    const participant = parsed.success
+      ? parsed.data.info.participants.find((p) => p.puuid === performance.puuid)
+      : undefined
+    const build = participant ? await describeBuild(buildIdsOf(participant)) : null
 
     const view = {
       gameName: performance.player.gameName,
@@ -85,6 +91,8 @@ export const rate: Command = {
       visionPerMinute: performance.visionPerMinute,
       startedAt: performance.match.startedAt,
       queueId: performance.match.queueId,
+      build,
+      opggUrl: opggProfileUrl(performance.player.gameName, performance.player.tagLine),
     }
 
     await interaction.editReply(replyOptions(await renderRate(view)))

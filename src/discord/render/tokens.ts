@@ -139,3 +139,12 @@ export const championKey = (championName: string): string =>
 /** Data Dragon portrait URL for a patch already in hand. */
 export const championIconUrlAt = (version: string, championName: string): string =>
   `https://ddragon.leagueoflegends.com/cdn/${version}/img/champion/${championKey(championName)}.png`
+
+/* ------------------------------------------------------------------- links */
+
+/**
+ * The player's OP.GG page. A profile, not one game: it is the address format
+ * OP.GG keeps stable, and the game sits at the top of the history.
+ */
+export const opggProfileUrl = (gameName: string, tagLine: string): string =>
+  `https://op.gg/lol/summoners/na/${encodeURIComponent(`${gameName}-${tagLine}`)}`

@@ -286,3 +286,13 @@ describe('weekly squad leaders', () => {
     expect(weeklySquadLeadersFrom([])).toEqual([])
   })
 })
+
+describe('damage share leader', () => {
+  it('names the biggest share of team damage in a game played together', () => {
+    const together = game('m9', true).slice(0, 2).map((row, i) => ({
+      ...row, isFullSquad: false, damageShare: i === 0 ? 0.38 : 0.21,
+    }))
+    const leader = weeklySquadLeadersFrom(together).find((row) => row.stat === 'damageShare')
+    expect(leader).toMatchObject({ puuid: 'a', value: 0.38 })
+  })
+})

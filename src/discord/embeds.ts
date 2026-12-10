@@ -3,6 +3,7 @@ import { BADGES, MVP, type BadgeKey } from '../matches/badges.ts'
 import { TRACKED_QUEUE_IDS } from '../matches/squad.ts'
 import type { ScoreBreakdown } from '../matches/scoreLeague.ts'
 import type { SquadLeaderStat, WeeklySquadLeader } from '../features/duoRules.ts'
+import { AREA_LABELS, type Area, type PoolEntry } from '../features/profileRules.ts'
 import {
   codeBlock,
   discordTime,
@@ -37,6 +38,9 @@ export interface RateView {
   readonly visionPerMinute: number
   readonly startedAt: Date
   readonly queueId: number
+  /** Keystone, spells and items, already drawn (see `render/build.ts`). */
+  readonly build?: string | null
+  readonly opggUrl?: string
 }
 
 const pct = (value: number): string => `${Math.round(value * 100)}%`
@@ -51,7 +55,20 @@ export function rateStats(view: RateView): readonly [string, string] {
     : [`${damage} · ${participation}`, `${farm} · ${vision}`]
 }
 
-export function rateScoringLines(scoring: ScoreBreakdown | undefined): string[] {
+/** "Compared with 28 earlier Sona support games in this queue." */
+function comparisonLine(
+  games: number,
+  game: { readonly champion: string; readonly role: string | null } | undefined,
+): string {
+  const role = game ? roleLabel(game.role)?.toLowerCase() : undefined
+  const subject = game ? [game.champion === 'MonkeyKing' ? 'Wukong' : game.champion, role].filter(Boolean).join(' ') : ''
+  return `Compared with ${games} earlier ${subject ? `${subject} ` : ''}games in this queue.`
+}
+
+export function rateScoringLines(
+  scoring: ScoreBreakdown | undefined,
+  game?: { readonly champion: string; readonly role: string | null },
+): string[] {
   if (!scoring) return []
   const format = (label: string, value: number | undefined): string =>
     value === undefined ? '' : `${label} **${fmtScore(value * 10)}**`
@@ -70,7 +87,7 @@ export function rateScoringLines(scoring: ScoreBreakdown | undefined): string[] 
   return [
     `**Match breakdown**\n${contributions}`,
     pace ? `**Gold & XP pace**\n${pace}` : '',
-    scoring.championSampleSize ? `Champion comparison includes ${scoring.championSampleSize} prior games in this role and queue.` : '',
+    scoring.championSampleSize ? `-# ${comparisonLine(scoring.championSampleSize, game)}` : '',
   ].filter(Boolean)
 }
 
@@ -91,7 +108,8 @@ export function rateEmbed(view: RateView): EmbedBuilder {
       `**${view.champion}**${role ? ` · ${role}` : ''} · ${kda(view.kills, view.deaths, view.assists)}`,
       `**${fmtScore(view.score)}/10** performance score${award ? ` · ${award}` : ''}`,
       ...rateStats(view),
-      ...rateScoringLines(view.scoring),
+      ...(view.build ? [view.build] : []),
+      ...rateScoringLines(view.scoring, view),
     ].join('\n'))
     .setColor(resultColor(view.win))
 }
@@ -285,9 +303,13 @@ export function duoBestGameLines(game: NonNullable<DuoDetailView['bestGame']>): 
   const champions = [game.championA, game.championB].filter(Boolean).join(' + ')
   return [
     `${queueName(game.queueId)} · ${discordTime(game.startedAt, 'd')}${champions ? ` · ${champions}` : ''}`,
-    `**${fmtScore(game.avgScore)}/10** average performance score for the pair`,
+    `**Best game** · ${fmtScore(game.avgScore)} average performance score`,
   ]
 }
+
+/** The pair's average over every game together, labelled apart from the best game. */
+export const duoAllGamesLine = (view: DuoPairView): string =>
+  `**All games** · ${fmtScore(view.avgScore)} average performance score`
 
 export function duoDetailEmbed(view: DuoDetailView): EmbedBuilder {
   const embed = new EmbedBuilder()
@@ -299,7 +321,7 @@ export function duoDetailEmbed(view: DuoDetailView): EmbedBuilder {
     embed.addFields({ name: 'Best game together', value: duoBestGameLines(view.bestGame).join('\n') })
   }
 
-  return embed.setFooter({ text: `${fmtScore(view.avgScore)} average performance score across shared games` })
+  return embed.addFields({ name: 'All games', value: duoAllGamesLine(view) })
 }
 
 export interface LineupPortrait {
@@ -553,7 +575,7 @@ export function recordsEmbed(view: RecordsView): EmbedBuilder {
     .addFields(
       view.rows.map((row) => ({
         name: row.label,
-        value: `**${row.value}** · ${row.gameName}`,
+        value: `**${row.value}** · ${row.gameName} · set ${discordTime(row.setAt, 'd')}`,
         inline: false,
       })),
     )
@@ -575,8 +597,48 @@ export interface ProfileView {
   readonly signatureMinGames: number
   readonly badges: readonly { readonly label: string; readonly emoji: string; readonly count: number }[]
   readonly milestones: readonly string[]
-  readonly ranks: readonly { readonly queue: string; readonly rank: string; readonly lp: number }[]
+  readonly ranks: readonly {
+    readonly queue: string
+    readonly rank: string
+    readonly lp: number
+    /** Their highest rank in this queue since linking, when above today's. */
+    readonly peak?: string
+  }[]
+  /** Most-played champions, most first. */
+  readonly champions?: readonly PoolEntry[]
+  /** The role they play most, in Riot's words (UTILITY). */
+  readonly mainRole?: string | null
+  /**
+   * Small champion icons beside the signature: the next two most played, or
+   * with no signature yet, the three most played. Already drawn.
+   */
+  readonly alsoPlays?: readonly string[]
+  /** Their strongest scoring categories over recent games. */
+  readonly strengths?: readonly { readonly area: Area; readonly value: number }[]
+  readonly strengthGames?: number
+  readonly opggUrl?: string
 }
+
+const championLabel = (champion: string): string => (champion === 'MonkeyKing' ? 'Wukong' : champion)
+
+export function profilePoolLines(view: ProfileView): string[] {
+  return (view.champions ?? []).map(
+    (entry) =>
+      `**${championLabel(entry.champion)}** · ${entry.games} game${entry.games === 1 ? '' : 's'} · ` +
+      `${entry.wins}W ${entry.losses}L · ${kdaRatio(entry.kills, entry.deaths, entry.assists)} KDA · ` +
+      `${fmtScore(entry.avgScore)} avg`,
+  )
+}
+
+export function profileStrengthLine(view: ProfileView): string | null {
+  if (!view.strengths || view.strengths.length === 0) return null
+  return view.strengths
+    .map((strength) => `${AREA_LABELS[strength.area]} **${fmtScore(strength.value)}**`)
+    .join(' · ')
+}
+
+export const profileRankLine = (rank: ProfileView['ranks'][number]): string =>
+  `${rank.queue} — **${rank.rank}** · ${rank.lp} LP${rank.peak ? ` · peak ${rank.peak}` : ''}`
 
 /** One player's own card. Nothing on it compares them to another player. */
 export function signatureChampLine(view: ProfileView): string {
@@ -584,6 +646,12 @@ export function signatureChampLine(view: ProfileView): string {
   return champ
     ? `**${champ.champion}** · ${fmtScore(champ.avgScore)} avg. performance score across ${champ.games} games`
     : `Play ${view.signatureMinGames} games on one champion to unlock a signature champ.`
+}
+
+/** "Also plays <icon> Hecarim · <icon> Rell", or null with nothing to show. */
+export function alsoPlaysLine(view: ProfileView): string | null {
+  if (!view.alsoPlays || view.alsoPlays.length === 0) return null
+  return `${view.signatureChamp ? 'Also plays' : 'Most played'} ${view.alsoPlays.join(' · ')}`
 }
 
 export function profileBadgeLines(view: ProfileView): string[] {
@@ -604,8 +672,10 @@ export function profileEmbed(view: ProfileView): EmbedBuilder {
     .setTitle(`${view.gameName}#${view.tagLine}`)
     .setDescription(
       [
-        `${view.games} tracked game${view.games === 1 ? '' : 's'} · ${view.wins}W ${view.losses}L`,
-        `**Signature champ**\n${signatureChampLine(view)}`,
+        `${view.games} tracked game${view.games === 1 ? '' : 's'} · ${view.wins}W ${view.losses}L` +
+          (roleLabel(view.mainRole) ? ` · Main role ${roleLabel(view.mainRole)}` : ''),
+        `**Signature champ**\n${signatureChampLine(view)}` +
+          (alsoPlaysLine(view) ? `\n${alsoPlaysLine(view)}` : ''),
       ].join('\n\n'),
     )
     .setColor(0x818cf8)
@@ -617,7 +687,19 @@ export function profileEmbed(view: ProfileView): EmbedBuilder {
   if (view.ranks.length > 0) {
     embed.addFields({
       name: 'Rank',
-      value: view.ranks.map((rank) => `${rank.queue}: ${rank.rank} · ${rank.lp} LP`).join('\n'),
+      value: view.ranks.map(profileRankLine).join('\n'),
+      inline: false,
+    })
+  }
+
+  const pool = profilePoolLines(view)
+  if (pool.length > 0) embed.addFields({ name: 'Champion pool', value: pool.join('\n'), inline: false })
+
+  const strengths = profileStrengthLine(view)
+  if (strengths) {
+    embed.addFields({
+      name: `Strongest areas · last ${view.strengthGames ?? view.games} games`,
+      value: strengths,
       inline: false,
     })
   }
@@ -648,6 +730,20 @@ export interface SessionPlayerView {
   readonly avgScore: number
   readonly mvps: number
   readonly isCarry: boolean
+  /** What they played this session, most-played first. */
+  readonly champions?: readonly string[]
+}
+
+/** A posted squad report from this session, to link back to. */
+export interface SessionGameLink {
+  readonly number: number
+  readonly url: string
+}
+
+/** "Reports · Game 1 · Game 2", each a link to that game's squad report. */
+export function sessionLinksLine(links: readonly SessionGameLink[] | undefined): string | null {
+  if (!links || links.length === 0) return null
+  return `Reports · ${links.map((link) => `[Game ${link.number}](${link.url})`).join(' · ')}`
 }
 
 export interface SessionRecapView {
@@ -657,6 +753,7 @@ export interface SessionRecapView {
   readonly endedAt: Date
   readonly players: readonly SessionPlayerView[]
   readonly highlight: string | null
+  readonly gameLinks?: readonly SessionGameLink[]
 }
 
 export function sessionRecapHeading(view: SessionRecapView): string {
@@ -670,8 +767,11 @@ export function sessionRecapTime(view: SessionRecapView): string {
 export function sessionPlayerLine(player: SessionPlayerView): string {
   const carry = player.isCarry ? ' · 🌙 **Carry of the Night**' : ''
   const mvps = player.mvps > 0 ? ` · ${player.mvps} MVP${player.mvps === 1 ? '' : 's'}` : ''
+  const champions = player.champions && player.champions.length > 0
+    ? ` · ${player.champions.map((name) => (name === 'MonkeyKing' ? 'Wukong' : name)).join(', ')}`
+    : ''
   return `**${player.gameName}**${carry}\n` +
-    `-# ${player.games} game${player.games === 1 ? '' : 's'} · ${fmtScore(player.avgScore)} avg. performance score${mvps}`
+    `-# ${player.games} game${player.games === 1 ? '' : 's'} · ${fmtScore(player.avgScore)} avg. performance score${mvps}${champions}`
 }
 
 export function sessionRecap(view: SessionRecapView): EmbedBuilder {
@@ -679,6 +779,7 @@ export function sessionRecap(view: SessionRecapView): EmbedBuilder {
     .setTitle(sessionRecapHeading(view))
     .setDescription([
       sessionRecapTime(view),
+      sessionLinksLine(view.gameLinks),
       view.highlight,
       ...view.players.map(sessionPlayerLine),
     ].filter(Boolean).join('\n\n'))
@@ -695,6 +796,16 @@ export interface AwardRowView {
 
 export interface WeeklyAwardsView {
   readonly rows: readonly AwardRowView[]
+  /** The week the awards cover. Optional so a preview can leave it out. */
+  readonly since?: Date
+  readonly until?: Date
+}
+
+/** "12/3/2026 – 12/10/2026" in each reader's own locale, or "Last 7 days". */
+export function awardsWindow(view: WeeklyAwardsView): string {
+  return view.since && view.until
+    ? `${discordTime(view.since, 'd')} – ${discordTime(view.until, 'd')}`
+    : 'Last 7 days'
 }
 
 /**
@@ -719,7 +830,8 @@ export function weeklyAwardsEmbed(view: WeeklyAwardsView, thumbnailUrl?: string)
         inline: false,
       })),
     )
-    .setFooter({ text: 'Last 7 days · performance scores are per game' })
+    .setDescription(awardsWindow(view))
+    .setFooter({ text: 'Performance scores are per game' })
 
   return thumbnailUrl ? embed.setThumbnail(thumbnailUrl) : embed
 }
@@ -731,13 +843,32 @@ export interface SquadRowView {
   readonly losses: number
   readonly mvps: number
   readonly topChampion?: string | null
+  readonly mainRole?: string | null
+  /** Current Ranked Solo/Duo rank, e.g. "Platinum II". */
+  readonly soloRank?: string | null
+  /** Second and third most-played, already drawn as small icons with names. */
+  readonly alsoPlayed?: readonly string[]
 }
+
+/** "6 linked players · ranked games since linking". */
+export const squadSubtitle = (players: number): string =>
+  `${players} linked player${players === 1 ? '' : 's'} · ranked games since linking`
 
 export function squadRowLines(row: SquadRowView): string[] {
   const mvps = row.mvps > 0 ? ` · ${row.mvps} MVP${row.mvps === 1 ? '' : 's'}` : ''
   return [
     `**${row.gameName}** · ${row.games} game${row.games === 1 ? '' : 's'}${mvps}`,
-    `-# ${row.wins}W ${row.losses}L${row.topChampion ? ` · Most played · ${row.topChampion}` : ''}`,
+    `-# ${[
+      `${row.wins}W ${row.losses}L`,
+      roleLabel(row.mainRole),
+      row.soloRank ? `Solo ${row.soloRank}` : null,
+    ].filter(Boolean).join(' · ')}`,
+    ...(row.topChampion
+      ? [`-# ${[
+          `Most played ${row.topChampion === 'MonkeyKing' ? 'Wukong' : row.topChampion}`,
+          ...(row.alsoPlayed ?? []),
+        ].join(' · ')}`]
+      : []),
   ]
 }
 
@@ -748,7 +879,7 @@ export function squadTableEmbed(view: { readonly rows: readonly SquadRowView[] }
       ? view.rows.map((row) => squadRowLines(row).join('\n')).join('\n\n')
       : 'Nobody has tracked games yet. Run `/link` and play a ranked game.')
     .setColor(0x38bdf8)
-    .setFooter({ text: 'Tracked ranked games' })
+    .setFooter({ text: squadSubtitle(view.rows.length) })
 }
 
 export interface LeaderboardView {
@@ -761,6 +892,7 @@ const LEADERBOARD_EMPTY = 'No stat leaders yet. Queue on the same team with anot
 
 const LEADERBOARD_LABELS: Record<SquadLeaderStat, string> = {
   mvps: 'Most MVPs',
+  damageShare: 'Biggest Damage Share',
   visionScore: 'Highest Vision Score',
   csPerMinute: 'Best CS/min',
   assists: 'Most Assists',
@@ -772,6 +904,7 @@ export function leaderboardLines(view: LeaderboardView): string[] {
   return view.rows.map(({ stat, gameName, value, match, champion }) => {
     const result = stat === 'mvps' ? `${value} MVP${value === 1 ? '' : 's'}`
       : stat === 'csPerMinute' ? `${value.toFixed(1)} CS/min`
+      : stat === 'damageShare' ? `${Math.round(value * 100)}% of team damage`
       : stat === 'visionScore' ? `${value} vision`
       : `${value} assist${value === 1 ? '' : 's'}`
     const matchDetails = match ? [
@@ -802,6 +935,8 @@ export type SpotlightView = ({
   readonly queueId: number
   readonly startedAt: Date
   readonly score: number
+  /** That game's build, already drawn (see `render/build.ts`). */
+  readonly build?: string | null
 } & Parameters<typeof gameContribution>[0]) | null
 
 export const SPOTLIGHT_TITLE = '🏆 Game of the Week'
@@ -820,7 +955,9 @@ export function spotlightLines(view: NonNullable<SpotlightView>): string[] {
 export function spotlightEmbed(view: SpotlightView, thumbnailUrl?: string): EmbedBuilder {
   const embed = new EmbedBuilder()
     .setTitle(SPOTLIGHT_TITLE)
-    .setDescription(view ? spotlightLines(view).join('\n') : SPOTLIGHT_EMPTY)
+    .setDescription(
+      view ? [...spotlightLines(view), ...(view.build ? ['', view.build] : [])].join('\n') : SPOTLIGHT_EMPTY,
+    )
     .setColor(0xfbbf24)
     .setFooter({ text: SPOTLIGHT_WINDOW })
 

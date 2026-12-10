@@ -42,6 +42,7 @@ npm run rescore           # recompute performance scores and refresh score-based
 npm run rescore -- --compare # compare stored and current scores without writing
 npm run milestones:backfill # write earned milestones silently, after a ladder change
 npm run roles:baselines   # print ROLE_BASELINES from stored games, to paste into the scorer
+npm run emoji:sync        # upload item/rune/spell/champion icons as app emoji (after a patch)
 ```
 
 Environment lives in `.env`, loaded by Node's native `--env-file` (no `dotenv`
@@ -213,6 +214,7 @@ src/matches/scoreTft.ts       placement-based scoring
 src/matches/badges.ts         MVP + badge assignment
 src/features/awards.ts        weekly awards: compute + Sunday post
 src/features/awardRules.ts    pure award pickers, ladder points, the Sunday gate
+src/features/profileRules.ts  pure: champion pool, strongest areas, peak rank
 src/features/season.ts        /squad totals and /spotlight weekly game
 src/features/alerts.ts        post-match orchestrator: highlights, records, milestones
 src/features/alertRules.ts    pure rules: rank order, multikills, records, milestone ladders
@@ -231,11 +233,16 @@ src/discord/commands/         one file per slash command, registered in index.ts
 src/discord/embeds.ts         reports, alerts, recaps (renderer one: embeds)
 src/discord/render/tokens.ts  pure: colour, formatting, queue names, champion keys
 src/discord/render/champions.ts Data Dragon version + portrait URLs
+src/discord/render/gameData.ts Data Dragon item, rune, spell and champion names + icons
+src/discord/render/build.ts   a player's build as /rate text: emoji icons, or names
+src/discord/render/championEmoji.ts champions as small inline icons beside a portrait
+src/discord/emoji.ts          the app's own emoji, read over REST
 src/discord/render/container.ts renderer two: Components V2
 src/discord/render/index.ts   picks a renderer from REPORT_STYLE, falls back to embeds
 src/discord/poster.ts         send an embed to a guild's report channel
 scripts/registerCommands.ts   push command definitions to Discord
 scripts/rescore.ts            recompute scores after a formula change
+scripts/syncEmoji.ts          upload build icons as app emoji, prune stale ones
 scripts/backfillMilestones.ts write earned milestone rows silently, after a ladder change
 scripts/roleBaselines.ts      print ROLE_BASELINES from every stored game
 scripts/testPost.ts           post one stored game's report, to check the Discord path
@@ -369,6 +376,11 @@ so `npm run typecheck` and `npm test` pass as the project fills out.
 - **Milestones, records, recaps and awards fire once.** Write the row — `milestones`,
   `records`, `sessions.recap_posted_at`, `guilds.awards_posted_at` — *before* announcing. A
   crash then costs one post instead of duplicating it in a channel other people read.
+- **A squad report remembers where it was posted.** `squad_games.report_channel_id` and
+  `report_message_id` are written once the report is sent. The session recap links back
+  to each game's report, and every alert a game earns (multikill, rank-up, record,
+  milestone) replies to that report when it is in the same channel. Reports posted before
+  2026-12-10 have no ids, so their recaps carry no links. That is expected, not a bug.
 - **Anything auto-posted needs a freshness guard.** Squad reports, highlight alerts and
   session recaps all check the 3-hour window, so a `rescore` or a backfill leaves the
   database correct and the channel silent. A new auto-post without this guard will dump
@@ -420,6 +432,16 @@ so `npm run typecheck` and `npm test` pass as the project fills out.
 - **Data Dragon is not the Riot API.** It is a static CDN with no key and no rate limit, so
   "only `/link` and the poller may call Riot" does not cover champion portraits. Nothing is
   fetched at all — the URL goes in the message and Discord loads it.
+- **A build is drawn with the app's own emoji.** `/rate` shows keystone, secondary tree,
+  summoner spells and items from `matches.raw` (no Riot call). Each icon is an application
+  emoji named after the piece plus a kind and id (`InfinityEdge_i3031`), uploaded by
+  `npm run emoji:sync`, so hovering it in Discord says what it is. Champions are emoji
+  too (`Graves_c104`): a section takes one thumbnail, so `/squad` and `/profile` show
+  the second and third most-played champions as small inline icons beside it. Run the
+  sync after a patch adds champions or items; it only touches emoji with an
+  `_i`/`_r`/`_s`/`_c` suffix. A
+  row is all icons or all names, never a mix, and a missing icon or an unreachable Data
+  Dragon falls back to names rather than losing the card.
 - **`npm run preview` renders every surface from sample data**, with no database and no Riot
   key. Every command reply is in there too, so a new surface is added to the script in the
   same change that adds it to `container.ts`. It is how the pentakill, rank-up and awards embeds get looked at before they ever

@@ -33,6 +33,8 @@ export interface RecordHolder {
   readonly gameName: string
   readonly value: number
   readonly setAt: Date
+  /** What they played in the game that set it. Null for a record with no game. */
+  readonly champion: string | null
 }
 
 /** Every record this server has a holder for, for `/records`. */
@@ -42,12 +44,21 @@ export async function currentRecords(guildId: string): Promise<RecordHolder[]> {
     include: { player: { select: { gameName: true } } },
   })
 
+  const games = await prisma.performance.findMany({
+    where: {
+      OR: rows.flatMap((row) => (row.matchId ? [{ matchId: row.matchId, puuid: row.puuid }] : [])),
+    },
+    select: { matchId: true, puuid: true, champion: true },
+  })
+  const championOf = new Map(games.map((game) => [`${game.matchId}|${game.puuid}`, game.champion]))
+
   return rows.map((row) => ({
     key: row.recordKey as RecordKey,
     puuid: row.puuid,
     gameName: row.player.gameName,
     value: row.value,
     setAt: row.setAt,
+    champion: row.matchId ? (championOf.get(`${row.matchId}|${row.puuid}`) ?? null) : null,
   }))
 }
 

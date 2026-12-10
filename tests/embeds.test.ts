@@ -8,6 +8,11 @@ import {
   stackDurationLabel,
   stackEmbed,
   type SquadReportView,
+  awardsWindow,
+  duoAllGamesLine,
+  sessionLinksLine,
+  alsoPlaysLine,
+  squadRowLines,
 } from '../src/discord/embeds.ts'
 
 const view = (overrides: Partial<SquadReportView> = {}): SquadReportView => ({
@@ -208,5 +213,52 @@ describe('post-game copy', () => {
     const card = highlightAlert({ emoji: '🔥', heading: 'QUADRA KILL', detail }).toJSON()
     expect(card.title).toBe('🔥 QUADRA KILL')
     expect(card.description).toBe(detail)
+  })
+})
+
+describe('labels added for the review', () => {
+  it('links each posted report in a session, and says nothing with none', () => {
+    expect(sessionLinksLine([
+      { number: 1, url: 'https://discord.com/channels/1/2/3' },
+      { number: 3, url: 'https://discord.com/channels/1/2/4' },
+    ])).toBe('Reports · [Game 1](https://discord.com/channels/1/2/3) · [Game 3](https://discord.com/channels/1/2/4)')
+    expect(sessionLinksLine([])).toBeNull()
+  })
+
+  it('dates the weekly awards, falling back when no window is given', () => {
+    expect(awardsWindow({ rows: [] })).toBe('Last 7 days')
+    expect(awardsWindow({ rows: [], since: new Date(0), until: new Date(1_000) })).toBe('<t:0:d> – <t:1:d>')
+  })
+
+  it('labels a duo’s overall average apart from its best game', () => {
+    expect(duoAllGamesLine({ nameA: 'a', nameB: 'b', games: 7, wins: 3, losses: 4, avgScore: 5.3 }))
+      .toBe('**All games** · 5.3 average performance score')
+  })
+})
+
+describe('second and third champions', () => {
+  it('follow the most played on a /squad row', () => {
+    const lines = squadRowLines({
+      gameName: 'bibi', games: 24, wins: 13, losses: 11, mvps: 7,
+      topChampion: 'Ekko', mainRole: 'MIDDLE', soloRank: 'Platinum II',
+      alsoPlayed: ['<:Graves_c104:1> Graves', 'Corki'],
+    })
+    expect(lines).toEqual([
+      '**bibi** · 24 games · 7 MVPs',
+      '-# 13W 11L · Mid · Solo Platinum II',
+      '-# Most played Ekko · <:Graves_c104:1> Graves · Corki',
+    ])
+  })
+
+  it('sit beside the signature on /profile, or stand in for it', () => {
+    const base = {
+      gameName: 'fumu', tagLine: 'aeri', games: 22, wins: 11, losses: 11, avgScore: 5.5, mvps: 4,
+      signatureMinGames: 5, badges: [], milestones: [], ranks: [],
+      alsoPlays: ['Hecarim', 'Rell'],
+    }
+    expect(alsoPlaysLine({ ...base, signatureChamp: { champion: 'Sona', games: 6, avgScore: 6.9 } }))
+      .toBe('Also plays Hecarim · Rell')
+    expect(alsoPlaysLine({ ...base, signatureChamp: null })).toBe('Most played Hecarim · Rell')
+    expect(alsoPlaysLine({ ...base, signatureChamp: null, alsoPlays: [] })).toBeNull()
   })
 })

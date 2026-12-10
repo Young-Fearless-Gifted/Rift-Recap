@@ -218,6 +218,10 @@ model SquadGame {
   size        Int
   isFullSquad Boolean @default(false) @map("is_full_squad")
 
+  /// Where the squad report was posted. Null when it was never posted.
+  reportChannelId String? @map("report_channel_id")
+  reportMessageId String? @map("report_message_id")
+
   guild Guild @relation(fields: [guildId], references: [id], onDelete: Cascade)
   match Match @relation(fields: [matchId], references: [matchId], onDelete: Cascade)
 

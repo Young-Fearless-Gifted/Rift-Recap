@@ -4,6 +4,8 @@
  * Postgres only, and scoped to one server's linked players.
  */
 import { prisma } from '../db.ts'
+import { rankLabel } from './alertRules.ts'
+import { mainRole } from './profileRules.ts'
 
 export const WEEK_MS = 7 * 24 * 60 * 60 * 1000
 
@@ -15,6 +17,11 @@ export interface SeasonStat {
   readonly mvps: number
   /** Most-played champion across tracked games — the face for their row. */
   readonly topChampion: string | null
+  /** Their second and third most-played champions, for the small icons. */
+  readonly nextChampions: readonly string[]
+  readonly mainRole: string | null
+  /** Newest Ranked Solo/Duo snapshot, e.g. "Platinum II". */
+  readonly soloRank: string | null
 }
 
 /** Every linked player's tracked ranked totals for this server. */
@@ -30,9 +37,17 @@ export async function seasonStats(guildId: string): Promise<SeasonStat[]> {
       win: true,
       isMvp: true,
       champion: true,
+      role: true,
       player: { select: { gameName: true } },
     },
   })
+  const soloSnapshots = await prisma.rankSnapshot.findMany({
+    where: { puuid: { in: puuids }, queue: 'RANKED_SOLO_5x5' },
+    orderBy: { capturedAt: 'desc' },
+    distinct: ['puuid'],
+    select: { puuid: true, tier: true, division: true },
+  })
+  const soloRank = new Map(soloSnapshots.map((snapshot) => [snapshot.puuid, rankLabel(snapshot)]))
 
   const tallies = new Map<
     string,
@@ -42,6 +57,7 @@ export async function seasonStats(guildId: string): Promise<SeasonStat[]> {
       wins: number
       mvps: number
       champions: Map<string, number>
+      roles: (string | null)[]
     }
   >()
   for (const performance of performances) {
@@ -53,6 +69,7 @@ export async function seasonStats(guildId: string): Promise<SeasonStat[]> {
         wins: 0,
         mvps: 0,
         champions: new Map<string, number>(),
+        roles: [],
       }
 
     tally.games += 1
@@ -62,6 +79,7 @@ export async function seasonStats(guildId: string): Promise<SeasonStat[]> {
       performance.champion,
       (tally.champions.get(performance.champion) ?? 0) + 1,
     )
+    tally.roles.push(performance.role)
     tallies.set(performance.puuid, tally)
   }
 
@@ -72,6 +90,13 @@ export async function seasonStats(guildId: string): Promise<SeasonStat[]> {
     wins: tally.wins,
     mvps: tally.mvps,
     topChampion: mostPlayed(tally.champions),
+    nextChampions: [...tally.champions]
+      .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+      .map(([champion]) => champion)
+      .filter((champion) => champion !== mostPlayed(tally.champions))
+      .slice(0, 2),
+    mainRole: mainRole(tally.roles),
+    soloRank: soloRank.get(puuid) ?? null,
   }))
 }
 
@@ -99,6 +124,7 @@ export async function weeklySpotlight(guildId: string, now = Date.now()) {
     },
     orderBy: [{ score: 'desc' }, { match: { startedAt: 'desc' } }, { puuid: 'asc' }, { matchId: 'asc' }],
     select: {
+      matchId: true, puuid: true,
       champion: true, role: true, score: true, kills: true, assists: true,
       visionScore: true, objectiveTakedowns: true,
       player: { select: { gameName: true } },

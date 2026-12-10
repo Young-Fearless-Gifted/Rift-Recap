@@ -1,6 +1,9 @@
 import { MessageFlags, SlashCommandBuilder } from 'discord.js'
+import { prisma } from '../../db.ts'
 import { weeklySpotlight } from '../../features/season.ts'
+import { matchSummary } from '../../riot/schemas.ts'
 import { replyOptions } from '../poster.ts'
+import { buildIdsOf, describeBuild } from '../render/build.ts'
 import { renderSpotlight } from '../render/index.ts'
 import type { Command } from './index.ts'
 
@@ -21,7 +24,17 @@ export const spotlight: Command = {
     }
 
     await interaction.deferReply()
-    const view = await weeklySpotlight(guildId)
+    const game = await weeklySpotlight(guildId)
+    const raw = game
+      ? await prisma.match.findUnique({ where: { matchId: game.matchId }, select: { raw: true } })
+      : null
+    const parsed = raw ? matchSummary.safeParse(raw.raw) : null
+    const participant = parsed?.success
+      ? parsed.data.info.participants.find((p) => p.puuid === game?.puuid)
+      : undefined
+    const view = game
+      ? { ...game, build: participant ? await describeBuild(buildIdsOf(participant)) : null }
+      : null
 
     await interaction.editReply(replyOptions(await renderSpotlight(view)))
   },

@@ -1,5 +1,10 @@
 import { MessageFlags, SlashCommandBuilder } from 'discord.js'
-import { RECORD_LABELS, formatRecordValue, type RecordKey } from '../../features/alertRules.ts'
+import {
+  CAREER_RECORDS,
+  RECORD_LABELS,
+  formatRecordValue,
+  type RecordKey,
+} from '../../features/alertRules.ts'
 import { currentRecords } from '../../features/records.ts'
 import { replyOptions } from '../poster.ts'
 import { renderRecords } from '../render/index.ts'
@@ -50,7 +55,12 @@ export const records: Command = {
               {
                 label: RECORD_LABELS[key],
                 gameName: record.gameName,
-                value: formatRecordValue(key, record.value),
+                // A single game is remembered by what it was played on.
+                value:
+                  formatRecordValue(key, record.value) +
+                  (record.champion && !CAREER_RECORDS.includes(key)
+                    ? ` on ${record.champion === 'MonkeyKing' ? 'Wukong' : record.champion}`
+                    : ''),
                 setAt: record.setAt,
               },
             ]

@@ -10,6 +10,7 @@ import {
   isPromotion,
   longestWinStreak,
   milestoneLabel,
+  nextMilestoneLabel,
   milestonesReached,
   multiKillOf,
   rankLabel,
@@ -283,5 +284,16 @@ describe('signature champ', () => {
 
   it('is null for a player with no games', () => {
     expect(signatureChamp([])).toBeNull()
+  })
+})
+
+describe('next milestone', () => {
+  it('names the rung after this one', () => {
+    expect(nextMilestoneLabel({ key: 'CHAMPION_POOL', detail: '5' })).toBe('Won on 10 champions')
+    expect(nextMilestoneLabel({ key: 'MVP_COUNT', detail: '1' })).toBe('5 MVPs')
+  })
+
+  it('has nothing to say at the top of a ladder', () => {
+    expect(nextMilestoneLabel({ key: 'GAMES_PLAYED', detail: '1000' })).toBeNull()
   })
 })

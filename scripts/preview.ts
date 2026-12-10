@@ -61,7 +61,9 @@ import {
   stackContainer,
   weeklyAwardsContainer,
 } from '../src/discord/render/container.ts'
-import { COLORS } from '../src/discord/render/tokens.ts'
+import { COLORS, opggProfileUrl } from '../src/discord/render/tokens.ts'
+import { describeBuild } from '../src/discord/render/build.ts'
+import { championTags } from '../src/discord/render/championEmoji.ts'
 import { championIconUrl } from '../src/discord/render/champions.ts'
 import { post, setPosterClient } from '../src/discord/poster.ts'
 
@@ -103,13 +105,20 @@ const recapView = (): SessionRecapView => ({
   startedAt: new Date('2026-12-05T03:10:00Z'),
   endedAt: new Date('2026-12-05T05:15:00Z'),
   players: [
-    { gameName: 'bibi', games: 3, avgScore: 7.0, mvps: 1, isCarry: false },
-    { gameName: 'fumu', games: 3, avgScore: 7.5, mvps: 2, isCarry: true },
+    { gameName: 'bibi', games: 3, avgScore: 7.0, mvps: 1, isCarry: false, champions: ['Ekko', 'Ahri'] },
+    { gameName: 'fumu', games: 3, avgScore: 7.5, mvps: 2, isCarry: true, champions: ['Sona'] },
   ],
   highlight: '**Game 3** · fumu recorded 54 vision score on Sona',
+  // Sample links into the bot test channel; they point at no real message.
+  gameLinks: [1, 2, 3].map((number) => ({
+    number,
+    url: `https://discord.com/channels/1578277111326707824/${BOT_TEST_CHANNEL}/${1580000000000000000n + BigInt(number)}`,
+  })),
 })
 
 const awardsView = (): WeeklyAwardsView => ({
+  since: new Date('2026-11-29T02:00:00Z'),
+  until: new Date('2026-12-06T02:00:00Z'),
   rows: ([
     { key: 'BEST_SINGLE_GAME', subject: 'bibi', value: '8.8/10 on Ekko · 14 kills', champion: 'Ekko' },
     { key: 'LONGEST_WIN_STREAK', subject: 'bibi', value: '5 wins in a row', champion: 'Ahri' },
@@ -149,20 +158,30 @@ const alertViews = (): Record<string, HighlightView> => ({
     heading: 'NEW SERVER RECORD',
     detail: '**notkael** · Most kills in a game: 17 · previous record: 14',
     accent: COLORS.record,
+    champion: 'Aphelios',
   },
   milestone: {
     emoji: '🏅',
     heading: 'MILESTONE',
-    detail: '**bibi** · Won on 5 champions',
+    detail: '**bibi** · Won on 5 champions\n-# Next: Won on 10 champions',
     accent: COLORS.milestone,
+    champion: 'Ekko',
   },
 })
 
+/** Second and third most played, as the small icons `/squad` and `/profile` draw. */
+const [bibiAlso, fumuAlso, oddAlso, fumuProfileAlso] = await Promise.all([
+  championTags(['Graves', 'Corki']),
+  championTags(['Rengar', 'Hecarim']),
+  championTags(['Vladimir', 'Azir']),
+  championTags(['Hecarim', 'Rell']),
+])
+
 const squadTableView = (): { rows: readonly SquadRowView[] } => ({
   rows: [
-    { gameName: 'bibi', games: 24, wins: 13, losses: 11, mvps: 7, topChampion: 'Ekko' },
-    { gameName: 'fumu', games: 22, wins: 11, losses: 11, mvps: 4, topChampion: 'Sona' },
-    { gameName: 'ODD EYE CIRCLE', games: 10, wins: 3, losses: 7, mvps: 2, topChampion: 'Ezreal' },
+    { gameName: 'bibi', games: 24, wins: 13, losses: 11, mvps: 7, topChampion: 'Ekko', mainRole: 'MIDDLE', soloRank: 'Platinum II', alsoPlayed: bibiAlso },
+    { gameName: 'fumu', games: 22, wins: 11, losses: 11, mvps: 4, topChampion: 'Sona', mainRole: 'UTILITY', soloRank: 'Platinum II', alsoPlayed: fumuAlso },
+    { gameName: 'ODD EYE CIRCLE', games: 10, wins: 3, losses: 7, mvps: 2, topChampion: 'Ezreal', mainRole: 'MIDDLE', soloRank: 'Gold IV', alsoPlayed: oddAlso },
   ],
 })
 
@@ -176,6 +195,8 @@ const profileView = (): ProfileView => ({
   mvps: 4,
   signatureChamp: { champion: 'Sona', games: 6, avgScore: 6.9 },
   signatureMinGames: 5,
+  mainRole: 'UTILITY',
+  alsoPlays: fumuProfileAlso,
   badges: [
     { label: BADGES.VISION_KING.label, emoji: BADGES.VISION_KING.emoji, count: 7 },
     { label: 'Frontline', emoji: '🛡', count: 2 },
@@ -185,10 +206,26 @@ const profileView = (): ProfileView => ({
   ],
   milestones: ['10 ranked games', 'First MVP', 'Won on 5 champions'],
   ranks: [
-    { queue: 'Ranked Solo/Duo', rank: 'Platinum II', lp: 69 },
+    { queue: 'Ranked Solo/Duo', rank: 'Platinum II', lp: 69, peak: 'Platinum I' },
     { queue: 'Ranked 5s', rank: 'Gold I', lp: 75 },
     { queue: 'Ranked Flex', rank: 'Gold II', lp: 22 },
   ],
+  champions: [
+    { champion: 'Sona', games: 6, wins: 4, losses: 2, kills: 9, deaths: 18, assists: 96, avgScore: 6.9 },
+    { champion: 'Hecarim', games: 5, wins: 2, losses: 3, kills: 31, deaths: 22, assists: 38, avgScore: 5.1 },
+    { champion: 'Rell', games: 4, wins: 2, losses: 2, kills: 3, deaths: 21, assists: 52, avgScore: 5.4 },
+    { champion: 'Lulu', games: 4, wins: 2, losses: 2, kills: 4, deaths: 15, assists: 48, avgScore: 5.2 },
+    { champion: 'Nami', games: 3, wins: 1, losses: 2, kills: 2, deaths: 11, assists: 33, avgScore: 4.8 },
+  ],
+  strengths: [{ area: 'vision', value: 7.3 }, { area: 'utility', value: 6.5 }],
+  strengthGames: 20,
+  opggUrl: opggProfileUrl('fumu', 'aeri'),
+})
+
+/** A real Sona build, drawn as icons when `npm run emoji:sync` has run. */
+const sampleBuild = await describeBuild({
+  keystone: 8214, secondaryTree: 8300, spells: [4, 3],
+  items: [3870, 3158, 6617, 3504], trinket: 3364,
 })
 
 const rateView = (): RateView => ({
@@ -214,6 +251,8 @@ const rateView = (): RateView => ({
   visionPerMinute: 3.52,
   startedAt: new Date(Date.now() - 2 * 86_400_000),
   queueId: 420,
+  build: sampleBuild,
+  opggUrl: opggProfileUrl('fumu', 'aeri'),
 })
 
 const duoBoardView = (): DuoBoardView => ({
@@ -286,6 +325,12 @@ const stackView = (): StackView => ({
   bestRun: 3,
 })
 
+/** The Game of the Week's build: an Ekko mid. */
+const spotlightBuild = await describeBuild({
+  keystone: 8112, secondaryTree: 8000, spells: [4, 14],
+  items: [3152, 3020, 4645, 3089], trinket: 3340,
+})
+
 const spotlightView = (): SpotlightView => ({
   gameName: 'bibi',
   champion: 'Ekko',
@@ -297,11 +342,15 @@ const spotlightView = (): SpotlightView => ({
   assists: 8,
   visionScore: 25,
   objectiveTakedowns: 4,
+  build: spotlightBuild,
 })
 
 const leaderboardView = (): LeaderboardView => ({
   rows: [
     { stat: 'mvps', gameName: 'bibi', value: 3, champion: 'Ekko' },
+    { stat: 'damageShare', gameName: 'bibi', value: 0.36, match: {
+      champion: 'Ekko', queueId: 440, startedAt: new Date('2026-12-07T04:20:00Z'),
+    } },
     { stat: 'visionScore', gameName: 'fumu', value: 54, match: {
       champion: 'Sona', queueId: 440, startedAt: new Date('2026-12-07T04:20:00Z'),
     } },
@@ -316,8 +365,8 @@ const leaderboardView = (): LeaderboardView => ({
 
 const recordsView = (): RecordsView => ({
   rows: [
-    { label: RECORD_LABELS.HIGHEST_SCORE, gameName: 'fumu', value: '8.4', setAt: new Date(Date.now() - 5 * 86_400_000) },
-    { label: RECORD_LABELS.MOST_KILLS, gameName: 'bibi', value: '19 kills', setAt: new Date(Date.now() - 2 * 86_400_000) },
+    { label: RECORD_LABELS.HIGHEST_SCORE, gameName: 'fumu', value: '8.4 on Sona', setAt: new Date(Date.now() - 5 * 86_400_000) },
+    { label: RECORD_LABELS.MOST_KILLS, gameName: 'bibi', value: '19 kills on Corki', setAt: new Date(Date.now() - 2 * 86_400_000) },
     { label: RECORD_LABELS.LONGEST_WIN_STREAK, gameName: 'notkael', value: '3 wins', setAt: new Date(Date.now() - 86_400_000) },
     { label: RECORD_LABELS.MOST_MVPS, gameName: 'bibi', value: '8 MVPs', setAt: new Date(Date.now() - 86_400_000) },
   ],
@@ -348,7 +397,7 @@ for (const [name, view] of Object.entries(alertViews())) {
 
 // Style two: Components V2.
 await json('squad-report.container', (await squadReportContainer(squad)).toJSON())
-await json('session-recap.container', sessionRecapContainer(recapView()).toJSON())
+await json('session-recap.container', (await sessionRecapContainer(recapView())).toJSON())
 await json('squad-table.container', (await squadTableContainer(squadTableView())).toJSON())
 await json('profile.container', (await profileContainer(profileView())).toJSON())
 for (const [name, view] of Object.entries(alertViews())) {
@@ -386,7 +435,7 @@ if (shouldPost) {
   await post(BOT_TEST_CHANNEL, { kind: 'container', container: await squadReportContainer(squad) })
   await post(BOT_TEST_CHANNEL, {
     kind: 'container',
-    container: sessionRecapContainer(recapView()),
+    container: await sessionRecapContainer(recapView()),
   })
   await post(BOT_TEST_CHANNEL, { kind: 'container', container: awardsCard })
   await post(BOT_TEST_CHANNEL, {

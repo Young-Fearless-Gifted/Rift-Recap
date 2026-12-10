@@ -25,6 +25,7 @@ const {
   profileContainer,
   stackContainer,
   weeklyAwardsContainer,
+  rateContainer,
 } = await import('../src/discord/render/container.ts')
 const { parseStackPageButton, stackPagerRow } = await import(
   '../src/discord/render/stackPager.ts'
@@ -95,7 +96,7 @@ describe('the 40-component budget', () => {
         mvpLine: 'MVP · player0 went 6/2/10 on Ahri',
         members: [0, 1, 2, 3, 4].map(member),
       }),
-      sessionRecapContainer({
+      await sessionRecapContainer({
         games: 9, wins: 5, startedAt: new Date(), endedAt: new Date(),
         highlight: 'Game 2 · player0 had 14 assists on Ahri',
         players: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => ({
@@ -160,6 +161,21 @@ describe('the 40-component budget', () => {
         ],
         badges: Array.from({ length: 8 }, (_, n) => ({ emoji: '🎯', label: `Badge ${n}`, count: n })),
         milestones: ['100 ranked games', '10 MVPs', 'Won on 20 champions'],
+        champions: ['Ahri', 'Sona', 'Lux', 'Ekko', 'Rell'].map((champion) => ({
+          champion, games: 10, wins: 5, losses: 5, kills: 40, deaths: 30, assists: 60, avgScore: 6,
+        })),
+        strengths: [{ area: 'vision', value: 7.1 }, { area: 'utility', value: 6.4 }],
+        strengthGames: 20,
+        opggUrl: 'https://op.gg/lol/summoners/na/player0-na1',
+      }),
+      await rateContainer({
+        gameName: 'player0', tagLine: 'na1', champion: 'Sona', role: 'UTILITY', win: true,
+        kills: 2, deaths: 1, assists: 20, score: 7.4, badge: 'MVP', isMvp: true,
+        killParticipation: 0.6, damageShare: 0.1, csPerMinute: 1, visionPerMinute: 3,
+        startedAt: new Date(), queueId: 420,
+        scoring: { combat: 0.5, vision: 0.8, objectives: 0.5, utility: 0.7, phases: { early: 0.5, mid: 0.6 }, championSampleSize: 30 },
+        build: '**Build**\n**Aery** · Resolve · Flash + Ignite\nMoonstone · Ardent Censer',
+        opggUrl: 'https://op.gg/lol/summoners/na/player0-na1',
       }),
     ]
 

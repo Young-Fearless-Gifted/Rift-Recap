@@ -250,6 +250,12 @@ export function milestonesReached(counts: MilestoneCounts): MilestoneHit[] {
   return hits
 }
 
+/** The rung after this one, as a label ("Won on 10 champions"), or null at the top. */
+export function nextMilestoneLabel(hit: MilestoneHit): string | null {
+  const next = MILESTONE_LADDERS[hit.key].find((rung) => rung > Number(hit.detail))
+  return next === undefined ? null : milestoneLabel({ key: hit.key, detail: String(next) })
+}
+
 /** A milestone's display name, with its rung folded in. */
 export function milestoneLabel(hit: MilestoneHit): string {
   const rung = Number(hit.detail)

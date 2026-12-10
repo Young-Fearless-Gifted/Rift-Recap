@@ -24,7 +24,8 @@
     "rescore": "tsx --env-file-if-exists=.env scripts/rescore.ts",
     "preview": "tsx --env-file=.env scripts/preview.ts",
     "milestones:backfill": "tsx --env-file=.env scripts/backfillMilestones.ts",
-    "roles:baselines": "tsx --env-file=.env scripts/roleBaselines.ts"
+    "roles:baselines": "tsx --env-file=.env scripts/roleBaselines.ts",
+    "emoji:sync": "tsx --env-file-if-exists=.env scripts/syncEmoji.ts"
   },
   "dependencies": {
     "@prisma/adapter-pg": "^7.10.1",

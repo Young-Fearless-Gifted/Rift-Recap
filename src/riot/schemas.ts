@@ -123,6 +123,27 @@ export const matchSummary = z.object({
         /** Highlight alerts read these directly — no challenges block needed. */
         pentaKills: z.number(),
         quadraKills: z.number(),
+
+        /** The build, for `/rate`. Optional so a shape change costs the build, not the game. */
+        item0: z.number().optional(),
+        item1: z.number().optional(),
+        item2: z.number().optional(),
+        item3: z.number().optional(),
+        item4: z.number().optional(),
+        item5: z.number().optional(),
+        item6: z.number().optional(),
+        summoner1Id: z.number().optional(),
+        summoner2Id: z.number().optional(),
+        perks: z
+          .object({
+            styles: z.array(
+              z.object({
+                style: z.number(),
+                selections: z.array(z.object({ perk: z.number() })),
+              }),
+            ),
+          })
+          .optional(),
       }),
     ),
   }),

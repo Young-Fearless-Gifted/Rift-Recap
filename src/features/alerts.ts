@@ -17,6 +17,7 @@ import { COLORS } from '../discord/render/tokens.ts'
 import {
   formatRecordValue,
   milestoneLabel,
+  nextMilestoneLabel,
   RECORD_LABELS,
 } from './alertRules.ts'
 import { multiKillHighlights, rankUpHighlights, type Highlight } from './highlights.ts'
@@ -116,26 +117,37 @@ export async function runAlerts(
       select: { puuid: true, gameName: true },
     })
     const nameOf = new Map(names.map((player) => [player.puuid, player.gameName]))
+    // What they played in this game: the portrait on the alerts it earned.
+    const championOf = new Map(
+      match.info.participants.map((participant) => [participant.puuid, participant.championName]),
+    )
 
     for (const record of broken) {
       const value = formatRecordValue(record.key, record.value)
       const previous = record.previous === null
         ? ''
         : ` · previous record: ${formatRecordValue(record.key, record.previous)}`
+      const champion = championOf.get(record.puuid)
       alerts.push({
         emoji: '📜',
         heading: 'NEW SERVER RECORD',
         detail: `**${nameOf.get(record.puuid) ?? 'Someone'}** · ${RECORD_LABELS[record.key]}: ${value}${previous}`,
         accent: COLORS.record,
+        ...(champion ? { champion } : {}),
       })
     }
 
     for (const milestone of reached) {
+      const champion = championOf.get(milestone.puuid)
+      const next = nextMilestoneLabel(milestone)
       alerts.push({
         emoji: '🏅',
         heading: 'MILESTONE',
-        detail: `**${nameOf.get(milestone.puuid) ?? 'Someone'}** · ${milestoneLabel(milestone)}`,
+        detail:
+          `**${nameOf.get(milestone.puuid) ?? 'Someone'}** · ${milestoneLabel(milestone)}` +
+          (next ? `\n-# Next: ${next}` : ''),
         accent: COLORS.milestone,
+        ...(champion ? { champion } : {}),
       })
     }
 
@@ -152,8 +164,17 @@ export async function runAlerts(
     const guild = await prisma.guild.findUnique({ where: { id: guildId } })
     if (!guild?.reportChannelId) continue
 
+    // Everything this game earned hangs off its squad report, when there is
+    // one in the same channel, so the two read as one moment.
+    const report = await prisma.squadGame.findUnique({
+      where: { guildId_matchId: { guildId, matchId } },
+      select: { reportChannelId: true, reportMessageId: true },
+    })
+    const replyTo =
+      report?.reportChannelId === guild.reportChannelId ? report.reportMessageId : null
+
     for (const alert of alerts) {
-      await post(guild.reportChannelId, await renderHighlight(alert))
+      await post(guild.reportChannelId, await renderHighlight(alert), { replyTo })
     }
     logger.info({ matchId, guildId, alerts: alerts.length }, 'alerts posted')
   }

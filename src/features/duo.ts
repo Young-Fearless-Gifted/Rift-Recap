@@ -62,6 +62,7 @@ export async function squadAppearances(
       matchId: true, puuid: true, teamId: true, win: true, score: true, champion: true, role: true,
       kills: true, deaths: true, assists: true,
       objectiveTakedowns: true, visionScore: true, csPerMinute: true, isMvp: true,
+      damageShare: true,
     },
   })
 
@@ -89,6 +90,7 @@ export async function squadAppearances(
         visionScore: performance.visionScore,
         isMvp: performance.isMvp,
         csPerMinute: performance.csPerMinute,
+        damageShare: performance.damageShare,
         queueId: match.queueId,
         teamId: performance.teamId,
         startedAt: match.startedAt,

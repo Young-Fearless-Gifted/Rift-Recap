@@ -53,6 +53,7 @@ import {
   squadTableContainer,
   stackContainer,
   weeklyAwardsContainer,
+  opggRow,
 } from './container.ts'
 import { championIconUrl } from './champions.ts'
 
@@ -89,7 +90,7 @@ export async function renderSessionRecap(view: SessionRecapView): Promise<Post> 
 
   return orEmbed(
     'sessionRecap',
-    async () => ({ kind: 'container', container: sessionRecapContainer(view) }),
+    async () => ({ kind: 'container', container: await sessionRecapContainer(view) }),
     fallback,
   )
 }
@@ -128,8 +129,15 @@ export async function renderSquadTable(view: {
   )
 }
 
+/** An embed with the OP.GG button under it, when there is a page to link. */
+const withOpgg = (embed: ReturnType<typeof profileEmbed>, url: string | undefined): Post => ({
+  kind: 'embed',
+  embed,
+  ...(url ? { components: [opggRow(url)] } : {}),
+})
+
 export async function renderProfile(view: ProfileView): Promise<Post> {
-  const fallback = (): Post => embedPost(profileEmbed(view))
+  const fallback = (): Post => withOpgg(profileEmbed(view), view.opggUrl)
   if (env.REPORT_STYLE === 'embed') return fallback()
 
   return orEmbed(
@@ -151,7 +159,7 @@ export async function renderDuoDetail(view: DuoDetailView): Promise<Post> {
 }
 
 export async function renderRate(view: RateView): Promise<Post> {
-  const fallback = (): Post => embedPost(rateEmbed(view))
+  const fallback = (): Post => withOpgg(rateEmbed(view), view.opggUrl)
   if (env.REPORT_STYLE === 'embed') return fallback()
 
   return orEmbed(

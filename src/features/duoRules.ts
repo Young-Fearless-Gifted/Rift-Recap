@@ -28,6 +28,8 @@ export interface SquadAppearance {
   readonly objectiveTakedowns?: number
   readonly visionScore?: number
   readonly csPerMinute?: number
+  /** Their share of the team's damage to champions, 0–1. */
+  readonly damageShare?: number
   readonly queueId?: number
   readonly teamId?: number
   readonly isMvp?: boolean
@@ -564,7 +566,7 @@ export function stackSummaryFrom(appearances: readonly SquadAppearance[]): Stack
   }
 }
 
-const SINGLE_GAME_STATS = ['visionScore', 'csPerMinute', 'assists'] as const
+const SINGLE_GAME_STATS = ['damageShare', 'visionScore', 'csPerMinute', 'assists'] as const
 export type SquadLeaderStat = 'mvps' | (typeof SINGLE_GAME_STATS)[number]
 
 export interface WeeklySquadLeader {

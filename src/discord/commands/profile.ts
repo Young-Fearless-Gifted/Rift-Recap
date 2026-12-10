@@ -8,9 +8,21 @@ import {
   topMilestones,
 } from '../../features/alertRules.ts'
 import { milestonesOf } from '../../features/milestones.ts'
+import {
+  STRENGTH_GAMES,
+  championPool,
+  mainRole,
+  peakAbove,
+  strongestAreas,
+} from '../../features/profileRules.ts'
+import { rankLabel } from '../../features/alertRules.ts'
 import { QUEUE_LABELS, RANKED_QUEUES } from '../../features/rank.ts'
+import { scoreLobby } from '../../matches/scoreLeague.ts'
+import { matchSummary } from '../../riot/schemas.ts'
 import { replyOptions } from '../poster.ts'
 import { renderProfile } from '../render/index.ts'
+import { opggProfileUrl } from '../render/tokens.ts'
+import { championTags } from '../render/championEmoji.ts'
 import type { Command } from './index.ts'
 
 /** Postgres only — aggregates over performances, milestones and rank snapshots. */
@@ -52,14 +64,17 @@ export const profile: Command = {
     await interaction.deferReply()
     const { puuid } = membership
 
-    const [player, performances, milestones, snapshots] = await Promise.all([
+    const [player, performances, milestones, snapshots, recent] = await Promise.all([
       prisma.player.findUniqueOrThrow({
         where: { puuid },
         select: { gameName: true, tagLine: true },
       }),
       prisma.performance.findMany({
         where: { puuid },
-        select: { win: true, score: true, isMvp: true, badge: true, champion: true },
+        select: {
+          win: true, score: true, isMvp: true, badge: true, champion: true,
+          kills: true, deaths: true, assists: true, role: true,
+        },
       }),
       milestonesOf(guildId, puuid),
       prisma.rankSnapshot.findMany({
@@ -67,7 +82,21 @@ export const profile: Command = {
         orderBy: { capturedAt: 'desc' },
         select: { queue: true, tier: true, division: true, lp: true },
       }),
+      // The strongest areas are re-derived from the stored games, so they use
+      // the current formula even where a row still holds an older score.
+      prisma.performance.findMany({
+        where: { puuid },
+        orderBy: { match: { startedAt: 'desc' } },
+        take: STRENGTH_GAMES,
+        select: { match: { select: { raw: true } } },
+      }),
     ])
+
+    const breakdowns = recent.flatMap((row) => {
+      const parsed = matchSummary.safeParse(row.match.raw)
+      const scored = parsed.success ? scoreLobby(parsed.data).get(puuid) : undefined
+      return scored ? [scored.breakdown] : []
+    })
 
     const games = performances.length
     const wins = performances.filter((row) => row.win).length
@@ -104,6 +133,15 @@ export const profile: Command = {
       if (!latestByQueue.has(snapshot.queue)) latestByQueue.set(snapshot.queue, snapshot)
     }
 
+    // Beside the signature: the next two most played. With no signature yet,
+    // the three most played stand in for it.
+    const mostPlayed = championPool(performances, 4).map((entry) => entry.champion)
+    const alsoPlays = await championTags(
+      signature
+        ? mostPlayed.filter((champion) => champion !== signature.champion).slice(0, 2)
+        : mostPlayed.slice(0, 3),
+    )
+
     const view = {
       gameName: player.gameName,
       tagLine: player.tagLine,
@@ -123,11 +161,24 @@ export const profile: Command = {
         })),
       // Top rung per family only — otherwise the card grows for ever.
       milestones: topMilestones(milestones, mvps).map(milestoneLabel),
-      ranks: [...latestByQueue.values()].map((snapshot) => ({
-        queue: QUEUE_LABELS[snapshot.queue] ?? snapshot.queue,
-        rank: `${snapshot.tier.charAt(0)}${snapshot.tier.slice(1).toLowerCase()} ${snapshot.division}`,
-        lp: snapshot.lp,
-      })),
+      ranks: [...latestByQueue.values()].map((snapshot) => {
+        const peak = peakAbove(
+          snapshots.filter((row) => row.queue === snapshot.queue),
+          snapshot,
+        )
+        return {
+          queue: QUEUE_LABELS[snapshot.queue] ?? snapshot.queue,
+          rank: rankLabel(snapshot),
+          lp: snapshot.lp,
+          ...(peak ? { peak: rankLabel(peak) } : {}),
+        }
+      }),
+      champions: championPool(performances),
+      mainRole: mainRole(performances.map((row) => row.role)),
+      alsoPlays,
+      strengths: strongestAreas(breakdowns),
+      strengthGames: breakdowns.length,
+      opggUrl: opggProfileUrl(player.gameName, player.tagLine),
     }
 
     await interaction.editReply(replyOptions(await renderProfile(view)))

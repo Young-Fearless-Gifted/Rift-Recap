@@ -80,7 +80,13 @@ export interface SessionRecapData {
   readonly games: number
   readonly wins: number
   readonly highlight: string | null
-  readonly stats: readonly (SessionPlayerStat & { readonly gameName: string })[]
+  /** Squad reports from this session that were posted, in game order. */
+  readonly gameLinks: readonly { readonly number: number; readonly url: string }[]
+  readonly stats: readonly (SessionPlayerStat & {
+    readonly gameName: string
+    /** Most-played first. */
+    readonly champions: readonly string[]
+  })[]
   readonly carry: (SessionPlayerStat & { readonly gameName: string }) | null
 }
 
@@ -103,7 +109,10 @@ export async function sessionRecapData(sessionId: string): Promise<SessionRecapD
 
   const squadGames = await prisma.squadGame.findMany({
     where: { guildId: session.guildId, matchId: { in: matchIds } },
-    select: { matchId: true, teamId: true, match: { select: { raw: true } } },
+    select: {
+      matchId: true, teamId: true, reportChannelId: true, reportMessageId: true,
+      match: { select: { raw: true } },
+    },
     orderBy: [{ match: { startedAt: 'asc' } }, { matchId: 'asc' }],
   })
   const squads = new Map(squadGames.map((game, index) => [
@@ -152,14 +161,25 @@ export async function sessionRecapData(sessionId: string): Promise<SessionRecapD
 
   const tallies = new Map<
     string,
-    { gameName: string; games: number; wins: number; total: number; mvps: number }
+    {
+      gameName: string
+      games: number
+      wins: number
+      total: number
+      mvps: number
+      champions: Map<string, number>
+    }
   >()
   for (const performance of performances) {
     const tally =
       tallies.get(performance.puuid) ??
-      { gameName: performance.player.gameName, games: 0, wins: 0, total: 0, mvps: 0 }
+      {
+        gameName: performance.player.gameName, games: 0, wins: 0, total: 0, mvps: 0,
+        champions: new Map<string, number>(),
+      }
 
     tally.games += 1
+    tally.champions.set(performance.champion, (tally.champions.get(performance.champion) ?? 0) + 1)
     if (performance.win) tally.wins += 1
     tally.total += performance.score
     if (performance.isMvp) tally.mvps += 1
@@ -173,7 +193,19 @@ export async function sessionRecapData(sessionId: string): Promise<SessionRecapD
     wins: tally.wins,
     avgScore: tally.total / tally.games,
     mvps: tally.mvps,
+    champions: [...tally.champions]
+      .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+      .map(([champion]) => champion),
   }))
+
+  const gameLinks = squadGames.flatMap((game, index) =>
+    game.reportChannelId && game.reportMessageId
+      ? [{
+          number: index + 1,
+          url: `https://discord.com/channels/${session.guildId}/${game.reportChannelId}/${game.reportMessageId}`,
+        }]
+      : [],
+  )
 
   return {
     sessionId: session.id,
@@ -183,6 +215,7 @@ export async function sessionRecapData(sessionId: string): Promise<SessionRecapD
     games: matchIds.length,
     wins: winningMatches.size,
     highlight,
+    gameLinks,
     stats: stats.sort((a, b) => a.gameName.localeCompare(b.gameName)),
     carry: carryOfTheNight(stats),
   }
@@ -199,6 +232,7 @@ export async function buildSessionRecapView(
     games: data.games,
     wins: data.wins,
     highlight: data.highlight,
+    gameLinks: data.gameLinks,
     startedAt: data.startedAt,
     endedAt: data.lastGameAt,
     players: data.stats.map((stat) => ({
@@ -206,6 +240,7 @@ export async function buildSessionRecapView(
       games: stat.games,
       avgScore: stat.avgScore,
       mvps: stat.mvps,
+      champions: stat.champions,
       isCarry: stat.puuid === data.carry?.puuid,
     })),
   }

@@ -1,6 +1,7 @@
 import { MessageFlags, SlashCommandBuilder } from 'discord.js'
 import { seasonStats } from '../../features/season.ts'
 import { replyOptions } from '../poster.ts'
+import { championTags } from '../render/championEmoji.ts'
 import { renderSquadTable } from '../render/index.ts'
 import type { Command } from './index.ts'
 
@@ -23,16 +24,21 @@ export const squad: Command = {
     await interaction.deferReply()
     const stats = await seasonStats(guildId)
 
+    const sorted = [...stats].sort((a, b) => b.games - a.games || a.gameName.localeCompare(b.gameName))
+    const alsoPlayed = await Promise.all(sorted.map((stat) => championTags(stat.nextChampions)))
+
     const view = {
-      rows: [...stats]
-        .sort((a, b) => b.games - a.games || a.gameName.localeCompare(b.gameName))
-        .map((stat) => ({
+      rows: sorted
+        .map((stat, index) => ({
           gameName: stat.gameName,
           games: stat.games,
           wins: stat.wins,
           losses: stat.games - stat.wins,
           mvps: stat.mvps,
           topChampion: stat.topChampion,
+          mainRole: stat.mainRole,
+          soloRank: stat.soloRank,
+          alsoPlayed: alsoPlayed[index] ?? [],
         })),
     }
 

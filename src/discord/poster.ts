@@ -30,44 +30,57 @@ export type Post =
     }
   | { readonly kind: 'container'; readonly container: ContainerBuilder }
 
-/** Send a rendered post to a channel. Returns whether it was delivered. */
-export async function post(channelId: string, payload: Post): Promise<boolean> {
+export interface PostOptions {
+  /** Reply to this message in the same channel. A deleted one is ignored, not an error. */
+  readonly replyTo?: string | null
+}
+
+/**
+ * Send a rendered post to a channel. Returns the sent message's id, or null
+ * when nothing was delivered — so `if (await post(...))` still reads as "it went".
+ */
+export async function post(
+  channelId: string,
+  payload: Post,
+  options: PostOptions = {},
+): Promise<string | null> {
   if (!client) {
     logger.warn('no Discord client set; nothing posted')
-    return false
+    return null
   }
 
   try {
     const channel = await client.channels.fetch(channelId)
     if (!channel?.isTextBased() || !channel.isSendable()) {
       logger.warn({ channelId }, 'report channel is not a sendable text channel')
-      return false
+      return null
     }
 
-    switch (payload.kind) {
-      case 'embed':
-        await channel.send({
-          embeds: [payload.embed],
-          components: payload.components ? [...payload.components] : undefined,
-        })
-        break
-      case 'container':
-        await channel.send({
-          components: [payload.container],
-          flags: MessageFlags.IsComponentsV2,
-        })
-        break
-    }
+    const reply = options.replyTo
+      ? { reply: { messageReference: options.replyTo, failIfNotExists: false } }
+      : {}
+    const sent =
+      payload.kind === 'embed'
+        ? await channel.send({
+            embeds: [payload.embed],
+            components: payload.components ? [...payload.components] : undefined,
+            ...reply,
+          })
+        : await channel.send({
+            components: [payload.container],
+            flags: MessageFlags.IsComponentsV2,
+            ...reply,
+          })
 
-    return true
+    return sent.id
   } catch (error) {
     logger.error({ error, channelId, kind: payload.kind }, 'failed to post to the report channel')
-    return false
+    return null
   }
 }
 
 /** The long-standing shorthand. Every embed-only caller still uses this. */
-export const postEmbed = (channelId: string, embed: EmbedBuilder): Promise<boolean> =>
+export const postEmbed = (channelId: string, embed: EmbedBuilder): Promise<string | null> =>
   post(channelId, { kind: 'embed', embed })
 
 /**

@@ -13,6 +13,9 @@
  * rather than an embed.
  */
 import {
+  ActionRowBuilder,
+  ButtonBuilder,
+  ButtonStyle,
   ContainerBuilder,
   SectionBuilder,
   SeparatorBuilder,
@@ -43,14 +46,21 @@ import {
   SPOTLIGHT_EMPTY,
   SPOTLIGHT_TITLE,
   SPOTLIGHT_WINDOW,
+  duoAllGamesLine,
   duoBestGameLines,
   featuredStackGameDetails,
   featuredStackGameTitle,
+  awardsWindow,
   lineupHeading,
   objectivesLine,
+  alsoPlaysLine,
   profileBadgeLines,
+  profilePoolLines,
+  profileRankLine,
+  profileStrengthLine,
   rateScoringLines,
   rateStats,
+  sessionLinksLine,
   sessionPlayerLine,
   sessionRecapHeading,
   sessionRecapTime,
@@ -58,6 +68,7 @@ import {
   spotlightLines,
   squadHeading,
   squadRowLines,
+  squadSubtitle,
   stackDurationLabel,
   stackFooterLine,
 } from '../embeds.ts'
@@ -85,6 +96,12 @@ const divider = (): SeparatorBuilder =>
 
 const gap = (): SeparatorBuilder =>
   new SeparatorBuilder().setDivider(false).setSpacing(SeparatorSpacingSize.Small)
+
+/** A link out to the player's OP.GG page. Link buttons need no handler. */
+export const opggRow = (url: string): ActionRowBuilder<ButtonBuilder> =>
+  new ActionRowBuilder<ButtonBuilder>().addComponents(
+    new ButtonBuilder().setStyle(ButtonStyle.Link).setLabel('View on OP.GG').setURL(url),
+  )
 
 /**
  * The squad report as a container.
@@ -190,7 +207,7 @@ export async function squadReportContainer(view: SquadReportView): Promise<Conta
 export async function weeklyAwardsContainer(view: WeeklyAwardsView): Promise<ContainerBuilder> {
   const container = new ContainerBuilder()
     .setAccentColor(COLORS.gold)
-    .addTextDisplayComponents(text('## 🏅 Weekly Awards'), text('-# Last 7 days'))
+    .addTextDisplayComponents(text('## 🏅 Weekly Awards'), text(`-# ${awardsWindow(view)}`))
     .addSeparatorComponents(divider())
 
   if (view.rows.length === 0) {
@@ -223,22 +240,49 @@ export async function weeklyAwardsContainer(view: WeeklyAwardsView): Promise<Con
 }
 
 /**
- * The session recap as a container. No portraits here — a session spans many
- * champions, so a per-player picture would be a lie about what they played.
+ * The session recap as a container.
+ *
+ * Each player's row carries the portrait of the champion they played most
+ * that night, and the text names every champion they played, so the picture
+ * never claims more than it should. Too many players for a picture each and
+ * the card drops the pictures, never a player — the same rule as `/squad`.
  */
-export function sessionRecapContainer(view: SessionRecapView): ContainerBuilder {
-  const container = new ContainerBuilder()
-    .setAccentColor(COLORS.record)
-    .addTextDisplayComponents(
-      text(`## ${sessionRecapHeading(view)}`),
-      text(`-# ${sessionRecapTime(view)}`),
+export async function sessionRecapContainer(view: SessionRecapView): Promise<ContainerBuilder> {
+  const header = (): ContainerBuilder => {
+    const container = new ContainerBuilder()
+      .setAccentColor(COLORS.record)
+      .addTextDisplayComponents(
+        text(`## ${sessionRecapHeading(view)}`),
+        text(`-# ${sessionRecapTime(view)}`),
+      )
+    const links = sessionLinksLine(view.gameLinks)
+    if (links) container.addTextDisplayComponents(text(`-# ${links}`))
+    if (view.highlight) container.addTextDisplayComponents(text(view.highlight))
+    return container.addSeparatorComponents(divider())
+  }
+
+  const version = await dataDragonVersion()
+  const portraits = header()
+  for (const player of view.players) {
+    const face = player.champions?.[0]
+    if (!face) {
+      portraits.addTextDisplayComponents(text(sessionPlayerLine(player)))
+      continue
+    }
+    portraits.addSectionComponents(
+      new SectionBuilder()
+        .addTextDisplayComponents(text(sessionPlayerLine(player)))
+        .setThumbnailAccessory(
+          new ThumbnailBuilder({
+            media: { url: championIconUrlAt(version, face) },
+            description: face,
+          }),
+        ),
     )
+  }
+  if (countComponents(portraits.toJSON()) <= MAX_COMPONENTS) return portraits
 
-  if (view.highlight) container.addTextDisplayComponents(text(view.highlight))
-
-  return container.addSeparatorComponents(divider()).addTextDisplayComponents(
-    text(view.players.map(sessionPlayerLine).join('\n\n')),
-  )
+  return header().addTextDisplayComponents(text(view.players.map(sessionPlayerLine).join('\n\n')))
 }
 
 /** The linked roster, ordered by games played. */
@@ -252,7 +296,7 @@ export async function squadTableContainer(view: {
       .setAccentColor(COLORS.milestone)
       .addTextDisplayComponents(
         text('## 📋 Squad'),
-        text('-# Tracked ranked games'),
+        text(`-# ${squadSubtitle(view.rows.length)}`),
       )
       .addSeparatorComponents(divider())
 
@@ -306,7 +350,8 @@ export async function profileContainer(view: ProfileView): Promise<ContainerBuil
       text(`## ${view.gameName}#${view.tagLine}`),
       text(
         `-# ${view.games} tracked game${view.games === 1 ? '' : 's'} · ` +
-          `${winLoss(view.wins, view.losses)} · ${winRate(view.wins, view.losses)}`,
+          `${winLoss(view.wins, view.losses)} · ${winRate(view.wins, view.losses)}` +
+          (roleLabel(view.mainRole) ? ` · Main role ${roleLabel(view.mainRole)}` : ''),
       ),
     )
     .addSeparatorComponents(divider())
@@ -317,7 +362,10 @@ export async function profileContainer(view: ProfileView): Promise<ContainerBuil
       new SectionBuilder()
         .addTextDisplayComponents(
           text('**Signature champ**'),
-          text(signatureChampLine(view)),
+          text(
+            signatureChampLine(view) +
+              (alsoPlaysLine(view) ? `\n-# ${alsoPlaysLine(view)}` : ''),
+          ),
         )
         .setThumbnailAccessory(
           new ThumbnailBuilder({
@@ -328,23 +376,35 @@ export async function profileContainer(view: ProfileView): Promise<ContainerBuil
     )
   } else {
     container.addTextDisplayComponents(
-      text(`-# ${signatureChampLine(view)}`),
+      text(
+        `-# ${signatureChampLine(view)}` +
+          (alsoPlaysLine(view) ? `\n-# ${alsoPlaysLine(view)}` : ''),
+      ),
     )
   }
 
+  const pool = profilePoolLines(view)
+  if (pool.length > 0) {
+    container.addTextDisplayComponents(text(`**Champion pool**\n${pool.join('\n')}`))
+  }
+
+  const strengths = profileStrengthLine(view)
   container
     .addSeparatorComponents(divider())
     .addTextDisplayComponents(
       text(
         `**${score(view.avgScore)}** avg. performance score` +
-          `   ·   👑 **${view.mvps}** MVP${view.mvps === 1 ? '' : 's'}`,
+          `   ·   👑 **${view.mvps}** MVP${view.mvps === 1 ? '' : 's'}` +
+          (strengths
+            ? `\n**Strongest areas** ${strengths}\n-# Averaged over the last ${view.strengthGames ?? view.games} games`
+            : ''),
       ),
     )
 
   if (view.ranks.length > 0) {
     container.addSeparatorComponents(divider()).addTextDisplayComponents(
       text('**Rank**'),
-      text(view.ranks.map((r) => `${r.queue} — **${r.rank}** · ${r.lp} LP`).join('\n')),
+      text(view.ranks.map(profileRankLine).join('\n')),
     )
   }
 
@@ -363,6 +423,7 @@ export async function profileContainer(view: ProfileView): Promise<ContainerBuil
     )
   }
 
+  if (view.opggUrl) container.addActionRowComponents(opggRow(view.opggUrl))
   return container
 }
 
@@ -416,10 +477,13 @@ export async function rateContainer(view: RateView): Promise<ContainerBuilder> {
     .addSeparatorComponents(divider())
     .addTextDisplayComponents(...rateStats(view).map(text))
 
-  const scoringLines = rateScoringLines(view.scoring)
+  if (view.build) container.addSeparatorComponents(divider()).addTextDisplayComponents(text(view.build))
+
+  const scoringLines = rateScoringLines(view.scoring, view)
   if (scoringLines.length > 0) {
     container.addSeparatorComponents(divider()).addTextDisplayComponents(...scoringLines.map(text))
   }
+  if (view.opggUrl) container.addActionRowComponents(opggRow(view.opggUrl))
   return container
 }
 
@@ -469,7 +533,7 @@ export function duoBoardContainer(view: DuoBoardView): ContainerBuilder {
 }
 
 /** One pair’s shared history, with their best game in focus. */
-export function duoDetailContainer(view: DuoDetailView): ContainerBuilder {
+export async function duoDetailContainer(view: DuoDetailView): Promise<ContainerBuilder> {
   const container = new ContainerBuilder()
     .setAccentColor(COLORS.gold)
     .addTextDisplayComponents(
@@ -478,15 +542,32 @@ export function duoDetailContainer(view: DuoDetailView): ContainerBuilder {
     )
 
   if (view.bestGame) {
+    const game = view.bestGame
     container.addSeparatorComponents(divider()).addTextDisplayComponents(
-      text('**Best game together**'),
-      ...duoBestGameLines(view.bestGame).map(text),
+      text('### Best game together'),
+      ...duoBestGameLines(game).map(text),
     )
+
+    // Each of them, with what they played that game.
+    const version = await dataDragonVersion()
+    for (const [name, champion] of [[view.nameA, game.championA], [view.nameB, game.championB]] as const) {
+      if (!champion) continue
+      container.addSectionComponents(
+        new SectionBuilder()
+          .addTextDisplayComponents(text(`**${name}** on ${champion === 'MonkeyKing' ? 'Wukong' : champion}`))
+          .setThumbnailAccessory(
+            new ThumbnailBuilder({
+              media: { url: championIconUrlAt(version, champion) },
+              description: champion,
+            }),
+          ),
+      )
+    }
   }
 
-  return container.addTextDisplayComponents(
-    text(`-# ${score(view.avgScore)} average performance score across shared games`),
-  )
+  return container
+    .addSeparatorComponents(divider())
+    .addTextDisplayComponents(text(duoAllGamesLine(view)))
 }
 
 /** Five-Stack: the featured five-player lineup, its best game, milestones and server totals. */
@@ -631,15 +712,20 @@ export function spotlightContainer(view: SpotlightView, thumbnailUrl?: string): 
 
   if (!view) return container.addTextDisplayComponents(text(SPOTLIGHT_EMPTY))
   const lines = text(spotlightLines(view).join('\n'))
-  if (!thumbnailUrl) return container.addTextDisplayComponents(lines)
+  if (!thumbnailUrl) container.addTextDisplayComponents(lines)
+  else {
+    container.addSectionComponents(
+      new SectionBuilder()
+        .addTextDisplayComponents(lines)
+        .setThumbnailAccessory(
+          new ThumbnailBuilder().setURL(thumbnailUrl).setDescription(view.champion),
+        ),
+    )
+  }
 
-  return container.addSectionComponents(
-    new SectionBuilder()
-      .addTextDisplayComponents(lines)
-      .setThumbnailAccessory(
-        new ThumbnailBuilder().setURL(thumbnailUrl).setDescription(view.champion),
-      ),
-  )
+  // The build is what makes the spotlight more than the awards row repeated.
+  if (view.build) container.addSeparatorComponents(divider()).addTextDisplayComponents(text(view.build))
+  return container
 }
 
 /** The hall of fame — current holders only. */
@@ -665,7 +751,8 @@ export function recordsContainer(view: RecordsView): ContainerBuilder {
           .map(
             (row) =>
               `**${row.label}** — ${row.value}\n` +
-              `-# ${row.gameName} · <t:${Math.floor(row.setAt.getTime() / 1000)}:R>`,
+              // A date, not "3 days ago": a record is meant to last.
+              `-# ${row.gameName} · set ${discordTime(row.setAt, 'd')}`,
           )
           .join('\n'),
       ),

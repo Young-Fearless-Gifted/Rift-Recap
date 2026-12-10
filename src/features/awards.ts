@@ -263,6 +263,8 @@ export async function postWeeklyAwards(now: number = Date.now()): Promise<number
     if (awards.length === 0 || !guild.reportChannelId) continue
 
     const view = {
+      since: new Date(now - WEEK_MS),
+      until: new Date(now),
       rows: awards.map((award) => ({
         emoji: AWARD_EMOJI[award.key],
         label: AWARD_LABELS[award.key],
