@@ -129,6 +129,7 @@ export async function playerNames(
 }
 
 export interface MatchObjectives {
+  readonly kills: number
   readonly dragons: number
   readonly barons: number
   readonly heralds: number
@@ -156,6 +157,7 @@ export async function matchTeamObjectives(
   if (!team) return null
 
   return {
+    kills: team.objectives.champion.kills,
     dragons: team.objectives.dragon.kills,
     barons: team.objectives.baron.kills,
     heralds: team.objectives.riftHerald.kills,

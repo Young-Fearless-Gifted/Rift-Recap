@@ -490,6 +490,7 @@ export async function stackContainer(
       `**${five.games} game${five.games === 1 ? '' : 's'} together**`,
       `**${winLoss(five.wins, five.losses)}**`,
       durationText ? `**${durationText}**` : null,
+      five.lastPlayedAt ? `Last played ${discordTime(five.lastPlayedAt, 'd')}` : null,
     ].filter((part): part is string => part !== null)
 
     container.addTextDisplayComponents(

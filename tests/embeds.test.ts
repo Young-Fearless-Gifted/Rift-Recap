@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  featuredStackGameDetails,
   featuredStackGameObjectives,
   highlightAlert,
   lineupHeading,
@@ -175,10 +176,23 @@ describe('post-game copy', () => {
   })
 
   it('formats stack objectives, durations and lineup headings cleanly', () => {
+    expect(
+      featuredStackGameObjectives({ kills: 27, dragons: 3, barons: 2, heralds: 1, towers: 9 }),
+    ).toBe('**27** kills · **3** dragons · **2** Barons · **1** Herald · **9** towers')
     expect(featuredStackGameObjectives({ dragons: 3, barons: 1, heralds: 0, towers: 8 })).toBe(
       '**3** dragons · **1** Baron · **8** towers',
     )
-    expect(featuredStackGameObjectives({ dragons: 0, barons: 0, heralds: 0, towers: 0 })).toBeNull()
+    expect(featuredStackGameObjectives({ kills: 0, dragons: 0, barons: 0, heralds: 0, towers: 0 })).toBeNull()
+    expect(
+      featuredStackGameDetails({
+        win: true,
+        avgScore: 7.4,
+        queueId: 440,
+        durationS: 1_938,
+        mvpName: 'Alex',
+        players: [],
+      }),
+    ).toBe('Ranked Flex · 32:18 · 7.4/10 avg. performance score · 👑 MVP · Alex')
     expect(stackDurationLabel(3.9)).toBe('3.9 hours')
     expect(stackDurationLabel(1)).toBe('1.0 hour')
     expect(stackDurationLabel(0.5)).toBe('30 min')

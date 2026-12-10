@@ -35,6 +35,7 @@ export async function buildStackView(guildId: string, requestedPage = 0): Promis
     game && game.teamId !== undefined
       ? await matchTeamObjectives(game.matchId, game.teamId)
       : null
+  const mvpRow = game?.players.find((row) => row.isMvp)
 
   return {
     games: summary.games,
@@ -52,18 +53,22 @@ export async function buildStackView(guildId: string, requestedPage = 0): Promis
           avgScore: lineup.avgScore,
           hours: lineup.hours,
           bestRun: lineup.bestRun,
+          lastPlayedAt: lineup.lastPlayedAt,
           milestones: stackMilestonesFor(lineup),
           featuredGame: game
             ? {
                 win: game.win,
                 avgScore: game.avgScore,
                 startedAt: game.startedAt,
+                durationS: game.durationS,
                 queueId: game.queueId,
+                mvpName: mvpRow ? named(mvpRow.puuid) : undefined,
                 objectives: objectives ?? undefined,
                 players: game.players.map((row) => ({
                   gameName: named(row.puuid),
                   champion: row.champion,
                   role: row.role ?? null,
+                  isMvp: row.isMvp ?? false,
                 })),
               }
             : undefined,

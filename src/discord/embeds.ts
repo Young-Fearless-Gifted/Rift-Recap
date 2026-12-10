@@ -313,6 +313,7 @@ export interface LineupPortrait {
   readonly gameName: string
   readonly champion: string
   readonly role: string | null
+  readonly isMvp?: boolean
 }
 
 export function lineupRoleLabel(role: string | null): string {
@@ -321,10 +322,11 @@ export function lineupRoleLabel(role: string | null): string {
 
 export function lineupPlayerLine(player: LineupPortrait): string {
   const champion = player.champion === 'MonkeyKing' ? 'Wukong' : player.champion
-  return `${lineupRoleLabel(player.role)} · ${player.gameName} on ${champion}`
+  return `${lineupRoleLabel(player.role)} · ${player.gameName} on ${champion}${player.isMvp ? ' (MVP)' : ''}`
 }
 
 export interface StackObjectives {
+  readonly kills?: number
   readonly dragons: number
   readonly barons: number
   readonly heralds: number
@@ -335,7 +337,9 @@ interface FeaturedStackGame {
   readonly win: boolean
   readonly avgScore: number
   readonly startedAt?: Date
+  readonly durationS?: number
   readonly queueId?: number
+  readonly mvpName?: string
   readonly objectives?: StackObjectives
   readonly players: readonly LineupPortrait[]
 }
@@ -347,16 +351,21 @@ export function featuredStackGameDetails(game: FeaturedStackGame): string {
   return [
     game.queueId === undefined ? null : queueName(game.queueId),
     game.startedAt ? discordTime(game.startedAt, 'd') : null,
+    game.durationS ? duration(game.durationS) : null,
     `${fmtScore(game.avgScore)}/10 avg. performance score`,
+    game.mvpName ? `👑 MVP · ${game.mvpName}` : null,
   ].filter(Boolean).join(' · ')
 }
 
 export function featuredStackGameObjectives(objectives?: StackObjectives): string | null {
   if (!objectives) return null
   const parts = [
+    objectives.kills && objectives.kills > 0
+      ? `**${objectives.kills}** kill${objectives.kills === 1 ? '' : 's'}`
+      : null,
     objectives.dragons > 0 ? `**${objectives.dragons}** dragon${objectives.dragons === 1 ? '' : 's'}` : null,
     objectives.barons > 0 ? `**${objectives.barons}** Baron${objectives.barons === 1 ? '' : 's'}` : null,
-    objectives.heralds > 0 ? `**${objectives.heralds}** herald${objectives.heralds === 1 ? '' : 's'}` : null,
+    objectives.heralds > 0 ? `**${objectives.heralds}** Herald${objectives.heralds === 1 ? '' : 's'}` : null,
     objectives.towers > 0 ? `**${objectives.towers}** tower${objectives.towers === 1 ? '' : 's'}` : null,
   ].filter((part): part is string => part !== null)
   return parts.length > 0 ? parts.join(' · ') : null
@@ -384,6 +393,7 @@ export interface StackView {
     readonly avgScore: number
     readonly hours?: number
     readonly bestRun?: number
+    readonly lastPlayedAt?: Date
     readonly milestones?: {
       readonly earned: readonly string[]
       readonly next: string | null
@@ -462,6 +472,7 @@ export function stackEmbed(view: StackView): EmbedBuilder {
           `${view.bestFive.games} game${view.bestFive.games === 1 ? '' : 's'} together`,
           record(view.bestFive),
           lineupDuration,
+          view.bestFive.lastPlayedAt ? `Last played ${discordTime(view.bestFive.lastPlayedAt, 'd')}` : null,
         ].filter(Boolean).join(' · '),
       ].join('\n')
     : `No Best Five yet — a lineup needs ${view.minGamesToCrown} games together to be crowned.`

@@ -67,6 +67,8 @@ export interface LineupRecord {
   readonly hours: number
   /** Longest run of wins with this exact five. */
   readonly bestRun: number
+  /** Most recent match played by this exact five. */
+  readonly lastPlayedAt?: Date
 }
 
 /** What the stack has done together, added up. Never per player. */
@@ -267,6 +269,7 @@ export function lineupRecordsFrom(appearances: readonly SquadAppearance[]): Line
       scoreTotal: number
       players: number
       seconds: number
+      lastPlayedAt?: Date
       matches: Array<{ matchId: string; win: boolean; at: number }>
     }
   >()
@@ -283,15 +286,20 @@ export function lineupRecordsFrom(appearances: readonly SquadAppearance[]): Line
       scoreTotal: 0,
       players: 0,
       seconds: 0,
+      lastPlayedAt: undefined,
       matches: [],
     }
     const win = sorted[0]?.win ?? false
+    const startedAt = sorted[0]?.startedAt
     tally.games += 1
     if (win) tally.wins += 1
     tally.scoreTotal += sorted.reduce((sum, appearance) => sum + appearance.score, 0)
     tally.players += sorted.length
     tally.seconds += sorted[0]?.durationS ?? 0
-    tally.matches.push({ matchId, win, at: sorted[0]?.startedAt?.getTime() ?? 0 })
+    if (startedAt && (!tally.lastPlayedAt || startedAt.getTime() > tally.lastPlayedAt.getTime())) {
+      tally.lastPlayedAt = startedAt
+    }
+    tally.matches.push({ matchId, win, at: startedAt?.getTime() ?? 0 })
     tallies.set(key, tally)
   }
 
@@ -312,6 +320,7 @@ export function lineupRecordsFrom(appearances: readonly SquadAppearance[]): Line
       avgScore: tally.players === 0 ? 0 : tally.scoreTotal / tally.players,
       hours: tally.seconds / 3_600,
       bestRun: streak,
+      lastPlayedAt: tally.lastPlayedAt,
     }
   })
 }
@@ -351,6 +360,7 @@ export interface FeaturedLineupGame {
   readonly win: boolean
   readonly avgScore: number
   readonly startedAt?: Date
+  readonly durationS?: number
   readonly queueId?: number
 }
 
@@ -373,6 +383,7 @@ export function featuredLineupGame(
       win: players[0]?.win ?? false,
       avgScore: players.reduce((sum, row) => sum + row.score, 0) / players.length,
       startedAt: players[0]?.startedAt,
+      durationS: players[0]?.durationS,
       queueId: players[0]?.queueId,
     }))
     .sort((a, b) =>
@@ -424,7 +435,7 @@ export function orderedLineups<T extends LineupCore>(records: readonly T[]): T[]
 
 export const STACK_MILESTONE_LADDERS = {
   games: [5, 10, 25, 50, 100],
-  wins: [3, 5, 10, 25, 50],
+  wins: [1, 3, 5, 10, 25, 50],
   streak: [3, 5, 10],
 } as const
 
@@ -450,7 +461,9 @@ export function stackMilestonesFor(lineup: {
   if (gamesRung !== null) earned.push(`${gamesRung} games together`)
 
   const winsRung = highest(STACK_MILESTONE_LADDERS.wins, lineup.wins)
-  if (winsRung !== null) earned.push(`${winsRung} wins together`)
+  if (winsRung !== null) {
+    earned.push(winsRung === 1 ? 'First win together' : `${winsRung} wins together`)
+  }
 
   const streakRung = highest(STACK_MILESTONE_LADDERS.streak, lineup.bestRun)
   if (streakRung !== null) earned.push(`${streakRung} wins in a row`)

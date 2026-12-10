@@ -11,10 +11,12 @@ import { lineupRoleLabel, type LineupPortrait } from '../embeds.ts'
 import { INK, plain } from './tokens.ts'
 
 const CANVAS_WIDTH = 1_000
-const CANVAS_HEIGHT = 202
+const CANVAS_HEIGHT = 216
 const COLUMN_WIDTH = 174
 const ICON = 110
 const RADIUS = 20
+const MVP_GOLD = '#d4a83c'
+const MVP_INK = '#16181d'
 const CACHE_SIZE = 64
 
 export const stripName = 'lineup.png'
@@ -55,9 +57,17 @@ export async function championStrip(players: readonly LineupPortrait[]): Promise
           const src = sources[index]
           const name = plain(player.gameName) || player.gameName || 'Unknown'
           const role = lineupRoleLabel(player.role)
-          const portrait = src ? {
+          const portraitBase = src ? {
             type: 'img',
-            props: { src, width: ICON, height: ICON, style: { borderRadius: RADIUS } },
+            props: {
+              src,
+              width: ICON,
+              height: ICON,
+              style: {
+                borderRadius: RADIUS,
+                ...(player.isMvp ? { border: `3px solid ${MVP_GOLD}` } : {}),
+              },
+            },
           } : {
             type: 'div',
             props: {
@@ -65,17 +75,55 @@ export async function championStrip(players: readonly LineupPortrait[]): Promise
                 width: ICON, height: ICON, borderRadius: RADIUS, backgroundColor: INK.panel,
                 color: INK.text, display: 'flex', alignItems: 'center', justifyContent: 'center',
                 fontSize: 40,
+                ...(player.isMvp ? { border: `3px solid ${MVP_GOLD}` } : {}),
               },
               children: plain(player.champion).slice(0, 1),
             },
           }
+
+          const portrait = player.isMvp
+            ? {
+                type: 'div',
+                props: {
+                  style: {
+                    position: 'relative',
+                    width: ICON,
+                    height: ICON,
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                  },
+                  children: [
+                    portraitBase,
+                    {
+                      type: 'div',
+                      props: {
+                        style: {
+                          position: 'absolute',
+                          top: -10,
+                          backgroundColor: MVP_GOLD,
+                          color: MVP_INK,
+                          fontSize: 13,
+                          fontWeight: 700,
+                          letterSpacing: '0.04em',
+                          padding: '2px 9px',
+                          borderRadius: 999,
+                          display: 'flex',
+                        },
+                        children: 'MVP',
+                      },
+                    },
+                  ],
+                },
+              }
+            : portraitBase
 
           return {
             type: 'div',
             props: {
               style: {
                 width: COLUMN_WIDTH, display: 'flex', flexDirection: 'column',
-                alignItems: 'center', gap: '8px',
+                alignItems: 'center', gap: '8px', paddingTop: '10px',
               },
               children: [
                 portrait,

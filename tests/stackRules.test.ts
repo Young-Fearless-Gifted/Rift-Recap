@@ -191,8 +191,10 @@ describe('what the stack has done together', () => {
     // Three 30-minute games = 1.5 hours, and the other lineup's loss does not break main's streak.
     expect(main?.hours).toBeCloseTo(1.5)
     expect(main?.bestRun).toBe(3)
+    expect(main?.lastPlayedAt).toEqual(new Date(Date.UTC(2026, 11, 4)))
     expect(alt?.hours).toBeCloseTo(2 / 3)
     expect(alt?.bestRun).toBe(0)
+    expect(alt?.lastPlayedAt).toEqual(new Date(Date.UTC(2026, 11, 3)))
   })
 
   it('orders lineup variants with Best Five first and the rest by games played', () => {
@@ -223,6 +225,11 @@ describe('what the stack has done together', () => {
     expect(stackMilestonesFor({ games: 7, wins: 4, bestRun: 3 })).toEqual({
       earned: ['5 games together', '3 wins together', '3 wins in a row'],
       next: '7 of 10 games together',
+    })
+
+    expect(stackMilestonesFor({ games: 2, wins: 1, bestRun: 1 })).toEqual({
+      earned: ['First win together'],
+      next: '2 of 5 games together',
     })
 
     expect(stackMilestonesFor({ games: 2, wins: 0, bestRun: 0 })).toEqual({
