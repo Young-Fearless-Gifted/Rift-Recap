@@ -45,14 +45,28 @@ export async function squadAppearances(guildId: string): Promise<SquadAppearance
       matchId: { in: squadGames.map((game) => game.matchId) },
       puuid: { in: members.map((member) => member.puuid) },
     },
-    select: { matchId: true, puuid: true, teamId: true, win: true, score: true, champion: true },
+    select: {
+      matchId: true, puuid: true, teamId: true, win: true, score: true, champion: true,
+      kills: true, deaths: true, assists: true,
+      objectiveTakedowns: true, visionScore: true, isMvp: true,
+    },
   })
+
+  // When each game was and how long it ran: the order a win streak is counted
+  // in, and the hours the stack has spent together.
+  const matches = await prisma.match.findMany({
+    where: { matchId: { in: squadGames.map((game) => game.matchId) } },
+    select: { matchId: true, startedAt: true, durationS: true },
+  })
+  const timing = new Map(matches.map((match) => [match.matchId, match]))
 
   const squadByMatch = new Map(squadGames.map((game) => [game.matchId, game]))
 
   return performances.flatMap((performance) => {
     const squadGame = squadByMatch.get(performance.matchId)
     if (!squadGame || squadGame.teamId !== performance.teamId) return []
+
+    const match = timing.get(performance.matchId)
 
     return [
       {
@@ -62,6 +76,14 @@ export async function squadAppearances(guildId: string): Promise<SquadAppearance
         score: performance.score,
         isFullSquad: squadGame.isFullSquad,
         champion: performance.champion,
+        kills: performance.kills,
+        deaths: performance.deaths,
+        assists: performance.assists,
+        objectiveTakedowns: performance.objectiveTakedowns,
+        visionScore: performance.visionScore,
+        isMvp: performance.isMvp,
+        startedAt: match?.startedAt,
+        durationS: match?.durationS,
       },
     ]
   })

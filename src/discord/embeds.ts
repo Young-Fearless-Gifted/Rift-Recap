@@ -290,10 +290,28 @@ export interface StackView {
     readonly wins: number
     readonly losses: number
     readonly avgScore: number
+    /** What each of them plays most as a five, lined up with `names`. */
+    readonly champions: readonly (string | null)[]
+    /** False when they are simply the most-played five, not the best. */
+    readonly crowned: boolean
   } | null
   readonly minGamesToCrown: number
-  /** Caster call for the Best Five, when one is crowned. */
+  /** Caster call for the lineup, crowned or not. */
   readonly casterLine: string | null
+
+  /** What the stack has done together — never a per-player number. */
+  readonly totals?: {
+    readonly kills: number
+    readonly deaths: number
+    readonly assists: number
+    readonly objectives: number
+    readonly vision: number
+    readonly hours: number
+  }
+  readonly bestRun?: number
+  readonly bestNight?: { readonly avgScore: number; readonly win: boolean; readonly at: Date | null } | null
+  /** Members with at least one Full Squad MVP, most first. */
+  readonly mvps?: readonly { readonly gameName: string; readonly mvps: number }[]
 }
 
 /** The Full Squad picture: 5-stack record, average team score, Best Five. */

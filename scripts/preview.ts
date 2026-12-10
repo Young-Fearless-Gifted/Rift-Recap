@@ -224,19 +224,29 @@ const duoDetailView = (): DuoDetailView => ({
 })
 
 const stackView = (): StackView => ({
-  games: 5,
-  wins: 3,
-  losses: 2,
+  games: 9,
+  wins: 5,
+  losses: 4,
   avgScore: 6.2,
   bestFive: {
     names: ['bibi', 'fumu', 'notkael', 'mimumashin', 'Graupel'],
-    games: 5,
-    wins: 3,
-    losses: 2,
+    games: 7,
+    wins: 4,
+    losses: 3,
     avgScore: 6.2,
+    champions: ['Graves', 'Rengar', 'Aphelios', 'Fiora', 'MonkeyKing'],
+    crowned: true,
   },
   minGamesToCrown: 3,
-  casterLine: 'That is the Best Five: bibi, fumu, notkael, mimumashin, Graupel at 3W 2L.',
+  casterLine: 'Nobody has an answer for this five. 4W 3L together.',
+  totals: { kills: 251, deaths: 270, assists: 406, objectives: 108, vision: 1675, hours: 5.0 },
+  bestRun: 3,
+  bestNight: { avgScore: 7.4, win: true, at: new Date('2026-12-04T02:11:00Z') },
+  mvps: [
+    { gameName: 'mimumashin', mvps: 3 },
+    { gameName: 'bibi', mvps: 2 },
+    { gameName: 'fumu', mvps: 1 },
+  ],
 })
 
 const leaderboardView = (): LeaderboardView => ({
@@ -295,7 +305,7 @@ for (const [name, view] of Object.entries(alertViews())) {
 await json('rate.container', (await rateContainer(rateView())).toJSON())
 await json('duo-board.container', duoBoardContainer(duoBoardView()).toJSON())
 await json('duo-detail.container', (await duoDetailContainer(duoDetailView())).toJSON())
-await json('stack.container', stackContainer(stackView()).toJSON())
+await json('stack.container', (await stackContainer(stackView())).toJSON())
 await json('leaderboard.container', leaderboardContainer(leaderboardView()).toJSON())
 await json('records.container', recordsContainer(recordsView()).toJSON())
 await json('squad-table.embed', squadTableEmbed(squadTableView()).toJSON())
@@ -344,7 +354,7 @@ if (shouldPost) {
     kind: 'container',
     container: await duoDetailContainer(duoDetailView()),
   })
-  await post(BOT_TEST_CHANNEL, { kind: 'container', container: stackContainer(stackView()) })
+  await post(BOT_TEST_CHANNEL, { kind: 'container', container: await stackContainer(stackView()) })
   await post(BOT_TEST_CHANNEL, { kind: 'container', container: leaderboardContainer(leaderboardView()) })
   await post(BOT_TEST_CHANNEL, { kind: 'container', container: recordsContainer(recordsView()) })
 

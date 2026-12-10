@@ -324,6 +324,21 @@ so `npm run typecheck` and `npm test` pass as the project fills out.
   Every tracked player is instantly owed the rows they already earned, and without the
   backfill the next game each of them plays announces the lot. The script writes the rows
   and posts nothing, which is the whole point: a written milestone never fires again.
+- **The no-worst cut applies to lineups too, not just pairs.** `listedDuos` keeps pairs
+  at or above an even record because "the bottom of a sorted list reads as a callout";
+  `bestFive` was missing that filter and crowned a **3W 4L** lineup "Best Five" in a live
+  channel — five people named and their worst number called their best. A lineup below
+  even is now shown as **The Lineup**, uncrowned, with its own caster family
+  (`STACK_LINEUP`). Any new "best X" picker needs the same cut.
+- **A caster line must not list what the card already prints.** `BEST_FIVE` interpolated
+  `{lineup}` directly under the line that printed those same five names, so it read
+  "When it is a, b, c, d, e, it is 3W 4L." — the template reading itself out loud. Caster
+  lines take the *fact*, not the roster.
+- **`/stack` leads with what they did together, not with the record.** Hours, combined
+  K/D/A, objectives and vision come before W/L, because a stack with a losing week has
+  still spent five hours in the same lobby and that is the part worth reading. The
+  five champion portraits are a `MediaGalleryBuilder` — a `SectionBuilder` carries one
+  thumbnail, so a gallery is the only way to show a lineup of five at once.
 - **The hall of fame holds ten records, of two kinds.** Seven are the best single game
   anyone has had (score, kills, assists, damage, vision, CS/min, objectives); three are
   career totals that only climb (`MOST_GAMES`, `MOST_MVPS`, `LONGEST_WIN_STREAK`).

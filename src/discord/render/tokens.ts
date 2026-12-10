@@ -133,6 +133,10 @@ export const ROLE_LABELS: Record<string, string> = {
   UTILITY: 'Support',
 }
 
+/** "Dec 4" — a date a person reads, not a timestamp. */
+export const monthDay = (date: Date): string =>
+  date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
+
 export const roleLabel = (role: string | null | undefined): string | null =>
   role ? (ROLE_LABELS[role] ?? role) : null
 

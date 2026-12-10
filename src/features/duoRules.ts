@@ -18,6 +18,19 @@ export interface SquadAppearance {
   readonly isFullSquad: boolean
   /** What they played that game, for the pair's portraits. */
   readonly champion: string
+
+  /* The rest describes the game itself, for the Full Squad totals. Optional
+     so the duo fixtures, which care only about who won, stay readable. */
+  readonly kills?: number
+  readonly deaths?: number
+  readonly assists?: number
+  readonly objectiveTakedowns?: number
+  readonly visionScore?: number
+  readonly isMvp?: boolean
+  /** When the game started — the order a win streak is counted in. */
+  readonly startedAt?: Date
+  /** Game length, for hours spent together. */
+  readonly durationS?: number
 }
 
 export interface DuoRecord {
@@ -48,13 +61,52 @@ export interface LineupRecord {
   readonly avgScore: number
 }
 
+/** What the stack has done together, added up. Never per player. */
+export interface StackTotals {
+  readonly kills: number
+  readonly deaths: number
+  readonly assists: number
+  readonly objectives: number
+  readonly vision: number
+  /** Hours of game time with the whole stack on one team. */
+  readonly hours: number
+}
+
+/** The stack's best game together, by every member's score averaged. */
+export interface BestNight {
+  readonly matchId: string
+  readonly avgScore: number
+  readonly win: boolean
+  readonly at: Date | null
+}
+
+/** How often each member took MVP in Full Squad games. */
+export interface StackMvp {
+  readonly puuid: string
+  readonly mvps: number
+}
+
 export interface StackSummary {
   readonly games: number
   readonly wins: number
   readonly losses: number
   /** Mean score across every player in every Full Squad game. */
   readonly avgScore: number
-  readonly bestFive: LineupRecord | null
+  /**
+   * The lineup that plays together most, with the games they have.
+   *
+   * `crowned` says whether it earned the Best Five crown. A lineup that plays
+   * most is not thereby the best one, and calling a losing record "best"
+   * reads as a dig at the five people named — see `listedDuos`.
+   */
+  readonly lineup: LineupRecord | null
+  readonly crowned: boolean
+  readonly totals: StackTotals
+  /** Longest run of wins with the stack together. */
+  readonly bestRun: number
+  readonly bestNight: BestNight | null
+  /** Members with at least one Full Squad MVP, most first. */
+  readonly mvps: readonly StackMvp[]
 }
 
 /** A pair needs this many games together before it can be crowned best duo. */
@@ -229,14 +281,119 @@ export function lineupRecordsFrom(appearances: readonly SquadAppearance[]): Line
   }))
 }
 
-/** The lineup of five with the best record, once one has enough games. */
+/**
+ * The lineup of five with the best record, once one has enough games.
+ *
+ * At or above an even record only, exactly like `listedDuos`. Crowning a
+ * losing lineup "Best Five" names five people and calls their worst number
+ * their best, which is the callout this bot does not do. With one lineup and
+ * a losing record there is simply no Best Five yet, and `stackSummaryFrom`
+ * shows the lineup without the crown instead.
+ */
 export function bestFive(records: readonly LineupRecord[]): LineupRecord | null {
   return (
     [...records]
-      .filter((record) => record.games >= MIN_LINEUP_GAMES)
+      .filter((record) => record.games >= MIN_LINEUP_GAMES && record.wins >= record.losses)
       .sort((a, b) => winRate(b) - winRate(a) || b.games - a.games || b.avgScore - a.avgScore)[0] ??
     null
   )
+}
+
+/**
+ * What each member of a lineup plays most *in their games as that five*,
+ * lined up with the puuids given. Most-played, like a duo's portraits: one
+ * off-role game should not become the face of the stack.
+ */
+export function lineupChampions(
+  appearances: readonly SquadAppearance[],
+  puuids: readonly string[],
+): (string | null)[] {
+  const counts = new Map<string, Map<string, number>>()
+  for (const appearance of appearances) {
+    const perPlayer = counts.get(appearance.puuid) ?? new Map<string, number>()
+    perPlayer.set(appearance.champion, (perPlayer.get(appearance.champion) ?? 0) + 1)
+    counts.set(appearance.puuid, perPlayer)
+  }
+
+  return puuids.map((puuid) => favourite(counts.get(puuid) ?? new Map()))
+}
+
+/** The lineup that has played together most — crowned or not. */
+export function mostPlayedLineup(records: readonly LineupRecord[]): LineupRecord | null {
+  return (
+    [...records].sort((a, b) => b.games - a.games || b.avgScore - a.avgScore)[0] ?? null
+  )
+}
+
+/** Everything the stack has racked up together. */
+export function stackTotals(appearances: readonly SquadAppearance[]): StackTotals {
+  const add = (pick: (a: SquadAppearance) => number | undefined): number =>
+    appearances.reduce((sum, appearance) => sum + (pick(appearance) ?? 0), 0)
+
+  // Game length is a property of the match, not of each player in it, so it
+  // is counted once per match rather than once per appearance.
+  const seen = new Map<string, number>()
+  for (const appearance of appearances) {
+    if (!seen.has(appearance.matchId)) seen.set(appearance.matchId, appearance.durationS ?? 0)
+  }
+  const seconds = [...seen.values()].reduce((sum, value) => sum + value, 0)
+
+  return {
+    kills: add((a) => a.kills),
+    deaths: add((a) => a.deaths),
+    assists: add((a) => a.assists),
+    objectives: add((a) => a.objectiveTakedowns),
+    vision: add((a) => a.visionScore),
+    hours: seconds / 3_600,
+  }
+}
+
+/** The longest run of wins, oldest game first. */
+export function bestRun(appearances: readonly SquadAppearance[]): number {
+  const games = [...byMatch(appearances).entries()]
+    .map(([matchId, rows]) => ({
+      matchId,
+      win: rows[0]?.win ?? false,
+      at: rows[0]?.startedAt?.getTime() ?? 0,
+    }))
+    .sort((a, b) => a.at - b.at || a.matchId.localeCompare(b.matchId))
+
+  let run = 0
+  let best = 0
+  for (const game of games) {
+    run = game.win ? run + 1 : 0
+    best = Math.max(best, run)
+  }
+  return best
+}
+
+/** The stack's best game together, by everyone's score averaged. */
+export function bestNight(appearances: readonly SquadAppearance[]): BestNight | null {
+  const games = [...byMatch(appearances).entries()].map(([matchId, rows]) => ({
+    matchId,
+    avgScore: rows.reduce((sum, row) => sum + row.score, 0) / rows.length,
+    win: rows[0]?.win ?? false,
+    at: rows[0]?.startedAt ?? null,
+  }))
+
+  return games.sort((a, b) => b.avgScore - a.avgScore || a.matchId.localeCompare(b.matchId))[0] ?? null
+}
+
+/**
+ * Full Squad MVPs per player, most first.
+ *
+ * Everyone listed has at least one, so this is a spread of credit and not a
+ * ranking with a bottom: a member with none is simply absent.
+ */
+export function stackMvps(appearances: readonly SquadAppearance[]): StackMvp[] {
+  const counts = new Map<string, number>()
+  for (const appearance of appearances) {
+    if (appearance.isMvp) counts.set(appearance.puuid, (counts.get(appearance.puuid) ?? 0) + 1)
+  }
+
+  return [...counts.entries()]
+    .map(([puuid, mvps]) => ({ puuid, mvps }))
+    .sort((a, b) => b.mvps - a.mvps || a.puuid.localeCompare(b.puuid))
 }
 
 /** The whole Full Squad picture for `/stack`. */
@@ -248,11 +405,18 @@ export function stackSummaryFrom(appearances: readonly SquadAppearance[]): Stack
   const wins = lineups.reduce((sum, lineup) => sum + lineup.wins, 0)
   const scoreTotal = fullSquad.reduce((sum, appearance) => sum + appearance.score, 0)
 
+  const crowned = bestFive(lineups)
+
   return {
     games,
     wins,
     losses: games - wins,
     avgScore: fullSquad.length === 0 ? 0 : scoreTotal / fullSquad.length,
-    bestFive: bestFive(lineups),
+    lineup: crowned ?? mostPlayedLineup(lineups),
+    crowned: crowned !== null,
+    totals: stackTotals(fullSquad),
+    bestRun: bestRun(fullSquad),
+    bestNight: bestNight(fullSquad),
+    mvps: stackMvps(fullSquad),
   }
 }

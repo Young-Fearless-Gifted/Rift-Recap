@@ -17,6 +17,7 @@ export type LineEvent =
   | 'FULL_SQUAD_LOSS'
   | 'DUO_CROWN'
   | 'BEST_FIVE'
+  | 'STACK_LINEUP'
   | 'PENTAKILL'
   | 'QUADRAKILL'
   | 'RANK_UP'
@@ -65,10 +66,23 @@ export const LINES: Record<LineEvent, readonly string[]> = {
     'Nobody pairs up like {duo}. {record} together and counting.',
     '{duo} have the chemistry. {record} side by side.',
   ],
+  /*
+   * The names are printed on the line directly above these, so a line that
+   * lists them again is the template reading itself out loud — which is what
+   * "When it is a, b, c, d, e, it is 3W 4L. That is the Best Five." was.
+   * Say the one thing worth knowing instead.
+   */
   BEST_FIVE: [
-    'Best Five: {lineup}. {record} with all of them on the map.',
-    'The lineup to beat is {lineup} — {record} together.',
-    'When it is {lineup}, it is {record}. That is the Best Five.',
+    'This is the lineup. {record} when all five are on the map.',
+    'Nobody has an answer for this five. {record} together.',
+    '{record} with this group on one team. That is the Best Five.',
+    'When these five queue up, it is {record}. Good luck.',
+  ],
+  /* Same five, no crown: they play together most but have not earned it yet. */
+  STACK_LINEUP: [
+    'The five that keep showing up together. {record} so far.',
+    'This is the group most nights — {record} and still writing it.',
+    'Most-played five in the server. {record} together.',
   ],
   PENTAKILL: [
     'PENTAKILL. {name} on {champ} — all five, one at a time.',

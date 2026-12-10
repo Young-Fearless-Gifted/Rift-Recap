@@ -236,7 +236,8 @@ describe('stack summary', () => {
     expect(summary.wins).toBe(0)
     expect(summary.losses).toBe(0)
     expect(summary.avgScore).toBe(0)
-    expect(summary.bestFive).toBeNull()
+    expect(summary.lineup).toBeNull()
+    expect(summary.crowned).toBe(false)
   })
 
   it('counts only full squad games in the record', () => {

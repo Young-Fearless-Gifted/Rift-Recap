@@ -14,6 +14,8 @@
  */
 import {
   ContainerBuilder,
+  MediaGalleryBuilder,
+  MediaGalleryItemBuilder,
   SectionBuilder,
   SeparatorBuilder,
   SeparatorSpacingSize,
@@ -27,6 +29,7 @@ import {
   duration,
   kda,
   kdaRatio,
+  monthDay,
   pct,
   queueName,
   resultColor,
@@ -526,47 +529,115 @@ export async function duoDetailContainer(view: DuoDetailView): Promise<Container
 }
 
 /** Full Squad: the five-stack record and the Best Five lineup. */
-export function stackContainer(view: StackView): ContainerBuilder {
+export async function stackContainer(view: StackView): Promise<ContainerBuilder> {
   const container = new ContainerBuilder()
     .setAccentColor(COLORS.gold)
     .addTextDisplayComponents(
       text('## 🫂 Full Squad'),
-      text(`-# Games with the whole stack on one team`),
+      text(
+        `-# ${view.games} game${view.games === 1 ? '' : 's'} with the whole stack on one team`,
+      ),
     )
-    .addSeparatorComponents(divider())
 
   if (view.games === 0) {
-    return container.addTextDisplayComponents(
-      text('No full-squad games yet. Get five linked players into one lobby and this fills in.'),
+    return container
+      .addSeparatorComponents(divider())
+      .addTextDisplayComponents(
+        text('No full-squad games yet. Get five linked players into one lobby and this fills in.'),
+      )
+  }
+
+  container.addSeparatorComponents(divider())
+
+  // What they have done together, before any record: with a losing week the
+  // hours and the combined line are the part worth reading.
+  const totals = view.totals
+  if (totals) {
+    const hours =
+      totals.hours >= 1
+        ? `**${totals.hours.toFixed(1)}** hours on the Rift together`
+        : `**${Math.round(totals.hours * 60)}** minutes on the Rift together`
+
+    container.addTextDisplayComponents(
+      text(
+        `${hours}  ·  **${totals.kills}** / **${totals.deaths}** / **${totals.assists}** combined`,
+      ),
+      text(
+        `-# ${totals.objectives.toLocaleString('en-US')} objectives · ` +
+          `${totals.vision.toLocaleString('en-US')} vision score`,
+      ),
     )
   }
 
   container.addTextDisplayComponents(
     text(
-      `**${view.games}** game${view.games === 1 ? '' : 's'}  ·  ` +
-        `${winLoss(view.wins, view.losses)}  ·  ${winRate(view.wins, view.losses)}`,
+      `${winLoss(view.wins, view.losses)}  ·  ${winRate(view.wins, view.losses)}  ·  ` +
+        `\`${scoreBar(view.avgScore)}\` **${score(view.avgScore)}** average team score`,
     ),
-    text(`\`${scoreBar(view.avgScore)}\` **${score(view.avgScore)}** average team score`),
   )
 
-  if (view.bestFive) {
-    const five = view.bestFive
+  const five = view.bestFive
+  if (five) {
+    // One portrait each, in a row. A section carries a single thumbnail, so a
+    // five-man lineup needs a gallery — this is the one card that is about
+    // five champions at once rather than one.
+    const faces = five.champions.filter((champion) => champion !== null)
+    if (faces.length > 0) {
+      const version = await dataDragonVersion()
+      container.addMediaGalleryComponents(
+        new MediaGalleryBuilder().addItems(
+          faces.map((champion) =>
+            new MediaGalleryItemBuilder()
+              .setURL(championIconUrlAt(version, champion))
+              .setDescription(champion),
+          ),
+        ),
+      )
+    }
+
     container
       .addSeparatorComponents(divider())
       .addTextDisplayComponents(
-        text('👑 **Best Five**'),
-        text(five.names.join(' · ')),
         text(
-          `-# ${five.games} games · ${winLoss(five.wins, five.losses)} · ` +
-            `${score(five.avgScore)} average`,
+          five.crowned
+            ? `👑 **Best Five** — ${five.games} of the ${view.games}`
+            : `**The Lineup** — ${five.games} of the ${view.games}`,
         ),
+        text(five.names.join(' · ')),
       )
+
+    const trailer = [
+      view.bestRun !== undefined && view.bestRun > 1 ? `best run ${view.bestRun} straight` : null,
+      view.bestNight
+        ? `best night ${score(view.bestNight.avgScore)} average${
+            view.bestNight.at ? ` on ${monthDay(view.bestNight.at)}` : ''
+          }`
+        : null,
+    ].filter((part) => part !== null)
+
+    if (trailer.length > 0) container.addTextDisplayComponents(text(`-# ${trailer.join(' · ')}`))
     if (view.casterLine) container.addTextDisplayComponents(text(`*${view.casterLine}*`))
   } else {
     container
       .addSeparatorComponents(divider())
       .addTextDisplayComponents(
         text(`-# A lineup needs ${view.minGamesToCrown} games together to be crowned.`),
+      )
+  }
+
+  // Everyone here has at least one, so it spreads credit rather than ranking
+  // the stack: a member with none is absent, not placed last.
+  const mvps = view.mvps ?? []
+  if (mvps.length > 0) {
+    container
+      .addSeparatorComponents(divider())
+      .addTextDisplayComponents(
+        text('🔥 **Who carries the stack**'),
+        text(
+          mvps
+            .map((row) => `${row.gameName} ${row.mvps} MVP${row.mvps === 1 ? '' : 's'}`)
+            .join(' · '),
+        ),
       )
   }
 
