@@ -1,5 +1,7 @@
 import { MessageFlags, SlashCommandBuilder } from 'discord.js'
 import { prisma } from '../../db.ts'
+import { matchSummary } from '../../riot/schemas.ts'
+import { scoreLobby } from '../../matches/scoreLeague.ts'
 import type { BadgeKey } from '../../matches/badges.ts'
 import { replyOptions } from '../poster.ts'
 import { renderRate } from '../render/index.ts'
@@ -57,6 +59,13 @@ export const rate: Command = {
     // Deferred because the container resolves a Data Dragon version first.
     await interaction.deferReply()
 
+    const parsed = matchSummary.safeParse(performance.match.raw)
+    const scored = parsed.success ? scoreLobby(parsed.data).get(performance.puuid) : undefined
+    // A historical row can still hold the original formula's score until rescored.
+    const scoring = scored && Math.abs(scored.score - performance.score) < 1e-6
+      ? scored.breakdown
+      : undefined
+
     const view = {
       gameName: performance.player.gameName,
       tagLine: performance.player.tagLine,
@@ -67,6 +76,7 @@ export const rate: Command = {
       deaths: performance.deaths,
       assists: performance.assists,
       score: performance.score,
+      scoring,
       badge: performance.badge as BadgeKey | 'MVP' | null,
       isMvp: performance.isMvp,
       killParticipation: performance.killParticipation,

@@ -1,7 +1,6 @@
 import { MessageFlags, SlashCommandBuilder } from 'discord.js'
 import { MIN_LINEUP_GAMES, playerNames, squadAppearances } from '../../features/duo.ts'
-import { lineupChampions, stackSummaryFrom } from '../../features/duoRules.ts'
-import { casterLine } from '../caster/lines.ts'
+import { featuredLineupGame, stackSummaryFrom } from '../../features/duoRules.ts'
 import { replyOptions } from '../poster.ts'
 import { renderStack } from '../render/index.ts'
 import type { Command } from './index.ts'
@@ -26,14 +25,13 @@ export const stack: Command = {
 
     const appearances = await squadAppearances(guildId)
     const summary = stackSummaryFrom(appearances)
-    const fullSquad = appearances.filter((appearance) => appearance.isFullSquad)
 
     const roster = summary.lineup?.puuids ?? []
     const names = await playerNames([...roster, ...summary.mvps.map((row) => row.puuid)])
     const named = (puuid: string): string => names.get(puuid) ?? 'Unknown'
 
     const lineup = summary.lineup
-    const record = lineup ? `${lineup.wins}W ${lineup.losses}L` : ''
+    const game = featuredLineupGame(appearances, roster)
 
     const view = {
       games: summary.games,
@@ -47,18 +45,23 @@ export const stack: Command = {
             wins: lineup.wins,
             losses: lineup.losses,
             avgScore: lineup.avgScore,
-            champions: lineupChampions(fullSquad, lineup.puuids),
+            featuredGame: game ? {
+              win: game.win,
+              avgScore: game.avgScore,
+              startedAt: game.startedAt,
+              queueId: game.queueId,
+              players: game.players.map((row) => ({
+                gameName: named(row.puuid),
+                champion: row.champion,
+                role: row.role ?? null,
+              })),
+            } : undefined,
             crowned: summary.crowned,
           }
         : null,
       minGamesToCrown: MIN_LINEUP_GAMES,
-      // Crowned or not changes what there is to say, so it changes the line.
-      casterLine: lineup
-        ? casterLine(summary.crowned ? 'BEST_FIVE' : 'STACK_LINEUP', { record })
-        : null,
       totals: summary.totals,
       bestRun: summary.bestRun,
-      bestNight: summary.bestNight,
       mvps: summary.mvps.map((row) => ({ gameName: named(row.puuid), mvps: row.mvps })),
     }
 

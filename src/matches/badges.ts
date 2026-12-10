@@ -6,7 +6,7 @@ import { creepScore, percentileOf } from './scoreLeague.ts'
  * policy bans shaming players on any performance metric.
  *
  * Badges draw on a slightly wider stat set than the score does: Frontline and
- * Objective Hunter reward things the scoring formula deliberately ignores.
+ * Objective Control reward things the scoring formula deliberately ignores.
  */
 export type BadgeStat =
   | 'damageShare'
@@ -17,12 +17,12 @@ export type BadgeStat =
   | 'csPerMinute'
 
 export const BADGES = {
-  DAMAGE_DEALER: { emoji: '🔥', label: 'Damage Dealer', stat: 'damageShare' },
-  VISION_KING: { emoji: '👁', label: 'Vision King', stat: 'visionScore' },
+  DAMAGE_DEALER: { emoji: '🔥', label: 'Big Damage', stat: 'damageShare' },
+  VISION_KING: { emoji: '👁', label: 'Vision Control', stat: 'visionScore' },
   FRONTLINE: { emoji: '🛡', label: 'Frontline', stat: 'tankiness' },
-  OBJECTIVE_HUNTER: { emoji: '🎯', label: 'Objective Hunter', stat: 'objectives' },
-  PLAYMAKER: { emoji: '🤝', label: 'Playmaker', stat: 'killParticipation' },
-  FARM_LORD: { emoji: '💰', label: 'Farm Lord', stat: 'csPerMinute' },
+  OBJECTIVE_HUNTER: { emoji: '🎯', label: 'Objective Control', stat: 'objectives' },
+  PLAYMAKER: { emoji: '🤝', label: 'In the Fight', stat: 'killParticipation' },
+  FARM_LORD: { emoji: '💰', label: 'Clean Farm', stat: 'csPerMinute' },
 } as const satisfies Record<string, { emoji: string; label: string; stat: BadgeStat }>
 
 export type BadgeKey = keyof typeof BADGES

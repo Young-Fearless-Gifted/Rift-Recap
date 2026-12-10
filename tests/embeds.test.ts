@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { squadReport, type SquadReportView } from '../src/discord/embeds.ts'
+import { highlightAlert, squadReport, stackEmbed, type SquadReportView } from '../src/discord/embeds.ts'
 
 const view = (overrides: Partial<SquadReportView> = {}): SquadReportView => ({
   queueId: 440,
@@ -40,7 +40,6 @@ const view = (overrides: Partial<SquadReportView> = {}): SquadReportView => ({
     },
   ],
   mvpLine: 'fumu takes MVP.',
-  casterLine: 'Squad takes it.',
   ...overrides,
 })
 
@@ -58,16 +57,16 @@ describe('squadReport', () => {
 
   it('switches the heading for a full squad', () => {
     const data = squadReport(view({ isFullSquad: true })).toJSON()
-    expect(data.title).toContain('FULL SQUAD')
+    expect(data.title).toContain('FIVE-STACK')
   })
 
-  it('names a Ranked 5s five-stack THE FIVE, not FULL SQUAD', () => {
+  it('names a Ranked 5s five-stack THE FIVE, not FIVE-STACK', () => {
     // Queue 710 is premade-only, so five linked players is the queue's entry
-    // requirement; calling it FULL SQUAD would celebrate the obvious.
+    // requirement; calling it FIVE-STACK would celebrate the obvious.
     const data = squadReport(view({ queueId: 710, isFullSquad: true })).toJSON()
     expect(data.title).toBe('⚔️ THE FIVE')
     expect(data.author?.name).toBe('Ranked 5s · WIN · 32:34')
-    expect(JSON.stringify(data)).not.toContain('FULL SQUAD')
+    expect(JSON.stringify(data)).not.toContain('FIVE-STACK')
   })
 
   it('still calls a partial Ranked 5s squad a squad', () => {
@@ -101,11 +100,11 @@ describe('squadReport', () => {
     expect(board).toContain('fumu')
     expect(board).toContain('7.3')
     expect(awards).toContain('👑 MVP')
-    expect(awards).toContain('💰 Farm Lord')
+    expect(awards).toContain('💰 Clean Farm')
     expect(board.indexOf('fumu')).toBeLessThan(board.indexOf('ODD EYE CIRCLE'))
   })
 
-  it('opens with the MVP caster line', () => {
+  it('opens with the MVP’s match summary', () => {
     const data = squadReport(view()).toJSON()
     expect(data.description).toContain('fumu takes MVP.')
   })
@@ -127,7 +126,29 @@ describe('squadReport', () => {
 
   it('labels the numbers as per-game performance scores', () => {
     const data = squadReport(view()).toJSON()
-    expect(data.footer?.text).toContain('performance scores for this game')
+    expect(data.footer?.text).toBe('Performance scores for this game')
     expect(data.footer?.text).not.toMatch(/rating|rank|elo|mmr/i)
+  })
+})
+
+describe('post-game copy', () => {
+  it('uses the five-stack title without crowning a most-played lineup', () => {
+    const card = stackEmbed({
+      games: 7, wins: 3, losses: 4, avgScore: 6.2, minGamesToCrown: 3,
+      bestFive: {
+        names: ['a', 'b', 'c', 'd', 'e'], games: 7, wins: 3, losses: 4,
+        avgScore: 6.2, crowned: false,
+      },
+    }).toJSON()
+
+    expect(card.title).toBe('🖐 Five-Stack')
+    expect(card.description).toContain('**Most-Played Lineup** — a, b, c, d, e')
+  })
+
+  it('uses a single line of detail for a multikill alert', () => {
+    const detail = '**bibi** on Ahri · 12 kills that game'
+    const card = highlightAlert({ emoji: '🔥', heading: 'QUADRA KILL', detail }).toJSON()
+    expect(card.title).toBe('🔥 QUADRA KILL')
+    expect(card.description).toBe(detail)
   })
 })

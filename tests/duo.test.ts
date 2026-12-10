@@ -155,6 +155,19 @@ describe('ranking and crowning duos', () => {
     expect(crownedDuo(thin)).toBeNull()
   })
 
+  it('requires an even record or better to crown a duo', () => {
+    const losses = duoRecordsFrom([
+      ...game('m1', true, { a: 6, b: 6 }),
+      ...game('m2', false, { a: 6, b: 6 }),
+      ...game('m3', false, { a: 6, b: 6 }),
+    ])
+    const even = records.filter((pair) => pair.puuids.join('+') === 'c+d')
+
+    expect(crownedDuo(losses)).toBeNull()
+    expect(duoBetween(losses, 'a', 'b')?.losses).toBe(2)
+    expect(crownedDuo([...losses, ...even])?.puuids.join('+')).toBe('c+d')
+  })
+
   it('leaves losing pairs off the public list, so there is no worst duo', () => {
     const withLosing = duoRecordsFrom([
       ...game('m1', true, { a: 7, b: 7 }),

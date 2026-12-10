@@ -51,7 +51,8 @@ npm run db:migrate        # create + apply a migration (dev)
 npm run db:deploy         # apply migrations (prod)
 npm run db:studio         # browse the database
 npm run commands:register # push slash command definitions to Discord
-npm run rescore           # recompute every performance score after a formula change
+npm run rescore           # recompute performance scores and refresh score-based records
+npm run rescore -- --compare # compare stored and current scores without writing
 npm run milestones:backfill # write earned milestones silently, after a ladder change
 npm run roles:baselines   # print ROLE_BASELINES from stored games, to paste into the scorer
 ```
@@ -149,8 +150,8 @@ works end to end.
       its own and posted the report unprompted — a loss, reported entirely positively.
 - [x] **M5 — Duo synergy.** ✅ Verified 2026-12-03: `/duo` and `/stack` registered and
       serving, with both embeds rendered from the 2 real squad games. Pairs come from every 2-combination inside a squad game, counting
-      only players on the squad's own team. A pair needs 3 games together to be crowned, and
-      pairs below an even record are counted but never listed — there is no worst duo.
+      only players on the squad's own team. A pair needs 3 games together and at
+      least an even record to be crowned. Pairs below even are counted but never listed — there is no worst duo.
       Full Squad got its first live data 2026-12-04: 5 full-squad games in the second
       server, enough to crown a Best Five.
 - [x] **M6 — Highlights, records, milestones.** ✅ Verified 2026-12-03: 103 tests. Backfill
@@ -177,7 +178,10 @@ works end to end.
       last game ends. Keep it below `POST_FRESHNESS_MS` or recaps stop posting entirely —
       a test pins that. Needed one additive column
       (`guilds.awards_posted_at`) — still 11 tables.
-      `/leaderboard` now spotlights one standalone performance from the last seven days.
+      `/leaderboard` shows one leader per stat from ranked games played together
+      in the last seven days. It displays MVPs, vision score, CS/min and assists.
+      `/spotlight` shows Game of the Week with the champion portrait. The weekly
+      awards use the same picker for their Game of the Week row.
       `/squad` shows tracked ranked games ordered by games played.
 - [ ] **M8 — Deploy.** Running 24/7 on Railway with the personal key.
       Repo is deploy-ready and the whole path was verified locally against a real
@@ -216,18 +220,19 @@ src/matches/backfill.ts       catch a newly linked player up, posting nothing
 src/matches/performances.ts   score a stored match, write performances rows
 src/matches/processMatch.ts   squad detection, report assembly, posting
 src/matches/squad.ts          pure squad rules: tracked queues, sizes, post freshness
-src/matches/scoreLeague.ts    percentile scoring, ROLE_WEIGHTS, ROLE_BASELINES
+src/matches/scoreLeague.ts    role-weighted performance score and category breakdown
+src/matches/scoringContext.ts post-game phase scores and champion reference quartiles
 src/matches/scoreTft.ts       placement-based scoring
 src/matches/badges.ts         MVP + badge assignment
 src/features/awards.ts        weekly awards: compute + Sunday post
 src/features/awardRules.ts    pure award pickers, ladder points, the Sunday gate
-src/features/season.ts        /squad totals and /leaderboard weekly game spotlight
+src/features/season.ts        /squad totals and /spotlight weekly game
 src/features/alerts.ts        post-match orchestrator: highlights, records, milestones
 src/features/alertRules.ts    pure rules: rank order, multikills, records, milestone ladders
 src/features/highlights.ts    pentakill/quadrakill + rank-up alerts
 src/features/records.ts       server hall of fame, write-before-announce
 src/features/milestones.ts    one-time milestones, write-before-announce
-src/features/rank.ts          rank snapshots + promotion detection (the only extra Riot call)
+src/features/rank.ts          rank snapshots + promotion detection
 src/features/duo.ts           duo + Full Squad queries over squad_games
 src/features/duoRules.ts      pure pair/lineup math: crowning, the no-worst-duo cut
 src/sessions/sessions.ts      session grouping, recaps, stale-recap guard
@@ -236,7 +241,6 @@ src/discord/client.ts         the Discord client (Guilds intent only)
 src/discord/health.ts         event-loop lag, gateway drops, interaction age
 src/discord/permissions.ts    pure: what posting needs + the matching invite
 src/discord/commands/         one file per slash command, registered in index.ts
-src/discord/caster/lines.ts   hype-caster templates, random pick
 src/discord/embeds.ts         reports, alerts, recaps (renderer one: embeds)
 src/discord/render/tokens.ts  pure: colour, formatting, queue names, champion keys
 src/discord/render/champions.ts Data Dragon version + portrait URLs and bytes
@@ -250,7 +254,7 @@ scripts/backfillMilestones.ts write earned milestone rows silently, after a ladd
 scripts/roleBaselines.ts      print ROLE_BASELINES from every stored game
 scripts/testPost.ts           post one stored game's report, to check the Discord path
 scripts/preview.ts            render every surface in all three styles, no database
-tests/                        limiter, heap, scoring, badges, caster, embeds,
+tests/                        limiter, heap, scoring, badges, embeds,
                               squad + duo + alert + session + award rules
 tests/fakeClock.ts            controllable clock for limiter tests (not a test file)
 tests/factories.ts            participant/match builders for scoring tests
@@ -280,8 +284,16 @@ so `npm run typecheck` and `npm test` pass as the project fills out.
   slow cadence while they are most likely to queue again.
 - **Only `/link` and the poller may call Riot.** Every slash command reads Postgres, so
   commands answer instantly. If a new command needs a Riot call, that's a design smell.
-- **Dedup before fetching.** Check `matches` for the match ID first, so a 5-stack game costs
-  one match request, not five.
+- **Dedup before fetching.** Check `matches` for the match ID first, so a 5-stack game
+  normally costs one match request and one timeline request.
+- **Scoring uses completed games.** One Match-V5 timeline request per newly ingested
+  ranked game supplies gold and XP pace at five-minute checkpoints. The compact phase
+  scores and champion references are stored in `matches.raw.riftRecapScoring`; a
+  missing timeline, incomplete phase, or older stored game uses the available summary
+  stats. Reference samples use prior games in the same ranked queue, champion and role
+  over 90 days, with a minimum of 24 performances from at least three linked players.
+  They are stored with the scored match so a rescore has the same context. `/rate`
+  reads only Postgres and explains the stored score when the inputs reproduce it.
 - **Rate limits are per routing value.** Keep a separate window pair for each (`americas`
   for account/match, `na1` for league). A personal key allows 20 req/s and 100 req/2min.
   On a 429, read `Retry-After` and pause only that routing value.
@@ -309,7 +321,7 @@ so `npm run typecheck` and `npm test` pass as the project fills out.
   solo and flex, and `RANKED_QUEUES` in `src/features/rank.ts` must list it or `/profile`,
   rank-up alerts and Biggest Climb silently ignore it. Because the queue is premade-only, a
   five-stack there is the entry requirement rather than an achievement, so its report is
-  titled `THE FIVE` instead of borrowing `FULL SQUAD`.
+  titled `THE FIVE` instead of `FIVE-STACK`.
 - **An untracked queue leaves no trace.** `ingest.ts` drops a game whose `queueId` is not in
   `TRACKED_QUEUE_IDS` before storing it, logging at `debug`. Nineteen Ranked 5s games were
   invisible this way until 2026-12-04. When a new queue appears, check for it with
@@ -321,11 +333,8 @@ so `npm run typecheck` and `npm test` pass as the project fills out.
   report's dedup check. After a restart, confirm with `pgrep -fl "tsx watch .*src/index.ts"`.
 - **Store `matches.raw` always.** Re-scoring old games after a formula tweak must stay a
   one-script job.
-- **A milestone has two forms and they are not interchangeable.** `milestoneLabel` is the
-  heading a card shows ("Won on 5 champions"); `milestoneAnnouncement` is the lowercase
-  noun phrase a caster line drops mid-sentence ("a 5-champion pool"). Feeding the first
-  into the second produced "bibi hits Won on 5 champions" in a live channel. A test pins
-  every phrase as lower case and punctuation-free.
+- **A milestone alert uses the same label as the profile.** Put the player’s name
+  beside the label, for example “bibi · Won on 5 champions.”
 - **A milestone is a rung on a ladder, never one-per-subject.** The first design gave a
   milestone for the first win on each champion; after one week of real play a profile
   carried 22 of them and climbing, which is not a milestone, it is a changelog.
@@ -342,24 +351,21 @@ so `npm run typecheck` and `npm test` pass as the project fills out.
   at or above an even record because "the bottom of a sorted list reads as a callout";
   `bestFive` was missing that filter and crowned a **3W 4L** lineup "Best Five" in a live
   channel — five people named and their worst number called their best. A lineup below
-  even is now shown as **The Lineup**, uncrowned, with its own caster family
-  (`STACK_LINEUP`). Any new "best X" picker needs the same cut.
-- **A caster line must not list what the card already prints.** `BEST_FIVE` interpolated
-  `{lineup}` directly under the line that printed those same five names, so it read
-  "When it is a, b, c, d, e, it is 3W 4L." — the template reading itself out loud. Caster
-  lines take the *fact*, not the roster.
+  even is shown as **Most-Played Lineup**, uncrowned. Any new "best X" picker
+  needs the same cut.
+- **Post-match copy reports the play or result directly.** Use a concrete fact when
+  there is one to add. The card can carry the result and stats on its own.
 - **`/stack` leads with what they did together, not with the record.** Hours, combined
   K/D/A, objectives and vision come before W/L, because a stack with a losing week has
   still spent five hours in the same lobby and that is the part worth reading. The
   five champion portraits are **one composed PNG**, not five gallery items: Discord
-  gives no size control over a media gallery and lays five items out as two large tiles
-  over three, filling the card. `render/strip.ts` draws them as a centred row on a wide,
-  short canvas (1000×134) with satori, so Discord's scale-to-width makes the icons small
-  and keeps them on one line. It is the one place the container renderer fetches bytes —
-  satori cannot lay out a remote image — and both the portraits and the composed strip
-  are cached, so a repeated `/stack` draws nothing. A failed strip falls back to the
-  plain gallery rather than losing the portraits, and `Post` carries `files` so the
-  `attachment://` the container references travels with the message.
+  gives no size control over individual media gallery tiles. `render/strip.ts`
+  draws the featured five’s best-scoring win as one horizontal row ordered from Top
+  on the left to Support on the right, with the player’s name and role below each
+  portrait. When those five have no wins, the strip shows their latest shared match.
+  The same match supplies the role, champion and date. The strip cache
+  includes the rendered names and roles. If the strip fails, the gallery and text
+  still show the match lineup, and `Post.files` carries the PNG when available.
 - **The hall of fame holds ten records, of two kinds.** Seven are the best single game
   anyone has had (score, kills, assists, damage, vision, CS/min, objectives); three are
   career totals that only climb (`MOST_GAMES`, `MOST_MVPS`, `LONGEST_WIN_STREAK`).

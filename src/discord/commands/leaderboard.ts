@@ -1,14 +1,13 @@
 import { MessageFlags, SlashCommandBuilder } from 'discord.js'
-import { weeklySpotlight } from '../../features/season.ts'
+import { playerNames, weeklySquadLeaders } from '../../features/duo.ts'
 import { replyOptions } from '../poster.ts'
 import { renderLeaderboard } from '../render/index.ts'
 import type { Command } from './index.ts'
 
-/** The highest single-game performance score in the last seven days. */
 export const leaderboard: Command = {
   data: new SlashCommandBuilder()
     .setName('leaderboard')
-    .setDescription('Spotlight a standout game from the last seven days'),
+    .setDescription('Weekly stat leaders from ranked games played together'),
 
   async execute(interaction) {
     const guildId = interaction.guildId
@@ -21,9 +20,13 @@ export const leaderboard: Command = {
     }
 
     await interaction.deferReply()
-    const game = await weeklySpotlight(guildId)
-    const view = game ? { ...game, ...game.match, gameName: game.player.gameName } : null
+    const leaders = await weeklySquadLeaders(guildId)
+    const names = await playerNames(leaders.map((leader) => leader.puuid))
+    const rows = leaders.map(({ puuid, ...leader }) => ({
+      ...leader,
+      gameName: names.get(puuid) ?? 'Unknown',
+    }))
 
-    await interaction.editReply(replyOptions(await renderLeaderboard(view)))
+    await interaction.editReply(replyOptions(await renderLeaderboard({ rows })))
   },
 }

@@ -23,7 +23,7 @@ const {
   squadTableContainer,
   squadReportContainer,
   sessionRecapContainer,
-  leaderboardContainer,
+  spotlightContainer,
   recordsContainer,
   duoBoardContainer,
   profileContainer,
@@ -91,7 +91,7 @@ describe('the 40-component budget', () => {
         queueId: 440, win: true, durationS: 2_100, isFullSquad: true,
         teamKills: 44, teamDeaths: 21, teamAssists: 70,
         dragons: 4, barons: 2, towers: 11, heralds: 2,
-        casterLine: 'What a game.', mvpLine: 'player0 took it over.',
+        mvpLine: 'MVP · player0 went 6/2/10 on Ahri',
         members: [0, 1, 2, 3, 4].map(member),
       }),
       sessionRecapContainer({
@@ -102,17 +102,17 @@ describe('the 40-component budget', () => {
           avgScore: 6.1, mvps: 2, isCarry: n === 0,
         })),
       }),
-      leaderboardContainer({
+      spotlightContainer({
         gameName: 'player0', champion: 'Ahri', queueId: 440, startedAt: new Date(),
         role: 'MIDDLE', score: 9.2, kills: 14, assists: 8, visionScore: 25, objectiveTakedowns: 4,
-      }),
+      }, 'https://ddragon.leagueoflegends.com/cdn/16.24.1/img/champion/Ahri.png'),
       recordsContainer({
         rows: Array.from({ length: 10 }, (_, n) => ({
           label: `Record ${n}`, gameName: `player${n}`, value: '123', setAt: new Date(),
         })),
       }),
       duoBoardContainer({
-        minGamesToCrown: 3, casterLine: 'Unstoppable.',
+        minGamesToCrown: 3,
         crowned: { nameA: 'a', nameB: 'b', games: 12, wins: 9, losses: 3, avgScore: 7.1 },
         pairs: Array.from({ length: 15 }, (_, n) => ({
           nameA: `a${n}`, nameB: `b${n}`, games: 5, wins: 3, losses: 2, avgScore: 6,
@@ -120,14 +120,23 @@ describe('the 40-component budget', () => {
       }),
       await stackContainer({
         games: 9, wins: 5, losses: 4, avgScore: 6.2, minGamesToCrown: 3,
-        casterLine: 'This is the lineup.',
         bestFive: {
           names: ['a', 'b', 'c', 'd', 'e'], games: 7, wins: 4, losses: 3, avgScore: 6.2,
-          champions: ['Graves', 'Rengar', 'Aphelios', 'Fiora', 'MonkeyKing'], crowned: true,
+          featuredGame: {
+            win: true, avgScore: 7.4,
+            queueId: 710, startedAt: new Date(),
+            players: [
+              { gameName: 'e', champion: 'Fiora', role: 'TOP' },
+              { gameName: 'd', champion: 'MonkeyKing', role: 'JUNGLE' },
+              { gameName: 'c', champion: 'Ezreal', role: 'MIDDLE' },
+              { gameName: 'b', champion: 'Graves', role: 'BOTTOM' },
+              { gameName: 'a', champion: 'Rengar', role: 'UTILITY' },
+            ],
+          },
+          crowned: true,
         },
         totals: { kills: 251, deaths: 270, assists: 406, objectives: 108, vision: 1675, hours: 5 },
         bestRun: 3,
-        bestNight: { avgScore: 7.4, win: true, at: new Date() },
         mvps: Array.from({ length: 6 }, (_, n) => ({ gameName: `player${n}`, mvps: 6 - n })),
       }),
       await profileContainer({
@@ -140,7 +149,7 @@ describe('the 40-component budget', () => {
           { queue: 'Ranked 5s', rank: 'Bronze III', lp: 80 },
         ],
         badges: Array.from({ length: 8 }, (_, n) => ({ emoji: '🎯', label: `Badge ${n}`, count: n })),
-        milestones: ['100 tracked games', '10 MVPs', 'Won on 20 champions'],
+        milestones: ['100 ranked games', '10 MVPs', 'Won on 20 champions'],
       }),
     ]
 

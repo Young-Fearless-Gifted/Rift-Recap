@@ -5,12 +5,15 @@
  * call Riot. The arithmetic lives in `duoRules.ts` so it can be tested.
  */
 import { prisma } from '../db.ts'
+import { WEEK_MS } from './season.ts'
 import {
   duoRecordsFrom,
   stackSummaryFrom,
+  weeklySquadLeadersFrom,
   type DuoRecord,
   type SquadAppearance,
   type StackSummary,
+  type WeeklySquadLeader,
 } from './duoRules.ts'
 
 export * from './duoRules.ts'
@@ -27,10 +30,19 @@ export * from './duoRules.ts'
  *   each of them, and counting both would invent a duo that never played
  *   together.
  */
-export async function squadAppearances(guildId: string): Promise<SquadAppearance[]> {
+export async function squadAppearances(
+  guildId: string,
+  window?: { readonly since: Date; readonly until: Date },
+): Promise<SquadAppearance[]> {
   const squadGames = await prisma.squadGame.findMany({
-    where: { guildId },
-    select: { matchId: true, teamId: true, isFullSquad: true },
+    where: {
+      guildId,
+      ...(window ? { match: { startedAt: { gte: window.since, lte: window.until } } } : {}),
+    },
+    select: {
+      matchId: true, teamId: true, isFullSquad: true,
+      match: { select: { startedAt: true, durationS: true, queueId: true } },
+    },
   })
   if (squadGames.length === 0) return []
 
@@ -46,19 +58,11 @@ export async function squadAppearances(guildId: string): Promise<SquadAppearance
       puuid: { in: members.map((member) => member.puuid) },
     },
     select: {
-      matchId: true, puuid: true, teamId: true, win: true, score: true, champion: true,
+      matchId: true, puuid: true, teamId: true, win: true, score: true, champion: true, role: true,
       kills: true, deaths: true, assists: true,
-      objectiveTakedowns: true, visionScore: true, isMvp: true,
+      objectiveTakedowns: true, visionScore: true, csPerMinute: true, isMvp: true,
     },
   })
-
-  // When each game was and how long it ran: the order a win streak is counted
-  // in, and the hours the stack has spent together.
-  const matches = await prisma.match.findMany({
-    where: { matchId: { in: squadGames.map((game) => game.matchId) } },
-    select: { matchId: true, startedAt: true, durationS: true },
-  })
-  const timing = new Map(matches.map((match) => [match.matchId, match]))
 
   const squadByMatch = new Map(squadGames.map((game) => [game.matchId, game]))
 
@@ -66,7 +70,7 @@ export async function squadAppearances(guildId: string): Promise<SquadAppearance
     const squadGame = squadByMatch.get(performance.matchId)
     if (!squadGame || squadGame.teamId !== performance.teamId) return []
 
-    const match = timing.get(performance.matchId)
+    const { match } = squadGame
 
     return [
       {
@@ -76,14 +80,17 @@ export async function squadAppearances(guildId: string): Promise<SquadAppearance
         score: performance.score,
         isFullSquad: squadGame.isFullSquad,
         champion: performance.champion,
+        role: performance.role,
         kills: performance.kills,
         deaths: performance.deaths,
         assists: performance.assists,
         objectiveTakedowns: performance.objectiveTakedowns,
         visionScore: performance.visionScore,
         isMvp: performance.isMvp,
-        startedAt: match?.startedAt,
-        durationS: match?.durationS,
+        csPerMinute: performance.csPerMinute,
+        queueId: match.queueId,
+        startedAt: match.startedAt,
+        durationS: match.durationS,
       },
     ]
   })
@@ -95,6 +102,14 @@ export async function duoRecords(guildId: string): Promise<DuoRecord[]> {
 
 export async function stackSummary(guildId: string): Promise<StackSummary> {
   return stackSummaryFrom(await squadAppearances(guildId))
+}
+
+export async function weeklySquadLeaders(guildId: string, now = Date.now()): Promise<WeeklySquadLeader[]> {
+  const appearances = await squadAppearances(guildId, {
+    since: new Date(now - WEEK_MS),
+    until: new Date(now),
+  })
+  return weeklySquadLeadersFrom(appearances)
 }
 
 /** Display names for a set of puuids, for embeds that print rosters. */

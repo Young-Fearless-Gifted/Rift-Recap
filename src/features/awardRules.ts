@@ -19,10 +19,10 @@ export type AwardKey =
 
 export const AWARD_LABELS: Record<AwardKey, string> = {
   MOST_MVPS: 'Most MVPs',
-  BEST_SINGLE_GAME: 'Best single game',
-  BIGGEST_LP_CLIMB: 'Biggest climb',
-  MOST_IMPROVED: 'Most improved',
-  LONGEST_WIN_STREAK: 'Longest win streak',
+  BEST_SINGLE_GAME: 'Game of the Week',
+  BIGGEST_LP_CLIMB: 'Biggest LP Climb',
+  MOST_IMPROVED: 'Most Improved',
+  LONGEST_WIN_STREAK: 'Longest Win Streak',
   DUO_OF_THE_WEEK: 'Duo of the Week',
 }
 
@@ -61,6 +61,7 @@ export interface Award {
   /** Display subject — a player name, or "A + B" for the duo award. */
   readonly subject: string
   readonly value: string
+  readonly champion?: string
 }
 
 /**

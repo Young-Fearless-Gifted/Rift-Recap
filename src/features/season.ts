@@ -5,7 +5,7 @@
  */
 import { prisma } from '../db.ts'
 
-const WEEK_MS = 7 * 24 * 60 * 60 * 1000
+export const WEEK_MS = 7 * 24 * 60 * 60 * 1000
 
 export interface SeasonStat {
   readonly puuid: string
@@ -91,12 +91,13 @@ function mostPlayed(champions: ReadonlyMap<string, number>): string | null {
 
 /** One completed game by a currently linked player in the last seven days. */
 export async function weeklySpotlight(guildId: string, now = Date.now()) {
-  return prisma.performance.findFirst({
+  const game = await prisma.performance.findFirst({
     where: {
       player: { memberships: { some: { guildId } } },
+      score: { gt: 0 },
       match: { game: 'LOL', startedAt: { gte: new Date(now - WEEK_MS), lte: new Date(now) } },
     },
-    orderBy: [{ score: 'desc' }, { match: { startedAt: 'desc' } }, { puuid: 'asc' }],
+    orderBy: [{ score: 'desc' }, { match: { startedAt: 'desc' } }, { puuid: 'asc' }, { matchId: 'asc' }],
     select: {
       champion: true, role: true, score: true, kills: true, assists: true,
       visionScore: true, objectiveTakedowns: true,
@@ -104,4 +105,7 @@ export async function weeklySpotlight(guildId: string, now = Date.now()) {
       match: { select: { queueId: true, startedAt: true } },
     },
   })
+  if (!game) return null
+  const { player, match, ...stats } = game
+  return { ...stats, ...match, gameName: player.gameName }
 }

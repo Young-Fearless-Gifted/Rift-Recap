@@ -177,3 +177,49 @@ export async function checkRecords(guildId: string, matchId: string): Promise<Br
 
   return broken
 }
+
+/** Refresh the two current records whose values can decrease when scores change. */
+export async function rebuildScoreRecords(): Promise<void> {
+  const guilds = await prisma.guild.findMany({ select: { id: true } })
+  for (const guild of guilds) {
+    await prisma.$transaction(async (tx) => {
+      const where = { player: { memberships: { some: { guildId: guild.id } } }, match: { game: 'LOL' as const } }
+      const highScore = await tx.performance.findFirst({
+        where: { ...where, score: { gt: 0 } },
+        orderBy: [{ score: 'desc' }, { match: { startedAt: 'asc' } }, { puuid: 'asc' }, { matchId: 'asc' }],
+        select: { puuid: true, matchId: true, score: true },
+      })
+      const [mostMvps] = await tx.performance.groupBy({
+        by: ['puuid'],
+        where: { ...where, isMvp: true },
+        _count: { puuid: true },
+        orderBy: [{ _count: { puuid: 'desc' } }, { puuid: 'asc' }],
+        take: 1,
+      })
+
+      const candidates: readonly { key: RecordKey; result: Omit<Candidate, 'key'> | null }[] = [
+        { key: 'HIGHEST_SCORE', result: highScore
+          ? { puuid: highScore.puuid, matchId: highScore.matchId, value: highScore.score }
+          : null },
+        { key: 'MOST_MVPS', result: mostMvps
+          ? { puuid: mostMvps.puuid, matchId: null, value: mostMvps._count.puuid }
+          : null },
+      ]
+      for (const { key, result } of candidates) {
+        const identifier = { guildId: guild.id, recordKey: key }
+        if (!result) {
+          await tx.serverRecord.deleteMany({ where: identifier })
+          continue
+        }
+        const { puuid, matchId, value } = result
+        const held = await tx.serverRecord.findUnique({ where: { guildId_recordKey: identifier } })
+        if (held?.puuid === puuid && held.matchId === matchId && held.value === value) continue
+        await tx.serverRecord.upsert({
+          where: { guildId_recordKey: identifier },
+          create: { ...identifier, puuid, matchId, value },
+          update: { puuid, matchId, value, setAt: new Date() },
+        })
+      }
+    })
+  }
+}

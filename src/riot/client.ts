@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { PLATFORM, REGIONAL, baseUrl, type RoutingValue } from './routing.ts'
-import { leagueEntry, matchIdList, riotAccount, type LeagueEntry, type RiotAccount } from './schemas.ts'
+import { leagueEntry, matchIdList, matchTimeline, riotAccount, type LeagueEntry, type MatchTimeline, type RiotAccount } from './schemas.ts'
 import type { RateLimiter } from './rateLimiter.ts'
 
 /** A non-2xx response from Riot, with a hint about the usual cause. */
@@ -42,11 +42,12 @@ export class RiotClient {
     private readonly limiter: RateLimiter,
   ) {}
 
-  private async request(routing: RoutingValue, path: string): Promise<unknown> {
+  private async request(routing: RoutingValue, path: string, timeoutMs?: number): Promise<unknown> {
     await this.limiter.acquire(routing)
 
     const response = await fetch(`${baseUrl(routing)}${path}`, {
       headers: { 'X-Riot-Token': this.apiKey },
+      signal: timeoutMs === undefined ? undefined : AbortSignal.timeout(timeoutMs),
     })
 
     if (!response.ok) {
@@ -80,6 +81,12 @@ export class RiotClient {
    */
   async getMatch(matchId: string): Promise<unknown> {
     return this.request(REGIONAL, `/lol/match/v5/matches/${encodeURIComponent(matchId)}`)
+  }
+
+  /** Timestamped frames from a completed League match. */
+  async getMatchTimeline(matchId: string): Promise<MatchTimeline> {
+    const path = `/lol/match/v5/matches/${encodeURIComponent(matchId)}/timeline`
+    return matchTimeline.parse(await this.request(REGIONAL, path, 8_000))
   }
 
   async getTftMatchIds(_puuid: string, _count: number): Promise<string[]> {

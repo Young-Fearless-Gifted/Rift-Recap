@@ -72,7 +72,7 @@ describe('plain', () => {
   it('strips emoji, which the card font draws as a NO GLYPH box', () => {
     expect(plain('👑 MVP')).toBe('MVP')
     expect(plain('🛡 Frontline')).toBe('Frontline')
-    expect(plain('👁 Vision King')).toBe('Vision King')
+    expect(plain('👁 Vision Control')).toBe('Vision Control')
   })
 
   it('turns an arrow into ASCII rather than dropping it', () => {

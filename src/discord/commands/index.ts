@@ -9,6 +9,7 @@ import { recap } from './recap.ts'
 import { records } from './records.ts'
 import { setchannel } from './setchannel.ts'
 import { squad } from './squad.ts'
+import { spotlight } from './spotlight.ts'
 import { stack } from './stack.ts'
 import { unlink } from './unlink.ts'
 
@@ -30,6 +31,7 @@ export const commands: readonly Command[] = [
   profile,
   squad,
   leaderboard,
+  spotlight,
   recap,
 ]
 

@@ -24,14 +24,13 @@ import {
 } from 'discord.js'
 import { BADGES, MVP } from '../../matches/badges.ts'
 import { championIconUrlAt, dataDragonVersion } from './champions.ts'
-import { championStrip, stripName } from './strip.ts'
+import { stripName } from './strip.ts'
 import {
   COLORS,
   discordTime,
   duration,
   kda,
   kdaRatio,
-  monthDay,
   queueName,
   resultColor,
   roleLabel,
@@ -41,17 +40,26 @@ import {
   winRate,
 } from './tokens.ts'
 import {
+  LEADERBOARD_SCOPE,
+  LEADERBOARD_TITLE,
+  leaderboardLines,
   SPOTLIGHT_EMPTY,
   SPOTLIGHT_TITLE,
   SPOTLIGHT_WINDOW,
   duoBestGameLines,
+  featuredStackGameTitle,
+  featuredStackGameDetails,
+  lineupHeading,
+  lineupPlayerLine,
   profileBadgeLines,
+  rateScoringLines,
   rateStats,
   sessionPlayerLine,
   sessionRecapHeading,
   sessionRecapTime,
   signatureChampLine,
   spotlightLines,
+  squadHeading,
   squadRowLines,
 } from '../embeds.ts'
 import type {
@@ -59,6 +67,7 @@ import type {
   DuoDetailView,
   HighlightView,
   LeaderboardView,
+  SpotlightView,
   ProfileView,
   RateView,
   RecordsView,
@@ -121,7 +130,7 @@ export async function squadReportContainer(view: SquadReportView): Promise<Conta
   const container = new ContainerBuilder()
     .setAccentColor(resultColor(view.win))
     .addTextDisplayComponents(
-      text(`## ${view.heading ?? (view.isFullSquad ? '⚔️ FULL SQUAD' : '⚔️ SQUAD')} · ${result}`),
+      text(`## ${view.heading ?? squadHeading(view.isFullSquad, view.queueId)} · ${result}`),
       text(`-# ${queueName(view.queueId)} · ${duration(view.durationS)}`),
     )
 
@@ -174,7 +183,7 @@ export async function squadReportContainer(view: SquadReportView): Promise<Conta
   }
 
   container.addTextDisplayComponents(
-    text(`-# “${view.casterLine}” · performance scores for this game`),
+    text('-# Performance scores for this game'),
   )
 
   return container
@@ -316,7 +325,7 @@ export async function profileContainer(view: ProfileView): Promise<ContainerBuil
   if (view.milestones.length > 0) {
     container.addSeparatorComponents(divider()).addTextDisplayComponents(
       text('**Milestones**'),
-      // Not 🎯 — that is the Objective Hunter badge, listed directly above.
+      // Not 🎯 — that is the Objective Control badge, listed directly above.
       text(view.milestones.map((m) => `🏅 ${m}`).join('\n')),
     )
   }
@@ -343,7 +352,7 @@ export async function rateContainer(view: RateView): Promise<ContainerBuilder> {
 
   const role = roleLabel(view.role) ? ` · ${roleLabel(view.role)}` : ''
 
-  return new ContainerBuilder()
+  const container = new ContainerBuilder()
     .setAccentColor(resultColor(view.win))
     .addTextDisplayComponents(
       // Not just the name: `/profile` heads its card with that, and two
@@ -373,6 +382,12 @@ export async function rateContainer(view: RateView): Promise<ContainerBuilder> {
     )
     .addSeparatorComponents(divider())
     .addTextDisplayComponents(...rateStats(view).map(text))
+
+  const scoringLines = rateScoringLines(view.scoring)
+  if (scoringLines.length > 0) {
+    container.addSeparatorComponents(divider()).addTextDisplayComponents(...scoringLines.map(text))
+  }
+  return container
 }
 
 /** The duo board: who plays well together, with nobody placed last. */
@@ -381,7 +396,7 @@ export function duoBoardContainer(view: DuoBoardView): ContainerBuilder {
     .setAccentColor(COLORS.gold)
     .addTextDisplayComponents(
       text('## 🤝 Duos'),
-      text(`-# A pair needs ${view.minGamesToCrown} games together to be crowned`),
+      text(`-# Crown requires ${view.minGamesToCrown} games together and at least 50% wins`),
     )
     .addSeparatorComponents(divider())
 
@@ -394,15 +409,14 @@ export function duoBoardContainer(view: DuoBoardView): ContainerBuilder {
           `${winRate(best.wins, best.losses)} · ${score(best.avgScore)} avg. performance score`,
       ),
     )
-    if (view.casterLine) container.addTextDisplayComponents(text(`*${view.casterLine}*`))
     container.addSeparatorComponents(divider())
   }
 
-  if (view.pairs.length === 0) {
+  if (view.pairs.length === 0 && !view.crowned) {
     container.addTextDisplayComponents(
-      text('No pair has enough games together yet. Queue up and this fills in.'),
+      text('No duos to show yet. Queue up together to add duo games.'),
     )
-  } else {
+  } else if (view.pairs.length > 0) {
     container.addTextDisplayComponents(
       text(
         view.pairs
@@ -442,12 +456,12 @@ export function duoDetailContainer(view: DuoDetailView): ContainerBuilder {
   )
 }
 
-/** Full Squad: the five-stack record and the Best Five lineup. */
-export async function stackContainer(view: StackView): Promise<ContainerBuilder> {
+/** Five-Stack: the five-stack record and the Best Five lineup. */
+export async function stackContainer(view: StackView, hasStrip = false): Promise<ContainerBuilder> {
   const container = new ContainerBuilder()
     .setAccentColor(COLORS.gold)
     .addTextDisplayComponents(
-      text('## 🫂 Full Squad'),
+      text('## 🫂 Five-Stack'),
       text(
         `-# ${view.games} game${view.games === 1 ? '' : 's'} with the whole stack on one team`,
       ),
@@ -492,59 +506,48 @@ export async function stackContainer(view: StackView): Promise<ContainerBuilder>
 
   const five = view.bestFive
   if (five) {
-    // One portrait each, on one line. Five separate gallery items come back
-    // as two big tiles over three, filling the card, and Discord offers no
-    // size control — so the five are composed into a single strip that
-    // already is the row. A failed strip falls back to the gallery rather
-    // than losing the portraits.
-    const faces = five.champions.filter((champion) => champion !== null)
-    if (faces.length > 0) {
-      const strip = await championStrip(faces)
+    container
+      .addSeparatorComponents(divider())
+      .addTextDisplayComponents(
+        text(`${five.crowned ? '👑 ' : ''}**${lineupHeading(five.crowned)}** — ${five.games} of the ${view.games}`),
+      )
 
-      if (strip) {
+    const game = five.featuredGame
+    if (game) {
+      container.addTextDisplayComponents(
+        text(`**${featuredStackGameTitle(game)}**`),
+        text(`-# ${featuredStackGameDetails(game)}`),
+      )
+
+      const labels = game.players.map(lineupPlayerLine)
+      if (hasStrip) {
         container.addMediaGalleryComponents(
           new MediaGalleryBuilder().addItems(
             new MediaGalleryItemBuilder()
               .setURL(`attachment://${stripName}`)
-              .setDescription(faces.join(', ')),
+              .setDescription(labels.join('\n')),
           ),
         )
       } else {
         const version = await dataDragonVersion()
         container.addMediaGalleryComponents(
           new MediaGalleryBuilder().addItems(
-            faces.map((champion) =>
+            game.players.map((player) =>
               new MediaGalleryItemBuilder()
-                .setURL(championIconUrlAt(version, champion))
-                .setDescription(champion),
+                .setURL(championIconUrlAt(version, player.champion))
+                .setDescription(lineupPlayerLine(player)),
             ),
           ),
         )
+        container.addTextDisplayComponents(text(labels.join('\n')))
       }
+    } else {
+      container.addTextDisplayComponents(text(five.names.join(' · ')))
     }
 
-    container
-      .addSeparatorComponents(divider())
-      .addTextDisplayComponents(
-        text(
-          five.crowned
-            ? `👑 **Best Five** — ${five.games} of the ${view.games}`
-            : `**The Lineup** — ${five.games} of the ${view.games}`,
-        ),
-        text(five.names.join(' · ')),
-      )
-
-    const trailer = [
-      view.bestRun !== undefined && view.bestRun > 1 ? `best run ${view.bestRun} straight` : null,
-      view.bestNight
-        ? `best night ${score(view.bestNight.avgScore)} average${
-            view.bestNight.at ? ` on ${monthDay(view.bestNight.at)}` : ''
-          }`
-        : null,
-    ].filter((part) => part !== null)
-
-    if (trailer.length > 0) container.addTextDisplayComponents(text(`-# ${trailer.join(' · ')}`))
-    if (view.casterLine) container.addTextDisplayComponents(text(`*${view.casterLine}*`))
+    if (view.bestRun !== undefined && view.bestRun > 1) {
+      container.addTextDisplayComponents(text(`-# Best win streak · ${view.bestRun} in a row`))
+    }
   } else {
     container
       .addSeparatorComponents(divider())
@@ -574,14 +577,54 @@ export async function stackContainer(view: StackView): Promise<ContainerBuilder>
     .addTextDisplayComponents(text('-# Performance scores are per game'))
 }
 
-export function leaderboardContainer(view: LeaderboardView): ContainerBuilder {
+export async function leaderboardContainer(view: LeaderboardView): Promise<ContainerBuilder> {
+  const container = new ContainerBuilder()
+    .setAccentColor(COLORS.gold)
+    .addTextDisplayComponents(text(`## ${LEADERBOARD_TITLE}`), text(`-# ${LEADERBOARD_SCOPE}`))
+    .addSeparatorComponents(divider())
+
+  const lines = leaderboardLines(view)
+  if (!view.rows.some((row) => row.match?.champion)) {
+    return container.addTextDisplayComponents(text(lines.join('\n\n')))
+  }
+
+  const version = await dataDragonVersion()
+  for (const [index, line] of lines.entries()) {
+    const champion = view.rows[index]?.match?.champion
+    if (!champion) {
+      container.addTextDisplayComponents(text(line))
+      continue
+    }
+
+    container.addSectionComponents(
+      new SectionBuilder()
+        .addTextDisplayComponents(text(line))
+        .setThumbnailAccessory(
+          new ThumbnailBuilder()
+            .setURL(championIconUrlAt(version, champion))
+            .setDescription(champion),
+        ),
+    )
+  }
+  return container
+}
+
+export function spotlightContainer(view: SpotlightView, thumbnailUrl?: string): ContainerBuilder {
   const container = new ContainerBuilder()
     .setAccentColor(COLORS.gold)
     .addTextDisplayComponents(text(`## ${SPOTLIGHT_TITLE}`), text(`-# ${SPOTLIGHT_WINDOW}`))
     .addSeparatorComponents(divider())
 
-  return container.addTextDisplayComponents(
-    text(view ? spotlightLines(view).join('\n') : SPOTLIGHT_EMPTY),
+  if (!view) return container.addTextDisplayComponents(text(SPOTLIGHT_EMPTY))
+  const lines = text(spotlightLines(view).join('\n'))
+  if (!thumbnailUrl) return container.addTextDisplayComponents(lines)
+
+  return container.addSectionComponents(
+    new SectionBuilder()
+      .addTextDisplayComponents(lines)
+      .setThumbnailAccessory(
+        new ThumbnailBuilder().setURL(thumbnailUrl).setDescription(view.champion),
+      ),
   )
 }
 
@@ -630,14 +673,13 @@ export async function highlightContainer(view: HighlightView): Promise<Container
     .setAccentColor(view.accent ?? COLORS.gold)
     .addTextDisplayComponents(text(`## ${view.emoji} ${view.heading}`))
 
-  const lines = [text(`*${view.casterLine}*`)]
-  if (view.detail) lines.push(text(`-# ${view.detail}`))
+  const detail = text(view.detail)
 
   if (view.champion) {
     const version = await dataDragonVersion()
     container.addSectionComponents(
       new SectionBuilder()
-        .addTextDisplayComponents(...lines)
+        .addTextDisplayComponents(detail)
         .setThumbnailAccessory(
           new ThumbnailBuilder({
             media: { url: championIconUrlAt(version, view.champion) },
@@ -646,7 +688,7 @@ export async function highlightContainer(view: HighlightView): Promise<Container
         ),
     )
   } else {
-    container.addSeparatorComponents(divider()).addTextDisplayComponents(...lines)
+    container.addSeparatorComponents(divider()).addTextDisplayComponents(detail)
   }
 
   return container

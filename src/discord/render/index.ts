@@ -16,6 +16,7 @@ import {
   duoBoardEmbed,
   duoDetailEmbed,
   highlightAlert,
+  spotlightEmbed,
   leaderboardEmbed,
   profileEmbed,
   rateEmbed,
@@ -28,6 +29,7 @@ import {
   type DuoBoardView,
   type DuoDetailView,
   type HighlightView,
+  type SpotlightView,
   type LeaderboardView,
   type ProfileView,
   type RateView,
@@ -42,6 +44,7 @@ import {
   duoBoardContainer,
   duoDetailContainer,
   highlightContainer,
+  spotlightContainer,
   leaderboardContainer,
   profileContainer,
   rateContainer,
@@ -52,6 +55,7 @@ import {
   stackContainer,
 } from './container.ts'
 import { squadReportImage, weeklyAwardsImage } from './image.ts'
+import { championIconUrl } from './champions.ts'
 
 const embedPost = (embed: ReturnType<typeof squadReport>): Post => ({ kind: 'embed', embed })
 
@@ -108,7 +112,9 @@ export async function renderSessionRecap(view: SessionRecapView): Promise<Post> 
  * its quarter-second.
  */
 export async function renderWeeklyAwards(view: WeeklyAwardsView): Promise<Post> {
-  const fallback = (): Post => embedPost(weeklyAwardsEmbed(view))
+  const champion = view.rows.find((row) => row.champion)?.champion
+  const thumbnailUrl = champion ? await championIconUrl(champion).catch(() => undefined) : undefined
+  const fallback = (): Post => embedPost(weeklyAwardsEmbed(view, thumbnailUrl))
   if (env.REPORT_STYLE === 'embed') return fallback()
 
   return orEmbed(
@@ -173,7 +179,7 @@ export async function renderRate(view: RateView): Promise<Post> {
 }
 
 /**
- * The four that need no portrait, so no Data Dragon call and nothing to await
+ * Cards that need no portrait, so no Data Dragon call and nothing to await
  * inside the renderer. They still go through `orEmbed`, so one bad view can
  * never cost the reply.
  */
@@ -187,15 +193,8 @@ export async function renderStack(view: StackView): Promise<Post> {
   return orEmbed(
     'stack',
     async () => {
-      const container = await stackContainer(view)
-
-      // The card references attachment://lineup.png, so the bytes have to
-      // travel with the message. championStrip caches, so this is the same
-      // buffer the container just asked for, not a second render.
-      const faces = (view.bestFive?.champions ?? []).filter(
-        (champion): champion is string => champion !== null,
-      )
-      const strip = faces.length > 0 ? await championStrip(faces) : null
+      const strip = await championStrip(view.bestFive?.featuredGame?.players ?? [])
+      const container = await stackContainer(view, strip !== null)
 
       return {
         kind: 'container',
@@ -207,8 +206,25 @@ export async function renderStack(view: StackView): Promise<Post> {
   )
 }
 
-export const renderLeaderboard = (view: LeaderboardView): Promise<Post> =>
-  sync('leaderboard', () => leaderboardContainer(view), () => leaderboardEmbed(view))
+export async function renderLeaderboard(view: LeaderboardView): Promise<Post> {
+  const fallback = (): Post => embedPost(leaderboardEmbed(view))
+  if (env.REPORT_STYLE === 'embed') return fallback()
+
+  return orEmbed(
+    'leaderboard',
+    async () => ({ kind: 'container', container: await leaderboardContainer(view) }),
+    fallback,
+  )
+}
+
+export async function renderSpotlight(view: SpotlightView): Promise<Post> {
+  const thumbnailUrl = view ? await championIconUrl(view.champion).catch(() => undefined) : undefined
+  return sync(
+    'spotlight',
+    () => spotlightContainer(view, thumbnailUrl),
+    () => spotlightEmbed(view, thumbnailUrl),
+  )
+}
 
 export const renderRecords = (view: RecordsView): Promise<Post> =>
   sync('records', () => recordsContainer(view), () => recordsEmbed(view))

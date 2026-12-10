@@ -14,10 +14,8 @@ import type { HighlightView } from '../discord/embeds.ts'
 import { post } from '../discord/poster.ts'
 import { renderHighlight } from '../discord/render/index.ts'
 import { COLORS } from '../discord/render/tokens.ts'
-import { casterLine } from '../discord/caster/lines.ts'
 import {
   formatRecordValue,
-  milestoneAnnouncement,
   milestoneLabel,
   RECORD_LABELS,
 } from './alertRules.ts'
@@ -37,13 +35,8 @@ function highlightView(highlight: Highlight): HighlightView {
   if (highlight.kind === 'MULTI_KILL') {
     return {
       emoji: '🔥',
-      heading: highlight.key === 'PENTAKILL' ? 'PENTAKILL' : 'QUADRAKILL',
-      casterLine: casterLine(highlight.key, {
-        name: highlight.gameName,
-        champ: highlight.champion,
-        kills: String(highlight.kills),
-      }),
-      detail: `${highlight.champion} · ${highlight.kills} kills`,
+      heading: highlight.key === 'PENTAKILL' ? 'PENTAKILL' : 'QUADRA KILL',
+      detail: `**${highlight.gameName}** on ${highlight.champion} · ${highlight.kills} kills that game`,
       accent: COLORS.pentakill,
       champion: highlight.champion,
     }
@@ -53,12 +46,7 @@ function highlightView(highlight: Highlight): HighlightView {
   return {
     emoji: '🏆',
     heading: 'RANK UP',
-    casterLine: casterLine('RANK_UP', {
-      name: highlight.gameName,
-      rank: highlight.to,
-      queue,
-    }),
-    detail: `${queue} · ${highlight.to} · ${highlight.lp} LP`,
+    detail: `**${highlight.gameName}** · ${highlight.to} · ${highlight.lp} LP · ${queue}`,
     accent: COLORS.rankUp,
   }
 }
@@ -131,19 +119,13 @@ export async function runAlerts(
 
     for (const record of broken) {
       const value = formatRecordValue(record.key, record.value)
+      const previous = record.previous === null
+        ? ''
+        : ` · previous record: ${formatRecordValue(record.key, record.previous)}`
       alerts.push({
         emoji: '📜',
         heading: 'NEW SERVER RECORD',
-        casterLine: casterLine('RECORD', {
-          name: nameOf.get(record.puuid) ?? 'Someone',
-          value,
-          label: RECORD_LABELS[record.key].toLowerCase(),
-        }),
-        // The number it beat, never the player it was taken from.
-        detail:
-          record.previous === null
-            ? `${RECORD_LABELS[record.key]}: ${value} — first on the board`
-            : `${RECORD_LABELS[record.key]}: ${value} · previous ${formatRecordValue(record.key, record.previous)}`,
+        detail: `**${nameOf.get(record.puuid) ?? 'Someone'}** · ${RECORD_LABELS[record.key]}: ${value}${previous}`,
         accent: COLORS.record,
       })
     }
@@ -152,12 +134,7 @@ export async function runAlerts(
       alerts.push({
         emoji: '🏅',
         heading: 'MILESTONE',
-        casterLine: casterLine('MILESTONE', {
-          name: nameOf.get(milestone.puuid) ?? 'Someone',
-          // The caster form, not the card form: this one goes mid-sentence.
-          label: milestoneAnnouncement(milestone),
-        }),
-        detail: milestoneLabel(milestone),
+        detail: `**${nameOf.get(milestone.puuid) ?? 'Someone'}** · ${milestoneLabel(milestone)}`,
         accent: COLORS.milestone,
       })
     }

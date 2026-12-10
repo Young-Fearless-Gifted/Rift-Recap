@@ -1,4 +1,4 @@
-import type { MatchParticipant, MatchSummary } from '../riot/schemas.ts'
+import type { MatchParticipant, MatchSummary, PhaseScores } from '../riot/schemas.ts'
 
 export type Role = 'TOP' | 'JUNGLE' | 'MIDDLE' | 'BOTTOM' | 'UTILITY'
 
@@ -22,9 +22,8 @@ export const SCORED_STATS: readonly ScoredStat[] = [
 /**
  * Rows are stats, columns are roles.
  *
- * Validated 2026-12-03 against ten real tracked performances: the scores these
- * produced matched how those games actually felt, so they are no longer the
- * design doc's untested starting values.
+ * Originally validated 2026-12-03 against ten tracked performances. These
+ * weights now balance stats inside the combat and economy categories.
  *
  * `tests/scoreLeague.test.ts` pins this table. Changing a number here fails that
  * test on purpose — re-validate with `npm run rescore`, which rebuilds every
@@ -162,9 +161,10 @@ export interface ScoredPlayer {
   readonly stats: StatLine
   /** Raw standing in the lobby, all ten players. Kept for inspection. */
   readonly percentiles: Percentiles
-  /** The same standing re-centred on the role's baseline. This is what scores. */
+  /** Lobby standing re-centred on the role’s baseline. */
   readonly roleAdjusted: Percentiles
   readonly score: number
+  readonly breakdown: ScoreBreakdown
 }
 
 export function parseRole(teamPosition: string): Role | null {
@@ -179,6 +179,28 @@ export function parseRole(teamPosition: string): Role | null {
       return null
   }
 }
+
+/** Only pair unambiguous opposing roles, including in lobbies with role swaps. */
+export function roleOpponents(match: MatchSummary): ReadonlyMap<string, string> {
+  const players = match.info.participants
+  const opponents = new Map<string, string>()
+  for (const player of players) {
+    const role = parseRole(player.teamPosition)
+    if (!role) continue
+    const sameRole = players.filter((other) => parseRole(other.teamPosition) === role)
+    const opponent = sameRole.find((other) => other.teamId !== player.teamId)
+    if (sameRole.length === 2 && opponent) opponents.set(player.puuid, opponent.puuid)
+  }
+  return opponents
+}
+
+/** Relative difference with a scale floor to keep small counts from dominating. */
+export function relativePerformance(value: number, reference: number, floor: number): number {
+  const scale = Math.max(value, reference, floor)
+  return 0.5 + (value - reference) / (2 * scale)
+}
+
+export const championKey = (champion: string, role: string): string => `${role}:${champion}`
 
 export const creepScore = (p: MatchParticipant): number =>
   p.totalMinionsKilled + p.neutralMinionsKilled
@@ -231,7 +253,7 @@ export function lobbyStats(match: MatchSummary): Map<string, StatLine> {
 }
 
 /**
- * score = 10 · Σ(w_role,i · p_i) / Σ(w_role,i)
+ * Original six-stat score, retained for comparison and baseline tests.
  *
  * This is a performance score for ONE game. It is never a player rating, MMR or Elo.
  */
@@ -250,44 +272,153 @@ export function scoreFromPercentiles(percentiles: Percentiles, role: Role | null
   return Math.min(10, Math.max(0, (10 * weighted) / total))
 }
 
-/** Score every player in the lobby against the whole lobby. */
+export interface ScoreBreakdown {
+  readonly combat: number
+  readonly economy?: number
+  readonly vision: number
+  readonly objectives: number
+  readonly utility?: number
+  readonly phases?: PhaseScores
+  readonly championSampleSize?: number
+}
+
+const CATEGORY_WEIGHTS = {
+  TOP: { combat: 32, economy: 25, vision: 8, objectives: 20, utility: 15 },
+  JUNGLE: { combat: 30, economy: 13, vision: 15, objectives: 30, utility: 12 },
+  MIDDLE: { combat: 40, economy: 23, vision: 8, objectives: 18, utility: 11 },
+  BOTTOM: { combat: 44, economy: 27, vision: 6, objectives: 17, utility: 6 },
+  UTILITY: { combat: 28, economy: 0, vision: 28, objectives: 16, utility: 28 },
+} as const
+
+type Category = keyof (typeof CATEGORY_WEIGHTS)['TOP']
+const CATEGORIES: readonly Category[] = ['combat', 'economy', 'vision', 'objectives', 'utility']
+const PHASE_WEIGHT = 0.15
+const SAME_ROLE_WEIGHT = 0.3
+const CHAMPION_WEIGHT = 0.1
+const SCALE_FLOORS: StatLine = {
+  killParticipation: 0.25, kda: 2, damageShare: 0.12,
+  csPerMinute: 2, goldPerMinute: 250, visionPerMinute: 0.65,
+}
+
+/** Compare comparable, fully observed stats before applying role weights. */
+function extraStat(
+  value: number | undefined,
+  column: readonly (number | undefined)[],
+  opponent: number | undefined,
+  floor: number,
+): number | undefined {
+  if (value === undefined || column.some((item) => item === undefined)) return undefined
+  if (column.every((item) => item === 0)) return undefined
+  const rank = percentileOf(value, column as readonly number[])
+  if (opponent === undefined) return undefined
+  // These new stats have no fitted role quartiles. Center the lobby ranking
+  // on the opposing role so supports are not graded on ADC objective damage.
+  const opposingRank = percentileOf(opponent, column as readonly number[])
+  const roleRank = 0.5 + (rank - opposingRank) / 2
+  return roleRank * (1 - SAME_ROLE_WEIGHT) + relativePerformance(value, opponent, floor) * SAME_ROLE_WEIGHT
+}
+
+const objectiveTakedowns = (p: MatchParticipant): number =>
+  p.turretTakedowns + p.dragonKills + p.baronKills
+
+/** Score the completed game using every lobby participant as context. */
 export function scoreLobby(match: MatchSummary): Map<string, ScoredPlayer> {
   const stats = lobbyStats(match)
-
+  const participants = match.info.participants
+  const byPuuid = new Map(participants.map((p) => [p.puuid, p]))
+  const opponents = roleOpponents(match)
+  const context = match.riftRecapScoring
   const columns = {} as Record<ScoredStat, number[]>
-  for (const stat of SCORED_STATS) {
-    columns[stat] = [...stats.values()].map((line) => line[stat])
-  }
+  for (const stat of SCORED_STATS) columns[stat] = [...stats.values()].map((line) => line[stat])
+
+  const takedowns = participants.map(objectiveTakedowns)
+  const objectiveDamage = participants.map((p) => p.damageDealtToObjectives)
+  const crowdControl = participants.map((p) => p.timeCCingOthers)
+  const healing = participants.map((p) => p.totalHealsOnTeammates)
+  const shielding = participants.map((p) => p.totalDamageShieldedOnTeammates)
 
   const scored = new Map<string, ScoredPlayer>()
-  for (const participant of match.info.participants) {
-    const line = stats.get(participant.puuid)
+  for (const participant of participants) {
+    const { puuid } = participant
+    const line = stats.get(puuid)
     if (!line) continue
 
+    const role = parseRole(participant.teamPosition)
+    const opponentId = opponents.get(puuid)
+    const opponent = opponentId === undefined ? undefined : byPuuid.get(opponentId)
+    const opponentStats = opponentId === undefined ? undefined : stats.get(opponentId)
+    const baseline = role ? context?.championBaselines[championKey(participant.championName, role)] : undefined
     const percentiles = {} as Percentiles
+    const roleAdjusted = {} as Percentiles
+    const adjusted = {} as Percentiles
     for (const stat of SCORED_STATS) {
       percentiles[stat] = percentileOf(line[stat], columns[stat])
+      roleAdjusted[stat] = role ? againstRole(percentiles[stat], ROLE_BASELINES[stat][role]) : percentiles[stat]
+      const floor = SCALE_FLOORS[stat]
+      const withOpponent = opponentStats
+        ? roleAdjusted[stat] * (1 - SAME_ROLE_WEIGHT) +
+          relativePerformance(line[stat], opponentStats[stat], floor) * SAME_ROLE_WEIGHT
+        : roleAdjusted[stat]
+      if (!baseline) {
+        adjusted[stat] = withOpponent
+        continue
+      }
+      const [q1, median, q3] = baseline[stat]
+      const spread = Math.max(q3 - q1, median * 0.25, floor * 0.5)
+      const championPerformance = 0.5 + 0.5 * Math.tanh((line[stat] - median) / spread)
+      adjusted[stat] = withOpponent * (1 - CHAMPION_WEIGHT) + championPerformance * CHAMPION_WEIGHT
     }
 
-    const role = parseRole(participant.teamPosition)
-
-    // An unknown role has no baseline to compare against, so it keeps its raw
-    // lobby standing rather than being measured against someone else's job.
-    const roleAdjusted = {} as Percentiles
-    for (const stat of SCORED_STATS) {
-      roleAdjusted[stat] = role
-        ? againstRole(percentiles[stat], ROLE_BASELINES[stat][role])
-        : percentiles[stat]
+    // Correlated measures share category budgets. Two farming or combat stats
+    // cannot crowd out objectives and utility just because both are available.
+    const blend = (keys: readonly ScoredStat[]): number => {
+      let sum = 0
+      let total = 0
+      for (const key of keys) {
+        const weight = role ? ROLE_WEIGHTS[key][role] : 1
+        sum += adjusted[key] * weight
+        total += weight
+      }
+      return total > 0 ? sum / total : 0.5
     }
-
-    scored.set(participant.puuid, {
-      puuid: participant.puuid,
-      role,
-      stats: line,
-      percentiles,
-      roleAdjusted,
-      score: scoreFromPercentiles(roleAdjusted, role),
-    })
+    const objectives = [
+      extraStat(objectiveTakedowns(participant), takedowns, opponent && objectiveTakedowns(opponent), 2),
+      extraStat(participant.damageDealtToObjectives, objectiveDamage, opponent?.damageDealtToObjectives, 4_000),
+    ].filter((value): value is number => value !== undefined)
+    const utility = [
+      extraStat(participant.timeCCingOthers, crowdControl, opponent?.timeCCingOthers, 15),
+      extraStat(participant.totalHealsOnTeammates, healing, opponent?.totalHealsOnTeammates, 1_000),
+      extraStat(participant.totalDamageShieldedOnTeammates, shielding, opponent?.totalDamageShieldedOnTeammates, 1_000),
+    ].filter((value): value is number => value !== undefined)
+    const mean = (values: readonly number[]): number =>
+      values.reduce((sum, value) => sum + value, 0) / values.length
+    const phases = context?.phases[puuid]
+    const phaseValues = phases
+      ? [phases.early, phases.mid, phases.late].filter((value): value is number => value !== undefined)
+      : []
+    const breakdown: ScoreBreakdown = {
+      combat: blend(['killParticipation', 'kda', 'damageShare']),
+      economy: role === 'UTILITY' ? undefined : blend(['csPerMinute', 'goldPerMinute']),
+      vision: adjusted.visionPerMinute,
+      objectives: objectives.length > 0 ? mean(objectives) : 0.5,
+      utility: utility.length > 0 ? mean(utility) : undefined,
+      phases,
+      championSampleSize: baseline?.sampleSize,
+    }
+    const weights = role ? CATEGORY_WEIGHTS[role] : CATEGORY_WEIGHTS.MIDDLE
+    let categoryTotal = 0
+    let weightTotal = 0
+    for (const category of CATEGORIES) {
+      const value = breakdown[category]
+      if (value === undefined) continue
+      categoryTotal += value * weights[category]
+      weightTotal += weights[category]
+    }
+    const summaryScore = categoryTotal / weightTotal
+    const phaseWeight = phaseValues.length > 0 ? PHASE_WEIGHT * (role === 'UTILITY' ? 0.5 : 1) : 0
+    const score = 10 * (summaryScore * (1 - phaseWeight) +
+      (phaseWeight > 0 ? phaseWeight * mean(phaseValues) : 0))
+    scored.set(puuid, { puuid, role, stats: line, percentiles, roleAdjusted, score, breakdown })
   }
   return scored
 }

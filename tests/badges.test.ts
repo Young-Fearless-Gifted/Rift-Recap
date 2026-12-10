@@ -89,12 +89,12 @@ describe('assignBadges', () => {
   it('only ever awards positive badges', () => {
     const labels = Object.values(BADGES).map((badge) => badge.label)
     expect(labels).toEqual([
-      'Damage Dealer',
-      'Vision King',
+      'Big Damage',
+      'Vision Control',
       'Frontline',
-      'Objective Hunter',
-      'Playmaker',
-      'Farm Lord',
+      'Objective Control',
+      'In the Fight',
+      'Clean Farm',
     ])
   })
 })

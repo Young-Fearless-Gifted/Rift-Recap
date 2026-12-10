@@ -1,5 +1,4 @@
 import { prisma } from '../db.ts'
-import { casterLine } from '../discord/caster/lines.ts'
 import {
   squadHeading,
   squadReport,
@@ -153,21 +152,8 @@ export async function buildSquadReportView(
 
   const mvp = members.find((member) => member.isMvp)
   const mvpLine = mvp
-    ? casterLine('MVP', {
-        name: mvp.gameName,
-        champ: mvp.champion,
-        kda: `${mvp.kills}/${mvp.deaths}/${mvp.assists}`,
-        score: mvp.score.toFixed(1),
-      })
+    ? `👑 MVP · ${mvp.gameName} went ${mvp.kills}/${mvp.deaths}/${mvp.assists} on ${mvp.champion}`
     : null
-
-  const resultEvent = isFullSquad
-    ? win
-      ? 'FULL_SQUAD_WIN'
-      : 'FULL_SQUAD_LOSS'
-    : win
-      ? 'WIN'
-      : 'LOSS'
 
   // The portrait belongs to whoever the report leads with: the MVP, or the
   // top score when no MVP was named.
@@ -187,7 +173,6 @@ export async function buildSquadReportView(
     heralds: team?.objectives.riftHerald.kills ?? 0,
     members,
     mvpLine,
-    casterLine: casterLine(resultEvent),
     heading: squadHeading(isFullSquad, match.info.queueId),
     thumbnailUrl: face ? await championIconUrl(face.champion) : null,
   }

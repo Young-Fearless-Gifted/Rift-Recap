@@ -2,8 +2,9 @@ import { describe, expect, it } from 'vitest'
 import {
   bestFive,
   bestRun,
-  lineupChampions,
+  featuredLineupGame,
   stackMvps,
+  weeklySquadLeadersFrom,
   stackSummaryFrom,
   stackTotals,
   type SquadAppearance,
@@ -107,14 +108,29 @@ describe('what the stack has done together', () => {
     expect(run).toBe(3)
   })
 
-  it('names the best game by everyone averaged, not one player', () => {
-    const summary = stackSummaryFrom([
-      ...game('m1', true, { day: 1, score: 5 }),
-      ...game('m2', false, { day: 2, score: 8 }),
-    ])
+  it('features the highest average win by the exact five', () => {
+    const best = game('best', true, { day: 1, score: 7.5 })
+    const louderStatline = game('less-balanced', true, { day: 2, score: 5 })
+      .map((row) => row.puuid === 'a' ? { ...row, score: 10 } : row)
+    const result = featuredLineupGame([
+      ...best,
+      ...louderStatline,
+      ...game('latest-loss', false, { day: 3, score: 9.5 }),
+    ], FIVE)
 
-    expect(summary.bestNight?.avgScore).toBe(8)
-    expect(summary.bestNight?.win).toBe(false)
+    expect(result?.avgScore).toBe(7.5)
+    expect(result?.players[0]?.matchId).toBe('best')
+    expect(result?.win).toBe(true)
+  })
+
+  it('uses the latest game as a fallback when the five have no wins', () => {
+    const result = featuredLineupGame([
+      ...game('high-score-loss', false, { day: 1, score: 8 }),
+      ...game('most-recent-loss', false, { day: 2, score: 5 }),
+    ], FIVE)
+
+    expect(result?.win).toBe(false)
+    expect(result?.players[0]?.matchId).toBe('most-recent-loss')
   })
 
   it('spreads MVPs without placing anyone last', () => {
@@ -132,19 +148,60 @@ describe('what the stack has done together', () => {
     expect(mvps.some((row) => row.puuid === 'c')).toBe(false)
   })
 
-  it('gives each member the champion they play most as this five', () => {
-    const appearances = [
-      ...game('m1', true, { day: 1 }).map((a) =>
-        a.puuid === 'a' ? { ...a, champion: 'Graves' } : a,
-      ),
-      ...game('m2', true, { day: 2 }).map((a) =>
-        a.puuid === 'a' ? { ...a, champion: 'Graves' } : a,
-      ),
-      ...game('m3', true, { day: 3 }).map((a) =>
-        a.puuid === 'a' ? { ...a, champion: 'Ekko' } : a,
-      ),
-    ]
+  it('orders the featured exact five by actual role, with Top on the left', () => {
+    const roles = ['TOP', 'JUNGLE', 'MIDDLE', 'BOTTOM', 'UTILITY']
+    const champions = ['Fiora', 'MonkeyKing', 'Ezreal', 'Graves', 'Rengar']
+    const latest = game('m2', true, { day: 2 }).map((player, i) => ({
+      ...player, role: roles[i], champion: champions[i]!,
+    }))
+    const differentFive = game('m3', true, { day: 3, score: 9 }).map((player) =>
+      player.puuid === 'e' ? { ...player, puuid: 'other' } : player,
+    )
+    const selected = featuredLineupGame([
+      ...game('m1', true, { day: 1 }),
+      ...latest,
+      ...differentFive,
+    ], FIVE)
 
-    expect(lineupChampions(appearances, ['a', 'b'])).toEqual(['Graves', 'Ahri'])
+    expect(selected?.players.map((player) => player.puuid)).toEqual(FIVE)
+    expect(selected?.players.map((player) => player.champion)).toEqual(champions)
+    expect(featuredLineupGame(latest, FIVE.slice(0, 4))).toBeNull()
+  })
+
+})
+
+describe('weekly squad leaders', () => {
+  it('picks one positive leader per stat using only matches with linked teammates', () => {
+    const solo = game('solo', true, { mvp: 'a', visionScore: 99, csPerMinute: 12, assists: 50 }).slice(0, 1)
+    const first = game('m1', true, { day: 3, mvp: 'b', csPerMinute: 8.6 }).slice(0, 2)
+    const latest = game('m2', false, { day: 4, mvp: 'b', queueId: 440 }).slice(0, 2)
+    const [a, b] = latest
+    const leaders = weeklySquadLeadersFrom([
+      ...solo,
+      ...first,
+      // Duplicate data must never count one game as two MVPs.
+      first[1]!,
+      { ...a!, champion: 'Sona', visionScore: 42 },
+      { ...b!, champion: 'Braum', visionScore: 42, assists: 19 },
+    ])
+
+    expect(leaders).toEqual([
+      { stat: 'mvps', puuid: 'b', value: 2 },
+      { stat: 'visionScore', puuid: 'a', value: 42, match: {
+        champion: 'Sona', queueId: 440, startedAt: a!.startedAt,
+      } },
+      { stat: 'csPerMinute', puuid: 'a', value: 8.6, match: {
+        champion: 'Ahri', queueId: undefined, startedAt: first[0]!.startedAt,
+      } },
+      { stat: 'assists', puuid: 'b', value: 19, match: {
+        champion: 'Braum', queueId: 440, startedAt: b!.startedAt,
+      } },
+    ])
+  })
+
+  it('omits categories nobody earned', () => {
+    const quietGame = game('m1', false, { visionScore: 0, assists: 0 })
+    expect(weeklySquadLeadersFrom(quietGame)).toEqual([])
+    expect(weeklySquadLeadersFrom([])).toEqual([])
   })
 })

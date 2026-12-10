@@ -10,7 +10,6 @@ import { logger } from '../logger.ts'
 import { longestWinStreak } from './alertRules.ts'
 import { post } from '../discord/poster.ts'
 import { renderWeeklyAwards } from '../discord/render/index.ts'
-import { casterLine } from '../discord/caster/lines.ts'
 import {
   AWARD_EMOJI,
   AWARD_LABELS,
@@ -23,10 +22,12 @@ import {
 } from './awardRules.ts'
 import { duoRecordsFrom, rankDuos, type SquadAppearance } from './duoRules.ts'
 import { RANKED_QUEUES } from './rank.ts'
+import { WEEK_MS, weeklySpotlight } from './season.ts'
+import { gameContribution } from '../discord/render/tokens.ts'
 
 export { AWARD_LABELS, type Award, type AwardKey }
 
-export const WEEK_MS = 7 * 24 * 60 * 60 * 1000
+export { WEEK_MS }
 
 /**
  * Work out this server's awards for the window ending at `now`.
@@ -56,7 +57,7 @@ export async function weeklyAwards(guildId: string, now: number = Date.now()): P
   const thisWeek = await prisma.performance.findMany({
     where: { puuid: { in: puuids }, match: { startedAt: { gte: since, lte: until } } },
     orderBy: { match: { startedAt: 'asc' } },
-    select: { puuid: true, score: true, isMvp: true, win: true, champion: true },
+    select: { puuid: true, score: true, isMvp: true, win: true },
   })
 
   const awards: Award[] = []
@@ -82,12 +83,14 @@ export async function weeklyAwards(guildId: string, now: number = Date.now()): P
     })
   }
 
-  const bestGame = bestEntry(thisWeek, (row) => row.score)
+  const bestGame = await weeklySpotlight(guildId, now)
   if (bestGame) {
-    awards.push({
+    const contribution = gameContribution(bestGame)
+    awards.unshift({
       key: 'BEST_SINGLE_GAME',
-      subject: nameOf(bestGame.puuid),
-      value: `${bestGame.score.toFixed(1)} on ${bestGame.champion}`,
+      subject: bestGame.gameName,
+      value: `${bestGame.score.toFixed(1)}/10 on ${bestGame.champion}${contribution ? ` · ${contribution}` : ''}`,
+      champion: bestGame.champion,
     })
   }
 
@@ -234,12 +237,12 @@ export async function postWeeklyAwards(now: number = Date.now()): Promise<number
     if (awards.length === 0 || !guild.reportChannelId) continue
 
     const view = {
-      casterLine: casterLine('WEEKLY'),
       rows: awards.map((award) => ({
         emoji: AWARD_EMOJI[award.key],
         label: AWARD_LABELS[award.key],
         subject: award.subject,
         value: award.value,
+        champion: award.champion,
       })),
     }
 

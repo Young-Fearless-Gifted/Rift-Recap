@@ -114,13 +114,13 @@ export const RECORD_LABELS: Record<RecordKey, string> = {
   HIGHEST_SCORE: 'Highest performance score',
   MOST_KILLS: 'Most kills in a game',
   MOST_ASSISTS: 'Most assists in a game',
-  MOST_DAMAGE: 'Most damage in a game',
+  MOST_DAMAGE: 'Most champion damage',
   HIGHEST_VISION: 'Highest vision score',
-  BEST_CS_PER_MIN: 'Best CS per minute',
+  BEST_CS_PER_MIN: 'Highest CS/min',
   MOST_OBJECTIVES: 'Most objective takedowns',
   LONGEST_WIN_STREAK: 'Longest win streak',
   MOST_MVPS: 'Most MVPs',
-  MOST_GAMES: 'Most tracked games',
+  MOST_GAMES: 'Most ranked games',
 }
 
 /** Which records are career totals rather than one game's worth. */
@@ -202,7 +202,7 @@ export const MILESTONE_LADDERS = {
 } as const satisfies Record<MilestoneKey, readonly number[]>
 
 export const MILESTONE_LABELS: Record<MilestoneKey, string> = {
-  GAMES_PLAYED: 'Tracked games',
+  GAMES_PLAYED: 'Ranked games',
   MVP_COUNT: 'MVPs',
   CHAMPION_POOL: 'Champion pool',
 }
@@ -233,7 +233,7 @@ function rungReached(ladder: readonly number[], count: number): number | null {
  * one fire exactly once.
  *
  * Only the highest rung per family is returned. A backfill that jumps a
- * player from 0 to 300 games should announce "250 tracked games", not every
+ * player from 0 to 300 games should announce "250 ranked games", not every
  * rung below it in one burst.
  */
 export function milestonesReached(counts: MilestoneCounts): MilestoneHit[] {
@@ -250,29 +250,6 @@ export function milestonesReached(counts: MilestoneCounts): MilestoneHit[] {
   return hits
 }
 
-/**
- * How a milestone reads inside a caster line.
- *
- * Separate from `milestoneLabel` because the two sit in different grammar.
- * A card wants a heading — "Won on 5 champions". A caster line drops the
- * same thing mid-sentence — "bibi hits Won on 5 champions" — which is how
- * the first version of this shipped, and it read like a broken string
- * template because it was one. These are lowercase noun phrases that survive
- * being embedded anywhere.
- */
-export function milestoneAnnouncement(hit: MilestoneHit): string {
-  const rung = Number(hit.detail)
-
-  switch (hit.key) {
-    case 'GAMES_PLAYED':
-      return `${rung} tracked game${rung === 1 ? '' : 's'}`
-    case 'MVP_COUNT':
-      return rung === 1 ? 'a first MVP' : `${rung} MVPs`
-    case 'CHAMPION_POOL':
-      return `a ${rung}-champion pool`
-  }
-}
-
 /** A milestone's display name, with its rung folded in. */
 export function milestoneLabel(hit: MilestoneHit): string {
   const rung = Number(hit.detail)
@@ -280,7 +257,7 @@ export function milestoneLabel(hit: MilestoneHit): string {
 
   switch (hit.key) {
     case 'GAMES_PLAYED':
-      return `${rung} tracked game${plural}`
+      return `${rung} ranked game${plural}`
     case 'MVP_COUNT':
       return rung === 1 ? 'First MVP' : `${rung} MVPs`
     case 'CHAMPION_POOL':

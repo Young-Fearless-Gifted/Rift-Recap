@@ -8,7 +8,6 @@ import {
   listedDuos,
   playerNames,
 } from '../../features/duo.ts'
-import { casterLine } from '../caster/lines.ts'
 import type { DuoPairView } from '../embeds.ts'
 import { replyOptions } from '../poster.ts'
 import { renderDuoBoard, renderDuoDetail } from '../render/index.ts'
@@ -130,15 +129,9 @@ export const duo: Command = {
     const crownedView = crowned ? toView(crowned) : null
 
     const board = {
-      pairs: listed.map(toView),
+      pairs: listed.filter((pair) => pair !== crowned).map(toView),
       crowned: crownedView,
       minGamesToCrown: MIN_DUO_GAMES,
-      casterLine: crownedView
-        ? casterLine('DUO_CROWN', {
-            duo: `${crownedView.nameA} + ${crownedView.nameB}`,
-            record: `${crownedView.wins}W ${crownedView.losses}L`,
-          })
-        : null,
     }
 
     await interaction.editReply(replyOptions(await renderDuoBoard(board)))

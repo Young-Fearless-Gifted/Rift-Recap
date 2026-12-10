@@ -23,14 +23,49 @@ export const leagueEntry = z.object({
 })
 export type LeagueEntry = z.infer<typeof leagueEntry>
 
+const optionalStat = z.number().nonnegative().optional().catch(undefined)
+const phaseScore = z.number().min(0).max(1)
+const referenceValues = z.tuple([z.number().nonnegative(), z.number().nonnegative(), z.number().nonnegative()])
+const scoringContext = z.object({
+  phases: z.record(z.string(), z.object({
+    early: phaseScore.optional(),
+    mid: phaseScore.optional(),
+    late: phaseScore.optional(),
+  })),
+  championBaselines: z.record(z.string(), z.object({
+    sampleSize: z.number().int().positive(),
+    killParticipation: referenceValues,
+    kda: referenceValues,
+    damageShare: referenceValues,
+    csPerMinute: referenceValues,
+    goldPerMinute: referenceValues,
+    visionPerMinute: referenceValues,
+  })),
+})
+export type ScoringContext = z.infer<typeof scoringContext>
+export type PhaseScores = ScoringContext['phases'][string]
+export type ChampionBaseline = ScoringContext['championBaselines'][string]
+
+export const matchTimeline = z.object({
+  metadata: z.object({ matchId: z.string() }),
+  info: z.object({
+    participants: z.array(z.object({ participantId: z.number().int().positive(), puuid: z.string() })),
+    frames: z.array(z.object({
+      timestamp: z.number().nonnegative(),
+      participantFrames: z.record(z.string(), z.object({
+        totalGold: z.number().nonnegative(),
+        xp: z.number().nonnegative(),
+      })),
+    })),
+  }),
+})
+export type MatchTimeline = z.infer<typeof matchTimeline>
+
 /**
- * A narrow view of a League match — only the fields M0 prints.
- *
- * Match payloads carry hundreds of fields. The full schema the scorer needs is
- * written in M2, once those fields are settled; this one stays small on purpose.
- * Unlisted fields are ignored rather than rejected, so Riot adding one is harmless.
+ * Fields used for post-game scoring and reports. Unlisted fields stay in raw storage.
  */
 export const matchSummary = z.object({
+  riftRecapScoring: scoringContext.optional().catch(undefined),
   metadata: z.object({
     matchId: z.string(),
   }),
@@ -76,6 +111,10 @@ export const matchSummary = z.object({
         totalMinionsKilled: z.number(),
         neutralMinionsKilled: z.number(),
         goldEarned: z.number(),
+        damageDealtToObjectives: optionalStat,
+        totalHealsOnTeammates: optionalStat,
+        totalDamageShieldedOnTeammates: optionalStat,
+        timeCCingOthers: optionalStat,
 
         dragonKills: z.number(),
         baronKills: z.number(),

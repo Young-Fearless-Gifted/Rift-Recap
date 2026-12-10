@@ -1,62 +1,38 @@
 /**
- * A row of champion portraits, composed into one small image.
- *
- * Discord gives no size control over a media gallery: it lays the items out
- * itself, and five of them come back as two large tiles over three, filling
- * the card. The only way to put five small portraits on one line is to hand
- * Discord a single picture that already *is* that line.
- *
- * So the portraits are drawn into a wide, short canvas with the row centred.
- * Discord scales any gallery image to the width of the container, which means
- * the icons' apparent size is set by how much of the canvas they occupy —
- * a 1000px canvas holding a 640px row renders them at roughly 60px.
- *
- * Unlike the rest of the container renderer this does fetch bytes, because
- * satori cannot lay out a remote image. Data Dragon is a CDN with no key and
- * no rate limit, portraits are cached for the life of the process, and the
- * composed strip is cached per lineup — so a repeated `/stack` draws nothing.
+ * A single transparent gallery image keeps the five portraits, player names
+ * and roles aligned when Discord scales the card.
  */
 import satori from 'satori'
 import { Resvg } from '@resvg/resvg-js'
-import { championIconData, dataDragonVersion, preloadPortraits } from './champions.ts'
+import { championIconData, dataDragonVersion } from './champions.ts'
 import { loadFonts } from './fonts.ts'
 import { logger } from '../../logger.ts'
+import { lineupRoleLabel, type LineupPortrait } from '../embeds.ts'
+import { INK, plain } from './tokens.ts'
 
-/** Canvas, in the units satori lays out in. Wider than the row on purpose. */
 const CANVAS_WIDTH = 1_000
+const CANVAS_HEIGHT = 202
+const COLUMN_WIDTH = 174
 const ICON = 110
-const GAP = 24
 const RADIUS = 20
+const CACHE_SIZE = 64
 
 export const stripName = 'lineup.png'
 
 const strips = new Map<string, Buffer | null>()
 
-/** The portraits a strip is of, as one cache key. */
-const keyFor = (version: string, champions: readonly string[]): string =>
-  `${version}:${champions.join(',')}`
-
-/**
- * Draw the champions as one centred row.
- *
- * Returns null when nothing could be drawn — a caller then falls back to a
- * plain media gallery rather than losing the card.
- */
-export async function championStrip(champions: readonly string[]): Promise<Buffer | null> {
-  if (champions.length === 0) return null
+export async function championStrip(players: readonly LineupPortrait[]): Promise<Buffer | null> {
+  if (players.length === 0) return null
 
   const version = await dataDragonVersion()
-  const key = keyFor(version, champions)
+  const key = JSON.stringify([version, players])
   const cached = strips.get(key)
   if (cached !== undefined) return cached
 
+  let png: Buffer | null = null
   try {
-    await preloadPortraits(champions)
-    const sources = await Promise.all(champions.map((name) => championIconData(name)))
-    const drawable = sources.filter((source): source is string => source !== null)
-    if (drawable.length === 0) throw new Error('no portraits available')
-
-    const height = ICON + GAP
+    const sources = await Promise.all(players.map((player) => championIconData(player.champion)))
+    if (sources.every((src) => src === null)) return null
 
     const node = {
       type: 'div',
@@ -67,42 +43,91 @@ export async function championStrip(champions: readonly string[]): Promise<Buffe
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'center',
-          gap: `${GAP}px`,
+          gap: '14px',
+          fontFamily: 'Inter',
         },
-        children: drawable.map((src) => ({
-          type: 'img',
-          props: {
-            src,
-            width: ICON,
-            height: ICON,
-            style: { borderRadius: `${RADIUS}px` },
-          },
-        })),
+        children: players.map((player, index) => {
+          const src = sources[index]
+          const name = plain(player.gameName) || player.gameName || 'Unknown'
+          const role = lineupRoleLabel(player.role)
+          const portrait = src ? {
+            type: 'img',
+            props: { src, width: ICON, height: ICON, style: { borderRadius: RADIUS } },
+          } : {
+            type: 'div',
+            props: {
+              style: {
+                width: ICON, height: ICON, borderRadius: RADIUS, backgroundColor: INK.panel,
+                color: INK.text, display: 'flex', alignItems: 'center', justifyContent: 'center',
+                fontSize: 40,
+              },
+              children: plain(player.champion).slice(0, 1),
+            },
+          }
+
+          return {
+            type: 'div',
+            props: {
+              style: {
+                width: COLUMN_WIDTH, display: 'flex', flexDirection: 'column',
+                alignItems: 'center', gap: '8px',
+              },
+              children: [
+                portrait,
+                {
+                  type: 'div',
+                  props: {
+                    style: {
+                      width: COLUMN_WIDTH, backgroundColor: INK.panel, borderRadius: 12,
+                      display: 'flex', flexDirection: 'column', alignItems: 'center',
+                      padding: '5px 0',
+                    },
+                    children: [
+                      {
+                        type: 'div',
+                        props: {
+                          style: {
+                            display: 'flex', color: INK.text, fontWeight: 700,
+                            fontSize: Math.min(23, Math.floor(240 / [...name].length)),
+                          },
+                          children: name,
+                        },
+                      },
+                      {
+                        type: 'div',
+                        props: {
+                          style: { display: 'flex', color: INK.dim, fontSize: 16 },
+                          children: role,
+                        },
+                      },
+                    ],
+                  },
+                },
+              ],
+            },
+          }
+        }),
       },
     }
 
     const svg = await satori(node as unknown as Parameters<typeof satori>[0], {
       width: CANVAS_WIDTH,
-      height,
+      height: CANVAS_HEIGHT,
       fonts: (await loadFonts()) as Parameters<typeof satori>[1]['fonts'],
     })
 
-    // Transparent, so the strip sits on the container's own background
-    // whatever theme the reader is in.
-    const png = Buffer.from(
-      new Resvg(svg, {
-        fitTo: { mode: 'width', value: CANVAS_WIDTH },
-        background: 'rgba(0,0,0,0)',
-      })
-        .render()
-        .asPng(),
-    )
-
-    strips.set(key, png)
-    return png
+    png = Buffer.from(new Resvg(svg, {
+      fitTo: { mode: 'width', value: CANVAS_WIDTH * 2 },
+      background: 'rgba(0,0,0,0)',
+    }).render().asPng())
   } catch (error) {
-    logger.warn({ error, champions }, 'champion strip could not be drawn')
-    strips.set(key, null)
-    return null
+    logger.warn({ error }, 'champion strip could not be drawn')
   }
+
+  if (strips.size >= CACHE_SIZE) {
+    const oldest = strips.keys().next().value
+    if (oldest !== undefined) strips.delete(oldest)
+  }
+  strips.set(key, png)
+  return png
 }

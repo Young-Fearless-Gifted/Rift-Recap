@@ -28,6 +28,7 @@ import {
   score as fmtScore,
   winLoss,
 } from './tokens.ts'
+import { squadHeading } from '../embeds.ts'
 import type { SquadReportView, WeeklyAwardsView } from '../embeds.ts'
 
 
@@ -168,7 +169,7 @@ export async function squadReportImage(view: SquadReportView): Promise<Buffer> {
   await preloadPortraits(members.map((member) => member.champion))
 
   const height = 252 + ROW_HEIGHT * members.length
-  const heading = view.heading ?? (view.isFullSquad ? 'FULL SQUAD' : 'SQUAD')
+  const heading = view.heading ?? squadHeading(view.isFullSquad, view.queueId)
   const accent = view.win ? INK.win : INK.loss
 
   const objectives: Array<[string, number]> = [
@@ -271,35 +272,22 @@ export async function weeklyAwardsImage(view: WeeklyAwardsView): Promise<Buffer>
 
   const rows: Node[] =
     view.rows.length === 0
-      ? [span({ fontSize: 18, color: INK.dim }, 'A quiet week — no tracked games to hand out awards for.')]
-      : view.rows.map((award, index) =>
+      ? [span({ fontSize: 18, color: INK.dim }, 'No weekly awards yet.')]
+      : await Promise.all(view.rows.map(async (award) =>
           row({ width: '100%', height: '76px' }, [
-            h(
-              'div',
-              {
-                width: '44px',
-                height: '44px',
-                borderRadius: '22px',
-                backgroundColor: INK.panel,
-                border: `1px solid ${INK.line}`,
-                alignItems: 'center',
-                justifyContent: 'center',
-              },
-              [span({ fontSize: 18, fontWeight: 700, color: INK.gold }, String(index + 1))],
-            ),
+            award.champion ? await portrait(award.champion, 44) : h('div', { width: '44px' }, []),
             col({ marginLeft: '18px', width: `${CONTENT_WIDTH - 420}px` }, [
               span({ fontSize: 13, color: INK.gold, fontWeight: 700, letterSpacing: '0.6px' }, award.label.toUpperCase()),
               span({ fontSize: 22, fontWeight: 700, marginTop: '3px' }, award.subject),
             ]),
             span({ fontSize: 19, color: INK.dim, marginLeft: 'auto' }, award.value),
           ]),
-        )
+        ))
 
   return toPng(
     shell([
       col({}, [
         span({ fontSize: 14, fontWeight: 700, color: INK.gold, letterSpacing: '1.4px' }, 'WEEKLY AWARDS'),
-        span({ fontSize: 17, color: INK.dim, marginTop: '8px' }, view.casterLine),
       ]),
       rule(),
       ...rows,

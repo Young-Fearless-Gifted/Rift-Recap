@@ -1,6 +1,8 @@
 import { EmbedBuilder } from 'discord.js'
 import { BADGES, MVP, type BadgeKey } from '../matches/badges.ts'
 import { TRACKED_QUEUE_IDS } from '../matches/squad.ts'
+import type { ScoreBreakdown } from '../matches/scoreLeague.ts'
+import type { SquadLeaderStat, WeeklySquadLeader } from '../features/duoRules.ts'
 import {
   codeBlock,
   discordTime,
@@ -26,6 +28,7 @@ export interface RateView {
   readonly deaths: number
   readonly assists: number
   readonly score: number
+  readonly scoring?: ScoreBreakdown
   readonly badge: BadgeKey | 'MVP' | null
   readonly isMvp: boolean
   readonly killParticipation: number
@@ -48,6 +51,29 @@ export function rateStats(view: RateView): readonly [string, string] {
     : [`${damage} · ${participation}`, `${farm} · ${vision}`]
 }
 
+export function rateScoringLines(scoring: ScoreBreakdown | undefined): string[] {
+  if (!scoring) return []
+  const format = (label: string, value: number | undefined): string =>
+    value === undefined ? '' : `${label} **${fmtScore(value * 10)}**`
+  const contributions = [
+    format('Combat', scoring.combat),
+    format('Economy', scoring.economy),
+    format('Vision', scoring.vision),
+    format('Objectives', scoring.objectives),
+    format('Utility', scoring.utility),
+  ].filter(Boolean).join(' · ')
+  const pace = [
+    format('Early', scoring.phases?.early),
+    format('Mid', scoring.phases?.mid),
+    format('Late', scoring.phases?.late),
+  ].filter(Boolean).join(' · ')
+  return [
+    `**Match breakdown**\n${contributions}`,
+    pace ? `**Gold & XP pace**\n${pace}` : '',
+    scoring.championSampleSize ? `Champion comparison includes ${scoring.championSampleSize} prior games in this role and queue.` : '',
+  ].filter(Boolean)
+}
+
 /** A performance score for one game. */
 export function rateEmbed(view: RateView): EmbedBuilder {
   const award =
@@ -65,6 +91,7 @@ export function rateEmbed(view: RateView): EmbedBuilder {
       `**${view.champion}**${role ? ` · ${role}` : ''} · ${kda(view.kills, view.deaths, view.assists)}`,
       `**${fmtScore(view.score)}/10** performance score${award ? ` · ${award}` : ''}`,
       ...rateStats(view),
+      ...rateScoringLines(view.scoring),
     ].join('\n'))
     .setColor(resultColor(view.win))
 }
@@ -100,25 +127,23 @@ export interface SquadReportView {
   readonly towers: number
   readonly heralds: number
   readonly members: readonly SquadMemberView[]
-  /** Caster call for the MVP, opening the report. */
+  /** A short recap of the MVP’s game. */
   readonly mvpLine: string | null
-  /** Caster call for the result, closing it. */
-  readonly casterLine: string
   /**
    * Overrides the heading. Set by the caller so every renderer agrees, rather
-   * than each one re-deriving THE FIVE / FULL SQUAD / SQUAD from the queue.
+   * than each one re-deriving THE FIVE / FIVE-STACK / SQUAD from the queue.
    */
   readonly heading?: string
   /** Champion portrait for the MVP. Resolved by the caller: embeds are sync. */
   readonly thumbnailUrl?: string | null
 }
 
-/** THE FIVE, FULL SQUAD or SQUAD — the one place that decision is made. */
+/** THE FIVE, FIVE-STACK or SQUAD — the one place that decision is made. */
 export function squadHeading(isFullSquad: boolean, queueId: number): string {
   if (!isFullSquad) return '⚔️ SQUAD'
   // Ranked 5s is premade-only, so a five-stack there is the queue's entry
   // requirement rather than something the squad pulled off.
-  return queueId === TRACKED_QUEUE_IDS.RANKED_5S ? '⚔️ THE FIVE' : '⚔️ FULL SQUAD'
+  return queueId === TRACKED_QUEUE_IDS.RANKED_5S ? '⚔️ THE FIVE' : '⚔️ FIVE-STACK'
 }
 
 const award = (member: SquadMemberView): string => {
@@ -199,7 +224,7 @@ export function squadReport(view: SquadReportView): EmbedBuilder {
   }
 
   return embed.setFooter({
-    text: `“${view.casterLine}” · performance scores for this game`,
+    text: 'Performance scores for this game',
   })
 }
 
@@ -217,8 +242,6 @@ export interface DuoBoardView {
   readonly pairs: readonly DuoPairView[]
   readonly crowned: DuoPairView | null
   readonly minGamesToCrown: number
-  /** Caster call for the best duo, when there is one. */
-  readonly casterLine: string | null
 }
 
 const record = (view: { wins: number; losses: number }): string =>
@@ -241,17 +264,17 @@ export function duoBoardEmbed(view: DuoBoardView): EmbedBuilder {
     )
     .join('\n')
 
-  const body =
-    view.pairs.length === 0
-      ? 'No duos to show yet. Queue up together and your pairs land here.'
-      : rows
+  const crown = view.crowned
+    ? `👑 **${pairName(view.crowned)}** · ${record(view.crowned)} · ${view.crowned.avgScore.toFixed(1)} avg together`
+    : ''
+  const body = [crown, rows].filter(Boolean).join('\n\n')
 
   return new EmbedBuilder()
-    .setTitle('🤝 Duo Synergy')
-    .setDescription([view.casterLine, body].filter((part) => part !== null).join('\n\n'))
+    .setTitle('🤝 Duos')
+    .setDescription(body || 'No duos to show yet. Queue up together and your pairs land here.')
     .setColor(0x60a5fa)
     .setFooter({
-      text: `A pair needs ${view.minGamesToCrown} games together to be crowned · performance scores, averaged over their games together`,
+      text: `Crown requires ${view.minGamesToCrown} games together and at least 50% wins · performance scores are per game`,
     })
 }
 
@@ -286,6 +309,40 @@ export function duoDetailEmbed(view: DuoDetailView): EmbedBuilder {
   return embed.setFooter({ text: `${fmtScore(view.avgScore)} average performance score across shared games` })
 }
 
+export interface LineupPortrait {
+  readonly gameName: string
+  readonly champion: string
+  readonly role: string | null
+}
+
+export function lineupRoleLabel(role: string | null): string {
+  return role === 'BOTTOM' ? 'ADC' : roleLabel(role) ?? 'Role unavailable'
+}
+
+export function lineupPlayerLine(player: LineupPortrait): string {
+  const champion = player.champion === 'MonkeyKing' ? 'Wukong' : player.champion
+  return `${lineupRoleLabel(player.role)} · ${player.gameName} on ${champion}`
+}
+
+interface FeaturedStackGame {
+  readonly win: boolean
+  readonly avgScore: number
+  readonly startedAt?: Date
+  readonly queueId?: number
+  readonly players: readonly LineupPortrait[]
+}
+
+export const featuredStackGameTitle = (game: FeaturedStackGame): string =>
+  game.win ? 'Best Game Together' : 'Latest Game With This Lineup'
+
+export function featuredStackGameDetails(game: FeaturedStackGame): string {
+  return [
+    game.queueId === undefined ? null : queueName(game.queueId),
+    game.startedAt ? discordTime(game.startedAt, 'd') : null,
+    `${fmtScore(game.avgScore)}/10 avg. performance score`,
+  ].filter(Boolean).join(' · ')
+}
+
 export interface StackView {
   readonly games: number
   readonly wins: number
@@ -297,14 +354,11 @@ export interface StackView {
     readonly wins: number
     readonly losses: number
     readonly avgScore: number
-    /** What each of them plays most as a five, lined up with `names`. */
-    readonly champions: readonly (string | null)[]
+    readonly featuredGame?: FeaturedStackGame
     /** False when they are simply the most-played five, not the best. */
     readonly crowned: boolean
   } | null
   readonly minGamesToCrown: number
-  /** Caster call for the lineup, crowned or not. */
-  readonly casterLine: string | null
 
   /** What the stack has done together — never a per-player number. */
   readonly totals?: {
@@ -316,48 +370,59 @@ export interface StackView {
     readonly hours: number
   }
   readonly bestRun?: number
-  readonly bestNight?: { readonly avgScore: number; readonly win: boolean; readonly at: Date | null } | null
-  /** Members with at least one Full Squad MVP, most first. */
+  /** Members with at least one Five-Stack MVP, most first. */
   readonly mvps?: readonly { readonly gameName: string; readonly mvps: number }[]
 }
 
-/** The Full Squad picture: 5-stack record, average team score, Best Five. */
+export function lineupHeading(crowned: boolean): string {
+  return crowned ? 'Best Five' : 'Most-Played Lineup'
+}
+
+/** The Five-Stack picture: 5-stack record, average team score, Best Five. */
 export function stackEmbed(view: StackView): EmbedBuilder {
   if (view.games === 0) {
     return new EmbedBuilder()
-      .setTitle('🖐 Full Squad')
+      .setTitle('🖐 Five-Stack')
       .setDescription(
-        'No Full Squad games yet. Once five linked players queue on the same team, the 5-stack record and the Best Five lineup show up here.',
+        'No five-stack games yet. Queue with five linked players to start tracking this lineup.',
       )
       .setColor(0x94a3b8)
-      .setFooter({ text: 'Full Squad means all five players in the game are linked here' })
+      .setFooter({ text: 'Five-Stack means all five players in the game are linked here' })
   }
 
   const bestFive = view.bestFive
     ? [
-        `**Best Five** — ${view.bestFive.names.join(', ')}`,
+        `**${lineupHeading(view.bestFive.crowned)}** — ${view.bestFive.names.join(', ')}`,
         `${record(view.bestFive)} · ${view.bestFive.avgScore.toFixed(1)} avg across ${view.bestFive.games} game${view.bestFive.games === 1 ? '' : 's'}`,
       ].join('\n')
     : `No Best Five yet — a lineup needs ${view.minGamesToCrown} games together to be crowned.`
 
-  return new EmbedBuilder()
-    .setTitle('🖐 Full Squad')
-    .setDescription([view.casterLine, bestFive].filter((part) => part !== null).join('\n\n'))
+  const embed = new EmbedBuilder()
+    .setTitle('🖐 Five-Stack')
+    .setDescription(bestFive)
     .setColor(0x4ade80)
     .addFields(
-      { name: '5-stack record', value: record(view), inline: true },
+      { name: 'Five-stack record', value: record(view), inline: true },
       { name: 'Games', value: String(view.games), inline: true },
       { name: 'Average team score', value: view.avgScore.toFixed(1), inline: true },
     )
-    .setFooter({ text: 'Performance scores, averaged across every Full Squad game' })
+    .setFooter({ text: 'Performance scores, averaged across every Five-Stack game' })
+
+  const game = view.bestFive?.featuredGame
+  if (game) {
+    embed.addFields({
+      name: featuredStackGameTitle(game),
+      value: [featuredStackGameDetails(game), ...game.players.map(lineupPlayerLine)].join('\n'),
+    })
+  }
+  return embed
 }
 
 export interface HighlightView {
   readonly emoji: string
   readonly heading: string
-  readonly casterLine: string
-  /** Short supporting facts, e.g. the champion and KDA. */
-  readonly detail: string | null
+  /** The player and the fact that earned the alert. */
+  readonly detail: string
   /** Accent for the container. Defaults to gold. */
   readonly accent?: number
   /** Drawn beside the text when the alert is about one champion. */
@@ -368,8 +433,8 @@ export interface HighlightView {
 export function highlightAlert(view: HighlightView): EmbedBuilder {
   return new EmbedBuilder()
     .setTitle(`${view.emoji} ${view.heading}`)
-    .setDescription([view.casterLine, view.detail].filter((part) => part !== null).join('\n\n'))
-    .setColor(0xfbbf24)
+    .setDescription(view.detail)
+    .setColor(view.accent ?? 0xfbbf24)
 }
 
 export interface RecordRowView {
@@ -535,28 +600,27 @@ export interface AwardRowView {
   readonly label: string
   readonly subject: string
   readonly value: string
+  readonly champion?: string
 }
 
 export interface WeeklyAwardsView {
   readonly rows: readonly AwardRowView[]
-  readonly casterLine: string
 }
 
 /**
  * The Sunday awards. Awards only: an award nobody earned this week is left out
  * rather than given to whoever did least badly.
  */
-export function weeklyAwardsEmbed(view: WeeklyAwardsView): EmbedBuilder {
+export function weeklyAwardsEmbed(view: WeeklyAwardsView, thumbnailUrl?: string): EmbedBuilder {
   if (view.rows.length === 0) {
     return new EmbedBuilder()
       .setTitle('🏅 Weekly Awards')
-      .setDescription('A quiet week — no tracked games to hand out awards for.')
+      .setDescription('No weekly awards yet.')
       .setColor(0x94a3b8)
   }
 
-  return new EmbedBuilder()
+  const embed = new EmbedBuilder()
     .setTitle('🏅 Weekly Awards')
-    .setDescription(view.casterLine)
     .setColor(0xfacc15)
     .addFields(
       view.rows.map((row) => ({
@@ -566,6 +630,8 @@ export function weeklyAwardsEmbed(view: WeeklyAwardsView): EmbedBuilder {
       })),
     )
     .setFooter({ text: 'Last 7 days · performance scores are per game' })
+
+  return thumbnailUrl ? embed.setThumbnail(thumbnailUrl) : embed
 }
 
 export interface SquadRowView {
@@ -595,7 +661,51 @@ export function squadTableEmbed(view: { readonly rows: readonly SquadRowView[] }
     .setFooter({ text: 'Tracked ranked games' })
 }
 
-export type LeaderboardView = ({
+export interface LeaderboardView {
+  readonly rows: readonly (Omit<WeeklySquadLeader, 'puuid'> & { readonly gameName: string })[]
+}
+
+export const LEADERBOARD_TITLE = '🏆 Weekly Stat Leaders'
+export const LEADERBOARD_SCOPE = 'Last 7 days · ranked games played together'
+const LEADERBOARD_EMPTY = 'No stat leaders yet. Queue on the same team with another linked player.'
+
+const LEADERBOARD_LABELS: Record<SquadLeaderStat, string> = {
+  mvps: 'Most MVPs',
+  visionScore: 'Highest Vision Score',
+  csPerMinute: 'Best CS/min',
+  assists: 'Most Assists',
+}
+
+export function leaderboardLines(view: LeaderboardView): string[] {
+  if (view.rows.length === 0) return [LEADERBOARD_EMPTY]
+
+  return view.rows.map(({ stat, gameName, value, match }) => {
+    const result = stat === 'mvps' ? `${value} MVP${value === 1 ? '' : 's'}`
+      : stat === 'csPerMinute' ? `${value.toFixed(1)} CS/min`
+      : stat === 'visionScore' ? `${value} vision`
+      : `${value} assist${value === 1 ? '' : 's'}`
+    const matchDetails = match ? [
+      match.queueId === undefined ? '' : queueName(match.queueId),
+      match.startedAt ? discordTime(match.startedAt, 'd') : '',
+    ].filter(Boolean).join(' · ') : ''
+
+    return [
+      `**${LEADERBOARD_LABELS[stat]}**`,
+      `**${gameName}** · ${result}${match ? ` on ${match.champion}` : ''}`,
+      matchDetails ? `-# ${matchDetails}` : '',
+    ].filter(Boolean).join('\n')
+  })
+}
+
+export function leaderboardEmbed(view: LeaderboardView): EmbedBuilder {
+  return new EmbedBuilder()
+    .setTitle(LEADERBOARD_TITLE)
+    .setDescription(leaderboardLines(view).join('\n\n'))
+    .setColor(0xfbbf24)
+    .setFooter({ text: LEADERBOARD_SCOPE })
+}
+
+export type SpotlightView = ({
   readonly gameName: string
   readonly champion: string
   readonly queueId: number
@@ -603,11 +713,11 @@ export type LeaderboardView = ({
   readonly score: number
 } & Parameters<typeof gameContribution>[0]) | null
 
-export const SPOTLIGHT_TITLE = '🏆 Weekly Game Spotlight'
+export const SPOTLIGHT_TITLE = '🏆 Game of the Week'
 export const SPOTLIGHT_WINDOW = 'Last 7 days · highest single-game performance score'
 export const SPOTLIGHT_EMPTY = 'No tracked ranked games in the last seven days.'
 
-export function spotlightLines(view: NonNullable<LeaderboardView>): string[] {
+export function spotlightLines(view: NonNullable<SpotlightView>): string[] {
   const contribution = gameContribution(view)
   return [
     `**${view.gameName}** · ${view.champion}`,
@@ -616,10 +726,12 @@ export function spotlightLines(view: NonNullable<LeaderboardView>): string[] {
   ]
 }
 
-export function leaderboardEmbed(view: LeaderboardView): EmbedBuilder {
-  return new EmbedBuilder()
+export function spotlightEmbed(view: SpotlightView, thumbnailUrl?: string): EmbedBuilder {
+  const embed = new EmbedBuilder()
     .setTitle(SPOTLIGHT_TITLE)
     .setDescription(view ? spotlightLines(view).join('\n') : SPOTLIGHT_EMPTY)
     .setColor(0xfbbf24)
     .setFooter({ text: SPOTLIGHT_WINDOW })
+
+  return view && thumbnailUrl ? embed.setThumbnail(thumbnailUrl) : embed
 }
