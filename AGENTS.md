@@ -355,17 +355,21 @@ so `npm run typecheck` and `npm test` pass as the project fills out.
   needs the same cut.
 - **Post-match copy reports the play or result directly.** Use a concrete fact when
   there is one to add. The card can carry the result and stats on its own.
-- **`/stack` leads with what they did together, not with the record.** Hours, combined
-  K/D/A, objectives and vision come before W/L, because a stack with a losing week has
-  still spent five hours in the same lobby and that is the part worth reading. The
-  five champion portraits are **one composed PNG**, not five gallery items: Discord
-  gives no size control over individual media gallery tiles. `render/strip.ts`
-  draws the featured five’s best-scoring win as one horizontal row ordered from Top
-  on the left to Support on the right, with the player’s name and role below each
-  portrait. When those five have no wins, the strip shows their latest shared match.
-  The same match supplies the role, champion and date. The strip cache
-  includes the rendered names and roles. If the strip fails, the gallery and text
-  still show the match lineup, and `Post.files` carries the PNG when available.
+- **`/stack` is lineup-first and browsable across five-player variants.** The card leads
+  with the featured five’s own games together, W/L, and hours, followed by their Best Game
+  Together (or Latest Game With This Lineup when they have no wins), real team objectives
+  counted once from that match’s `matches.raw` team block, and that lineup’s Stack
+  Milestones (`games`, `wins`, `streak` ladders plus next milestone). Server-wide totals
+  sit in the `All five-stack games` footer. When a server has multiple five-player lineups,
+  stateless Previous/Next buttons (`render/stackPager.ts`) browse every variant (crowned
+  Best Five first, then by games played, never by worst record), replacing the previous
+  attachment via `attachments: []` and per-page strip filenames (`stripNameFor`). The five
+  champion portraits are **one composed PNG**, not five gallery items: Discord gives no
+  size control over individual media gallery tiles. `render/strip.ts` draws the featured
+  game as one horizontal row ordered from Top on the left to Support on the right, with
+  the player’s name and role below each portrait. The strip cache includes the rendered
+  names and roles. If the strip fails, the gallery and text still show the match lineup,
+  and `Post.files` carries the PNG when available.
 - **The hall of fame holds ten records, of two kinds.** Seven are the best single game
   anyone has had (score, kills, assists, damage, vision, CS/min, objectives); three are
   career totals that only climb (`MOST_GAMES`, `MOST_MVPS`, `LONGEST_WIN_STREAK`).

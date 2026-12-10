@@ -5,6 +5,7 @@
  * call Riot. The arithmetic lives in `duoRules.ts` so it can be tested.
  */
 import { prisma } from '../db.ts'
+import { matchSummary } from '../riot/schemas.ts'
 import { WEEK_MS } from './season.ts'
 import {
   duoRecordsFrom,
@@ -89,6 +90,7 @@ export async function squadAppearances(
         isMvp: performance.isMvp,
         csPerMinute: performance.csPerMinute,
         queueId: match.queueId,
+        teamId: performance.teamId,
         startedAt: match.startedAt,
         durationS: match.durationS,
       },
@@ -124,4 +126,39 @@ export async function playerNames(
   })
 
   return new Map(players.map((player) => [player.puuid, player.gameName]))
+}
+
+export interface MatchObjectives {
+  readonly dragons: number
+  readonly barons: number
+  readonly heralds: number
+  readonly towers: number
+}
+
+/**
+ * Team objectives for one stored match, counted once per objective from
+ * Riot's team block rather than summing per-player takedown credits.
+ */
+export async function matchTeamObjectives(
+  matchId: string,
+  teamId: number,
+): Promise<MatchObjectives | null> {
+  const row = await prisma.match.findUnique({
+    where: { matchId },
+    select: { raw: true },
+  })
+  if (!row) return null
+
+  const parsed = matchSummary.safeParse(row.raw)
+  if (!parsed.success) return null
+
+  const team = parsed.data.info.teams.find((entry) => entry.teamId === teamId)
+  if (!team) return null
+
+  return {
+    dragons: team.objectives.dragon.kills,
+    barons: team.objectives.baron.kills,
+    heralds: team.objectives.riftHerald.kills,
+    towers: team.objectives.tower.kills,
+  }
 }

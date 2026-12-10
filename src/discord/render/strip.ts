@@ -19,6 +19,11 @@ const CACHE_SIZE = 64
 
 export const stripName = 'lineup.png'
 
+/** Distinct filename per lineup page so Discord never reuses a cached image on edit. */
+export function stripNameFor(page?: number): string {
+  return !page || page <= 0 ? stripName : `lineup-${page + 1}.png`
+}
+
 const strips = new Map<string, Buffer | null>()
 
 export async function championStrip(players: readonly LineupPortrait[]): Promise<Buffer | null> {

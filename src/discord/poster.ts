@@ -1,4 +1,12 @@
-import { AttachmentBuilder, type Client, type ContainerBuilder, type EmbedBuilder, MessageFlags } from 'discord.js'
+import {
+  AttachmentBuilder,
+  MessageFlags,
+  type ActionRowBuilder,
+  type ButtonBuilder,
+  type Client,
+  type ContainerBuilder,
+  type EmbedBuilder,
+} from 'discord.js'
 import { logger } from '../logger.ts'
 
 let client: Client | null = null
@@ -16,7 +24,11 @@ export function setPosterClient(next: Client): void {
  * choice has to be made before the message is built, not after.
  */
 export type Post =
-  | { readonly kind: 'embed'; readonly embed: EmbedBuilder }
+  | {
+      readonly kind: 'embed'
+      readonly embed: EmbedBuilder
+      readonly components?: readonly ActionRowBuilder<ButtonBuilder>[]
+    }
   | {
       readonly kind: 'container'
       readonly container: ContainerBuilder
@@ -41,7 +53,10 @@ export async function post(channelId: string, payload: Post): Promise<boolean> {
 
     switch (payload.kind) {
       case 'embed':
-        await channel.send({ embeds: [payload.embed] })
+        await channel.send({
+          embeds: [payload.embed],
+          components: payload.components ? [...payload.components] : undefined,
+        })
         break
       case 'container':
         await channel.send({
@@ -77,13 +92,16 @@ export const postEmbed = (channelId: string, embed: EmbedBuilder): Promise<boole
  */
 export function replyOptions(payload: Post): {
   embeds?: EmbedBuilder[]
-  components?: ContainerBuilder[]
+  components?: Array<ContainerBuilder | ActionRowBuilder<ButtonBuilder>>
   files?: AttachmentBuilder[]
   flags?: MessageFlags.IsComponentsV2
 } {
   switch (payload.kind) {
     case 'embed':
-      return { embeds: [payload.embed] }
+      return {
+        embeds: [payload.embed],
+        ...(payload.components ? { components: [...payload.components] } : {}),
+      }
     case 'container':
       return {
         components: [payload.container],
@@ -92,5 +110,21 @@ export function replyOptions(payload: Post): {
       }
     case 'image':
       return { files: [new AttachmentBuilder(payload.png, { name: payload.name })] }
+  }
+}
+
+/**
+ * The same rendered post shaped for editing an existing reply (for example,
+ * when a pager button switches lineup variants). Clearing `attachments: []`
+ * drops the previous attachment so the new strip replaces it cleanly.
+ */
+export function editReplyOptions(payload: Post): ReturnType<typeof replyOptions> & {
+  attachments: []
+} {
+  const base = replyOptions(payload)
+  return {
+    ...base,
+    ...(payload.kind === 'embed' && !payload.components ? { components: [] } : {}),
+    attachments: [],
   }
 }

@@ -324,11 +324,19 @@ export function lineupPlayerLine(player: LineupPortrait): string {
   return `${lineupRoleLabel(player.role)} · ${player.gameName} on ${champion}`
 }
 
+export interface StackObjectives {
+  readonly dragons: number
+  readonly barons: number
+  readonly heralds: number
+  readonly towers: number
+}
+
 interface FeaturedStackGame {
   readonly win: boolean
   readonly avgScore: number
   readonly startedAt?: Date
   readonly queueId?: number
+  readonly objectives?: StackObjectives
   readonly players: readonly LineupPortrait[]
 }
 
@@ -343,6 +351,26 @@ export function featuredStackGameDetails(game: FeaturedStackGame): string {
   ].filter(Boolean).join(' · ')
 }
 
+export function featuredStackGameObjectives(objectives?: StackObjectives): string | null {
+  if (!objectives) return null
+  const parts = [
+    objectives.dragons > 0 ? `**${objectives.dragons}** dragon${objectives.dragons === 1 ? '' : 's'}` : null,
+    objectives.barons > 0 ? `**${objectives.barons}** Baron${objectives.barons === 1 ? '' : 's'}` : null,
+    objectives.heralds > 0 ? `**${objectives.heralds}** herald${objectives.heralds === 1 ? '' : 's'}` : null,
+    objectives.towers > 0 ? `**${objectives.towers}** tower${objectives.towers === 1 ? '' : 's'}` : null,
+  ].filter((part): part is string => part !== null)
+  return parts.length > 0 ? parts.join(' · ') : null
+}
+
+export function stackDurationLabel(hours?: number): string | null {
+  if (hours === undefined || hours <= 0) return null
+  if (hours >= 1) {
+    const formatted = hours.toFixed(1)
+    return `${formatted} hour${formatted === '1.0' ? '' : 's'}`
+  }
+  return `${Math.max(1, Math.round(hours * 60))} min`
+}
+
 export interface StackView {
   readonly games: number
   readonly wins: number
@@ -354,11 +382,22 @@ export interface StackView {
     readonly wins: number
     readonly losses: number
     readonly avgScore: number
+    readonly hours?: number
+    readonly bestRun?: number
+    readonly milestones?: {
+      readonly earned: readonly string[]
+      readonly next: string | null
+    }
     readonly featuredGame?: FeaturedStackGame
-    /** False when they are simply the most-played five, not the best. */
+    /** False when they are not the crowned Best Five. */
     readonly crowned: boolean
+    /** True when this lineup has the most games together (even if another is crowned). */
+    readonly isMostPlayed?: boolean
   } | null
   readonly minGamesToCrown: number
+  /** 0-based index into the server's five-player lineup variants. */
+  readonly page?: number
+  readonly totalLineups?: number
 
   /** What the stack has done together — never a per-player number. */
   readonly totals?: {
@@ -374,11 +413,30 @@ export interface StackView {
   readonly mvps?: readonly { readonly gameName: string; readonly mvps: number }[]
 }
 
-export function lineupHeading(crowned: boolean): string {
-  return crowned ? 'Best Five' : 'Most-Played Lineup'
+export function lineupHeading(
+  crowned: boolean,
+  page = 0,
+  totalLineups = 1,
+  isMostPlayed = false,
+): string {
+  if (crowned) return 'Best Five'
+  if (page === 0 || isMostPlayed) return 'Most-Played Lineup'
+  return totalLineups > 1 ? `Lineup ${page + 1} of ${totalLineups}` : 'Five-Stack Lineup'
 }
 
-/** The Five-Stack picture: 5-stack record, average team score, Best Five. */
+export function stackFooterLine(
+  view: Pick<StackView, 'games' | 'wins' | 'losses' | 'totals'>,
+): string {
+  const durationText = stackDurationLabel(view.totals?.hours)
+  return [
+    '**All five-stack games**',
+    `${view.games} game${view.games === 1 ? '' : 's'}`,
+    record(view),
+    durationText,
+  ].filter(Boolean).join(' · ')
+}
+
+/** The Five-Stack picture: featured five-player lineup, best game, milestones and server totals. */
 export function stackEmbed(view: StackView): EmbedBuilder {
   if (view.games === 0) {
     return new EmbedBuilder()
@@ -390,31 +448,62 @@ export function stackEmbed(view: StackView): EmbedBuilder {
       .setFooter({ text: 'Five-Stack means all five players in the game are linked here' })
   }
 
-  const bestFive = view.bestFive
+  const page = view.page ?? 0
+  const totalLineups = view.totalLineups ?? (view.bestFive ? 1 : 0)
+  const heading = view.bestFive
+    ? lineupHeading(view.bestFive.crowned, page, totalLineups, view.bestFive.isMostPlayed)
+    : null
+  const lineupDuration = stackDurationLabel(view.bestFive?.hours)
+
+  const bestFive = view.bestFive && heading
     ? [
-        `**${lineupHeading(view.bestFive.crowned)}** — ${view.bestFive.names.join(', ')}`,
-        `${record(view.bestFive)} · ${view.bestFive.avgScore.toFixed(1)} avg across ${view.bestFive.games} game${view.bestFive.games === 1 ? '' : 's'}`,
+        `**${heading}** — ${view.bestFive.names.join(', ')}`,
+        [
+          `${view.bestFive.games} game${view.bestFive.games === 1 ? '' : 's'} together`,
+          record(view.bestFive),
+          lineupDuration,
+        ].filter(Boolean).join(' · '),
       ].join('\n')
     : `No Best Five yet — a lineup needs ${view.minGamesToCrown} games together to be crowned.`
+
+  const serverDuration = stackDurationLabel(view.totals?.hours)
+  const footerText = [
+    'All five-stack games',
+    `${view.games} game${view.games === 1 ? '' : 's'}`,
+    record(view),
+    serverDuration,
+  ].filter(Boolean).join(' · ')
 
   const embed = new EmbedBuilder()
     .setTitle('🖐 Five-Stack')
     .setDescription(bestFive)
     .setColor(0x4ade80)
-    .addFields(
-      { name: 'Five-stack record', value: record(view), inline: true },
-      { name: 'Games', value: String(view.games), inline: true },
-      { name: 'Average team score', value: view.avgScore.toFixed(1), inline: true },
-    )
-    .setFooter({ text: 'Performance scores, averaged across every Five-Stack game' })
+    .setFooter({ text: footerText })
 
   const game = view.bestFive?.featuredGame
   if (game) {
+    const objectives = featuredStackGameObjectives(game.objectives)
     embed.addFields({
       name: featuredStackGameTitle(game),
-      value: [featuredStackGameDetails(game), ...game.players.map(lineupPlayerLine)].join('\n'),
+      value: [
+        featuredStackGameDetails(game),
+        ...game.players.map(lineupPlayerLine),
+        objectives,
+      ].filter(Boolean).join('\n'),
     })
   }
+
+  const milestones = view.bestFive?.milestones
+  if (milestones && (milestones.earned.length > 0 || milestones.next)) {
+    embed.addFields({
+      name: 'Stack Milestones',
+      value: [
+        milestones.earned.length > 0 ? milestones.earned.map((item) => `🏅 ${item}`).join(' · ') : null,
+        milestones.next ? `Next milestone · ${milestones.next}` : null,
+      ].filter(Boolean).join('\n'),
+    })
+  }
+
   return embed
 }
 

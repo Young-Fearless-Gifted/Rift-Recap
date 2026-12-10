@@ -245,20 +245,29 @@ const duoDetailView = (): DuoDetailView => ({
 // Fictional handles keep this sample distinct from a real match result.
 const stackView = (): StackView => ({
   games: 9,
-  wins: 5,
-  losses: 4,
+  wins: 4,
+  losses: 5,
   avgScore: 6.2,
+  page: 0,
+  totalLineups: 3,
   bestFive: {
     names: ['Sam', 'Morgan', 'Casey', 'Alex', 'Jules'],
     games: 7,
     wins: 4,
     losses: 3,
     avgScore: 6.2,
+    hours: 3.9,
+    bestRun: 2,
+    milestones: {
+      earned: ['5 games together', '3 wins together'],
+      next: '7 of 10 games together',
+    },
     featuredGame: {
       win: true,
       avgScore: 7.4,
       startedAt: new Date('2026-12-04T02:11:00Z'),
-      queueId: 710,
+      queueId: 440,
+      objectives: { dragons: 3, barons: 1, heralds: 0, towers: 8 },
       players: [
         { gameName: 'Alex', champion: 'Fiora', role: 'TOP' },
         { gameName: 'Jules', champion: 'MonkeyKing', role: 'JUNGLE' },
@@ -267,16 +276,12 @@ const stackView = (): StackView => ({
         { gameName: 'Morgan', champion: 'Rengar', role: 'UTILITY' },
       ],
     },
-    crowned: true,
+    crowned: false,
+    isMostPlayed: true,
   },
   minGamesToCrown: 3,
   totals: { kills: 251, deaths: 270, assists: 406, objectives: 108, vision: 1675, hours: 5.0 },
   bestRun: 3,
-  mvps: [
-    { gameName: 'Alex', mvps: 3 },
-    { gameName: 'Sam', mvps: 2 },
-    { gameName: 'Morgan', mvps: 1 },
-  ],
 })
 
 const spotlightView = (): SpotlightView => ({

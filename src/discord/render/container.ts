@@ -24,6 +24,7 @@ import {
 } from 'discord.js'
 import { BADGES, MVP } from '../../matches/badges.ts'
 import { championIconUrlAt, dataDragonVersion } from './champions.ts'
+import { stackPagerRow } from './stackPager.ts'
 import { stripName } from './strip.ts'
 import {
   COLORS,
@@ -47,8 +48,9 @@ import {
   SPOTLIGHT_TITLE,
   SPOTLIGHT_WINDOW,
   duoBestGameLines,
-  featuredStackGameTitle,
   featuredStackGameDetails,
+  featuredStackGameObjectives,
+  featuredStackGameTitle,
   lineupHeading,
   lineupPlayerLine,
   profileBadgeLines,
@@ -61,6 +63,8 @@ import {
   spotlightLines,
   squadHeading,
   squadRowLines,
+  stackDurationLabel,
+  stackFooterLine,
 } from '../embeds.ts'
 import type {
   DuoBoardView,
@@ -456,75 +460,57 @@ export function duoDetailContainer(view: DuoDetailView): ContainerBuilder {
   )
 }
 
-/** Five-Stack: the five-stack record and the Best Five lineup. */
-export async function stackContainer(view: StackView, hasStrip = false): Promise<ContainerBuilder> {
+/** Five-Stack: the featured five-player lineup, its best game, milestones and server totals. */
+export async function stackContainer(
+  view: StackView,
+  stripFile: string | boolean = false,
+): Promise<ContainerBuilder> {
   const container = new ContainerBuilder()
     .setAccentColor(COLORS.gold)
-    .addTextDisplayComponents(
-      text('## 🫂 Five-Stack'),
-      text(
-        `-# ${view.games} game${view.games === 1 ? '' : 's'} with the whole stack on one team`,
-      ),
-    )
+    .addTextDisplayComponents(text('## 🫂 Five-Stack'))
 
   if (view.games === 0) {
     return container
       .addSeparatorComponents(divider())
       .addTextDisplayComponents(
-        text('No full-squad games yet. Get five linked players into one lobby and this fills in.'),
+        text('No five-stack games yet. Get five linked players into one lobby and this fills in.'),
       )
   }
 
   container.addSeparatorComponents(divider())
 
-  // What they have done together, before any record: with a losing week the
-  // hours and the combined line are the part worth reading.
-  const totals = view.totals
-  if (totals) {
-    const hours =
-      totals.hours >= 1
-        ? `**${totals.hours.toFixed(1)}** hours on the Rift together`
-        : `**${Math.round(totals.hours * 60)}** minutes on the Rift together`
+  const five = view.bestFive
+  const page = view.page ?? 0
+  const totalLineups = view.totalLineups ?? (five ? 1 : 0)
+
+  if (five) {
+    const heading = lineupHeading(five.crowned, page, totalLineups, five.isMostPlayed)
+    const durationText = stackDurationLabel(five.hours)
+    const summaryParts = [
+      `**${five.games} game${five.games === 1 ? '' : 's'} together**`,
+      `**${winLoss(five.wins, five.losses)}**`,
+      durationText ? `**${durationText}**` : null,
+    ].filter((part): part is string => part !== null)
 
     container.addTextDisplayComponents(
-      text(
-        `${hours}  ·  **${totals.kills}** / **${totals.deaths}** / **${totals.assists}** combined`,
-      ),
-      text(
-        `-# ${totals.objectives.toLocaleString('en-US')} objectives · ` +
-          `${totals.vision.toLocaleString('en-US')} vision score`,
-      ),
+      text(`### ${five.crowned ? '👑 ' : ''}${heading}\n${summaryParts.join(' · ')}`),
     )
-  }
-
-  container.addTextDisplayComponents(
-    text(
-      `${winLoss(view.wins, view.losses)}  ·  ${winRate(view.wins, view.losses)}  ·  ` +
-        `\`${scoreBar(view.avgScore)}\` **${score(view.avgScore)}** average team score`,
-    ),
-  )
-
-  const five = view.bestFive
-  if (five) {
-    container
-      .addSeparatorComponents(divider())
-      .addTextDisplayComponents(
-        text(`${five.crowned ? '👑 ' : ''}**${lineupHeading(five.crowned)}** — ${five.games} of the ${view.games}`),
-      )
 
     const game = five.featuredGame
     if (game) {
       container.addTextDisplayComponents(
-        text(`**${featuredStackGameTitle(game)}**`),
-        text(`-# ${featuredStackGameDetails(game)}`),
+        text(`**${featuredStackGameTitle(game)}**\n-# ${featuredStackGameDetails(game)}`),
       )
 
       const labels = game.players.map(lineupPlayerLine)
-      if (hasStrip) {
+      const resolvedStrip =
+        typeof stripFile === 'string' ? stripFile : stripFile ? stripName : null
+
+      if (resolvedStrip) {
         container.addMediaGalleryComponents(
           new MediaGalleryBuilder().addItems(
             new MediaGalleryItemBuilder()
-              .setURL(`attachment://${stripName}`)
+              .setURL(`attachment://${resolvedStrip}`)
               .setDescription(labels.join('\n')),
           ),
         )
@@ -541,40 +527,42 @@ export async function stackContainer(view: StackView, hasStrip = false): Promise
         )
         container.addTextDisplayComponents(text(labels.join('\n')))
       }
+
+      const objectives = featuredStackGameObjectives(game.objectives)
+      if (objectives) {
+        container.addTextDisplayComponents(text(objectives))
+      }
     } else {
       container.addTextDisplayComponents(text(five.names.join(' · ')))
     }
 
-    if (view.bestRun !== undefined && view.bestRun > 1) {
-      container.addTextDisplayComponents(text(`-# Best win streak · ${view.bestRun} in a row`))
+    const milestones = five.milestones
+    if (milestones && (milestones.earned.length > 0 || milestones.next)) {
+      const lines = ['**Stack Milestones**']
+      if (milestones.earned.length > 0) {
+        lines.push(milestones.earned.map((item) => `🏅 ${item}`).join(' · '))
+      }
+      if (milestones.next) {
+        lines.push(`-# Next milestone · ${milestones.next}`)
+      }
+      container.addSeparatorComponents(divider()).addTextDisplayComponents(text(lines.join('\n')))
     }
   } else {
-    container
-      .addSeparatorComponents(divider())
-      .addTextDisplayComponents(
-        text(`-# A lineup needs ${view.minGamesToCrown} games together to be crowned.`),
-      )
+    container.addTextDisplayComponents(
+      text(`-# A lineup needs ${view.minGamesToCrown} games together to be crowned.`),
+    )
   }
 
-  // Everyone here has at least one, so it spreads credit rather than ranking
-  // the stack: a member with none is absent, not placed last.
-  const mvps = view.mvps ?? []
-  if (mvps.length > 0) {
-    container
-      .addSeparatorComponents(divider())
-      .addTextDisplayComponents(
-        text('🔥 **Who carries the stack**'),
-        text(
-          mvps
-            .map((row) => `${row.gameName} ${row.mvps} MVP${row.mvps === 1 ? '' : 's'}`)
-            .join(' · '),
-        ),
-      )
+  container
+    .addSeparatorComponents(divider())
+    .addTextDisplayComponents(text(`-# ${stackFooterLine(view)}`))
+
+  const pager = stackPagerRow(page, totalLineups)
+  if (pager) {
+    container.addActionRowComponents(pager)
   }
 
   return container
-    .addSeparatorComponents(divider())
-    .addTextDisplayComponents(text('-# Performance scores are per game'))
 }
 
 export async function leaderboardContainer(view: LeaderboardView): Promise<ContainerBuilder> {

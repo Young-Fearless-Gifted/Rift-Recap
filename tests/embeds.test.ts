@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest'
-import { highlightAlert, squadReport, stackEmbed, type SquadReportView } from '../src/discord/embeds.ts'
+import {
+  featuredStackGameObjectives,
+  highlightAlert,
+  lineupHeading,
+  squadReport,
+  stackDurationLabel,
+  stackEmbed,
+  type SquadReportView,
+} from '../src/discord/embeds.ts'
 
 const view = (overrides: Partial<SquadReportView> = {}): SquadReportView => ({
   queueId: 440,
@@ -135,14 +143,50 @@ describe('post-game copy', () => {
   it('uses the five-stack title without crowning a most-played lineup', () => {
     const card = stackEmbed({
       games: 7, wins: 3, losses: 4, avgScore: 6.2, minGamesToCrown: 3,
+      totals: { kills: 100, deaths: 100, assists: 150, objectives: 40, vision: 900, hours: 3.9 },
       bestFive: {
         names: ['a', 'b', 'c', 'd', 'e'], games: 7, wins: 3, losses: 4,
-        avgScore: 6.2, crowned: false,
+        avgScore: 6.2, hours: 3.9, crowned: false,
+        milestones: { earned: ['5 games together', '3 wins together'], next: '7 of 10 games together' },
+        featuredGame: {
+          win: true, avgScore: 7.4, queueId: 440,
+          objectives: { dragons: 3, barons: 1, heralds: 0, towers: 8 },
+          players: [
+            { gameName: 'a', champion: 'Fiora', role: 'TOP' },
+            { gameName: 'b', champion: 'MonkeyKing', role: 'JUNGLE' },
+            { gameName: 'c', champion: 'Ezreal', role: 'MIDDLE' },
+            { gameName: 'd', champion: 'Graves', role: 'BOTTOM' },
+            { gameName: 'e', champion: 'Rengar', role: 'UTILITY' },
+          ],
+        },
       },
     }).toJSON()
 
     expect(card.title).toBe('🖐 Five-Stack')
     expect(card.description).toContain('**Most-Played Lineup** — a, b, c, d, e')
+    expect(card.description).toContain('7 games together · 3W 4L · 3.9 hours')
+    expect(card.fields?.find((f) => f.name === 'Best Game Together')?.value).toContain(
+      '**3** dragons · **1** Baron · **8** towers',
+    )
+    expect(card.fields?.find((f) => f.name === 'Stack Milestones')?.value).toContain(
+      '5 games together',
+    )
+    expect(card.footer?.text).toBe('All five-stack games · 7 games · 3W 4L · 3.9 hours')
+  })
+
+  it('formats stack objectives, durations and lineup headings cleanly', () => {
+    expect(featuredStackGameObjectives({ dragons: 3, barons: 1, heralds: 0, towers: 8 })).toBe(
+      '**3** dragons · **1** Baron · **8** towers',
+    )
+    expect(featuredStackGameObjectives({ dragons: 0, barons: 0, heralds: 0, towers: 0 })).toBeNull()
+    expect(stackDurationLabel(3.9)).toBe('3.9 hours')
+    expect(stackDurationLabel(1)).toBe('1.0 hour')
+    expect(stackDurationLabel(0.5)).toBe('30 min')
+    expect(stackDurationLabel(0)).toBeNull()
+    expect(lineupHeading(true, 0, 3)).toBe('Best Five')
+    expect(lineupHeading(false, 0, 3)).toBe('Most-Played Lineup')
+    expect(lineupHeading(false, 1, 3, true)).toBe('Most-Played Lineup')
+    expect(lineupHeading(false, 1, 3, false)).toBe('Lineup 2 of 3')
   })
 
   it('uses a single line of detail for a multikill alert', () => {

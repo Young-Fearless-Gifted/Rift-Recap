@@ -9,7 +9,8 @@
  */
 import { AttachmentBuilder } from 'discord.js'
 import { env } from '../../env.ts'
-import { championStrip, stripName } from './strip.ts'
+import { stackPagerRow } from './stackPager.ts'
+import { championStrip, stripNameFor } from './strip.ts'
 import { logger } from '../../logger.ts'
 import type { Post } from '../poster.ts'
 import {
@@ -187,19 +188,25 @@ export const renderDuoBoard = (view: DuoBoardView): Promise<Post> =>
   sync('duoBoard', () => duoBoardContainer(view), () => duoBoardEmbed(view))
 
 export async function renderStack(view: StackView): Promise<Post> {
-  const fallback = (): Post => embedPost(stackEmbed(view))
+  const pager = stackPagerRow(view.page ?? 0, view.totalLineups ?? 1)
+  const fallback = (): Post => ({
+    kind: 'embed',
+    embed: stackEmbed(view),
+    ...(pager ? { components: [pager] } : {}),
+  })
   if (env.REPORT_STYLE === 'embed') return fallback()
 
   return orEmbed(
     'stack',
     async () => {
+      const fileName = stripNameFor(view.page)
       const strip = await championStrip(view.bestFive?.featuredGame?.players ?? [])
-      const container = await stackContainer(view, strip !== null)
+      const container = await stackContainer(view, strip ? fileName : false)
 
       return {
         kind: 'container',
         container,
-        ...(strip ? { files: [new AttachmentBuilder(strip, { name: stripName })] } : {}),
+        ...(strip ? { files: [new AttachmentBuilder(strip, { name: fileName })] } : {}),
       }
     },
     fallback,

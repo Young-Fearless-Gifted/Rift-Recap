@@ -17,6 +17,10 @@ vi.mock('../src/discord/render/strip.ts', () => ({
   stripName: 'lineup.png',
 }))
 
+vi.mock('../src/logger.ts', () => ({
+  logger: { warn: vi.fn(), error: vi.fn(), info: vi.fn(), debug: vi.fn() },
+}))
+
 const {
   MAX_COMPONENTS,
   countComponents,
@@ -29,6 +33,10 @@ const {
   profileContainer,
   stackContainer,
 } = await import('../src/discord/render/container.ts')
+const { parseStackPageButton, stackPagerRow } = await import(
+  '../src/discord/render/stackPager.ts'
+)
+const { editReplyOptions } = await import('../src/discord/poster.ts')
 
 const squadRow = (n: number) => ({
   gameName: `player${n}`,
@@ -119,12 +127,16 @@ describe('the 40-component budget', () => {
         })),
       }),
       await stackContainer({
-        games: 9, wins: 5, losses: 4, avgScore: 6.2, minGamesToCrown: 3,
+        games: 9, wins: 4, losses: 5, avgScore: 6.2, minGamesToCrown: 3,
+        page: 0, totalLineups: 3,
         bestFive: {
           names: ['a', 'b', 'c', 'd', 'e'], games: 7, wins: 4, losses: 3, avgScore: 6.2,
+          hours: 3.9, bestRun: 2,
+          milestones: { earned: ['5 games together', '3 wins together'], next: '7 of 10 games together' },
           featuredGame: {
             win: true, avgScore: 7.4,
-            queueId: 710, startedAt: new Date(),
+            queueId: 440, startedAt: new Date(),
+            objectives: { dragons: 3, barons: 1, heralds: 0, towers: 8 },
             players: [
               { gameName: 'e', champion: 'Fiora', role: 'TOP' },
               { gameName: 'd', champion: 'MonkeyKing', role: 'JUNGLE' },
@@ -133,12 +145,12 @@ describe('the 40-component budget', () => {
               { gameName: 'a', champion: 'Rengar', role: 'UTILITY' },
             ],
           },
-          crowned: true,
+          crowned: false,
+          isMostPlayed: true,
         },
         totals: { kills: 251, deaths: 270, assists: 406, objectives: 108, vision: 1675, hours: 5 },
         bestRun: 3,
-        mvps: Array.from({ length: 6 }, (_, n) => ({ gameName: `player${n}`, mvps: 6 - n })),
-      }),
+      }, 'lineup.png'),
       await profileContainer({
         gameName: 'player0', tagLine: 'na1', games: 120, wins: 60, losses: 60,
         avgScore: 6.2, mvps: 14, signatureMinGames: 5,
@@ -156,5 +168,74 @@ describe('the 40-component budget', () => {
     for (const container of containers) {
       expect(countComponents(container.toJSON())).toBeLessThanOrEqual(MAX_COMPONENTS)
     }
+  })
+
+  it('adds lineup pager buttons only when multiple stack variants exist', async () => {
+    const base = {
+      games: 9, wins: 4, losses: 5, avgScore: 6.2, minGamesToCrown: 3,
+      bestFive: {
+        names: ['a', 'b', 'c', 'd', 'e'], games: 7, wins: 4, losses: 3, avgScore: 6.2,
+        hours: 3.9, bestRun: 2,
+        milestones: { earned: ['5 games together', '3 wins together'], next: '7 of 10 games together' },
+        featuredGame: {
+          win: true, avgScore: 7.4, queueId: 440, startedAt: new Date(),
+          objectives: { dragons: 3, barons: 1, heralds: 0, towers: 8 },
+          players: [
+            { gameName: 'e', champion: 'Fiora', role: 'TOP' },
+            { gameName: 'd', champion: 'MonkeyKing', role: 'JUNGLE' },
+            { gameName: 'c', champion: 'Ezreal', role: 'MIDDLE' },
+            { gameName: 'b', champion: 'Graves', role: 'BOTTOM' },
+            { gameName: 'a', champion: 'Rengar', role: 'UTILITY' },
+          ],
+        },
+        crowned: false,
+      },
+      totals: { kills: 251, deaths: 270, assists: 406, objectives: 108, vision: 1675, hours: 5 },
+    }
+
+    const single = (await stackContainer({ ...base, page: 0, totalLineups: 1 }, 'lineup.png')).toJSON()
+    expect(JSON.stringify(single)).not.toContain('stack:next:')
+    expect(JSON.stringify(single)).toContain('attachment://lineup.png')
+
+    const second = (await stackContainer({ ...base, page: 1, totalLineups: 3 }, 'lineup-2.png')).toJSON()
+    const raw = JSON.stringify(second)
+    expect(raw).toContain('Lineup 2 of 3')
+    expect(raw).toContain('attachment://lineup-2.png')
+    expect(raw).toContain('stack:prev:0')
+    expect(raw).toContain('2 / 3')
+    expect(raw).toContain('stack:next:2')
+    expect(countComponents(second)).toBeLessThanOrEqual(MAX_COMPONENTS)
+  })
+})
+
+describe('stack variant pager', () => {
+  it('parses only prev and next stack button ids', () => {
+    expect(parseStackPageButton('stack:next:1')).toBe(1)
+    expect(parseStackPageButton('stack:prev:0')).toBe(0)
+    expect(parseStackPageButton('stack:page:1')).toBeNull()
+    expect(parseStackPageButton('other:next:1')).toBeNull()
+  })
+
+  it('disables Previous on the first page and Next on the last with unique ids', () => {
+    expect(stackPagerRow(0, 1)).toBeNull()
+
+    const first = stackPagerRow(0, 2)!.toJSON()
+    const firstIds = first.components.map((button) => ('custom_id' in button ? button.custom_id : ''))
+    expect(new Set(firstIds).size).toBe(3)
+    expect(first.components[0]?.disabled).toBe(true)
+    expect(first.components[1]?.disabled).toBe(true)
+    expect(first.components[2]?.disabled).toBe(false)
+
+    const last = stackPagerRow(1, 2)!.toJSON()
+    expect(last.components[0]?.disabled).toBe(false)
+    expect(last.components[2]?.disabled).toBe(true)
+  })
+
+  it('clears prior attachments when editing a reply with a new lineup strip', async () => {
+    const container = await stackContainer({
+      games: 1, wins: 1, losses: 0, avgScore: 7, minGamesToCrown: 3, bestFive: null,
+    })
+    const edited = editReplyOptions({ kind: 'container', container })
+    expect(edited.attachments).toEqual([])
   })
 })

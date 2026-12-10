@@ -29,6 +29,7 @@ export interface SquadAppearance {
   readonly visionScore?: number
   readonly csPerMinute?: number
   readonly queueId?: number
+  readonly teamId?: number
   readonly isMvp?: boolean
   /** When the game started — the order a win streak is counted in. */
   readonly startedAt?: Date
@@ -62,6 +63,10 @@ export interface LineupRecord {
   readonly wins: number
   readonly losses: number
   readonly avgScore: number
+  /** Hours spent in games with this exact five. */
+  readonly hours: number
+  /** Longest run of wins with this exact five. */
+  readonly bestRun: number
 }
 
 /** What the stack has done together, added up. Never per player. */
@@ -95,6 +100,8 @@ export interface StackSummary {
    * reads as a dig at the five people named — see `listedDuos`.
    */
   readonly lineup: LineupRecord | null
+  /** Every five-player lineup recorded for this server, featured lineup first. */
+  readonly lineups: readonly LineupRecord[]
   readonly crowned: boolean
   readonly totals: StackTotals
   /** Longest run of wins with the stack together. */
@@ -251,29 +258,65 @@ export function duoBetween(
 
 /** Full Squad lineups, grouped by exactly who was in them. */
 export function lineupRecordsFrom(appearances: readonly SquadAppearance[]): LineupRecord[] {
-  const tallies = new Map<string, { puuids: string[]; games: number; wins: number; scoreTotal: number; players: number }>()
+  const tallies = new Map<
+    string,
+    {
+      puuids: string[]
+      games: number
+      wins: number
+      scoreTotal: number
+      players: number
+      seconds: number
+      matches: Array<{ matchId: string; win: boolean; at: number }>
+    }
+  >()
 
-  for (const [, roster] of byMatch(appearances.filter((a) => a.isFullSquad))) {
+  for (const [matchId, roster] of byMatch(appearances.filter((a) => a.isFullSquad))) {
     const sorted = [...roster].sort((a, b) => a.puuid.localeCompare(b.puuid))
     const puuids = sorted.map((appearance) => appearance.puuid)
     const key = puuids.join('|')
 
-    const tally = tallies.get(key) ?? { puuids, games: 0, wins: 0, scoreTotal: 0, players: 0 }
+    const tally = tallies.get(key) ?? {
+      puuids,
+      games: 0,
+      wins: 0,
+      scoreTotal: 0,
+      players: 0,
+      seconds: 0,
+      matches: [],
+    }
+    const win = sorted[0]?.win ?? false
     tally.games += 1
-    if (sorted[0]?.win) tally.wins += 1
+    if (win) tally.wins += 1
     tally.scoreTotal += sorted.reduce((sum, appearance) => sum + appearance.score, 0)
     tally.players += sorted.length
+    tally.seconds += sorted[0]?.durationS ?? 0
+    tally.matches.push({ matchId, win, at: sorted[0]?.startedAt?.getTime() ?? 0 })
     tallies.set(key, tally)
   }
 
-  return [...tallies.values()].map((tally) => ({
-    puuids: tally.puuids,
-    games: tally.games,
-    wins: tally.wins,
-    losses: tally.games - tally.wins,
-    avgScore: tally.players === 0 ? 0 : tally.scoreTotal / tally.players,
-  }))
+  return [...tallies.values()].map((tally) => {
+    const ordered = [...tally.matches].sort((a, b) => a.at - b.at || a.matchId.localeCompare(b.matchId))
+    let run = 0
+    let streak = 0
+    for (const match of ordered) {
+      run = match.win ? run + 1 : 0
+      streak = Math.max(streak, run)
+    }
+
+    return {
+      puuids: tally.puuids,
+      games: tally.games,
+      wins: tally.wins,
+      losses: tally.games - tally.wins,
+      avgScore: tally.players === 0 ? 0 : tally.scoreTotal / tally.players,
+      hours: tally.seconds / 3_600,
+      bestRun: streak,
+    }
+  })
 }
+
+type LineupCore = Pick<LineupRecord, 'puuids' | 'games' | 'wins' | 'losses' | 'avgScore'>
 
 /**
  * The lineup of five with the best record, once one has enough games.
@@ -284,19 +327,26 @@ export function lineupRecordsFrom(appearances: readonly SquadAppearance[]): Line
  * a losing record there is simply no Best Five yet, and `stackSummaryFrom`
  * shows the lineup without the crown instead.
  */
-export function bestFive(records: readonly LineupRecord[]): LineupRecord | null {
+export function bestFive<T extends LineupCore>(records: readonly T[]): T | null {
   return (
     [...records]
       .filter((record) => record.games >= MIN_LINEUP_GAMES && record.wins >= record.losses)
-      .sort((a, b) => winRate(b) - winRate(a) || b.games - a.games || b.avgScore - a.avgScore)[0] ??
-    null
+      .sort(
+        (a, b) =>
+          winRate(b) - winRate(a) ||
+          b.games - a.games ||
+          b.avgScore - a.avgScore ||
+          a.puuids.join('|').localeCompare(b.puuids.join('|')),
+      )[0] ?? null
   )
 }
 
 const LINEUP_ORDER = new Map(['TOP', 'JUNGLE', 'MIDDLE', 'BOTTOM', 'UTILITY']
   .map((role, index) => [role, index]))
 
-interface FeaturedLineupGame {
+export interface FeaturedLineupGame {
+  readonly matchId: string
+  readonly teamId?: number
   readonly players: readonly SquadAppearance[]
   readonly win: boolean
   readonly avgScore: number
@@ -318,6 +368,7 @@ export function featuredLineupGame(
     )
     .map(([matchId, players]) => ({
       matchId,
+      teamId: players[0]?.teamId,
       players,
       win: players[0]?.win ?? false,
       avgScore: players.reduce((sum, row) => sum + row.score, 0) / players.length,
@@ -342,10 +393,78 @@ export function featuredLineupGame(
 }
 
 /** The lineup that has played together most — crowned or not. */
-export function mostPlayedLineup(records: readonly LineupRecord[]): LineupRecord | null {
+export function mostPlayedLineup<T extends LineupCore>(records: readonly T[]): T | null {
   return (
-    [...records].sort((a, b) => b.games - a.games || b.avgScore - a.avgScore)[0] ?? null
+    [...records].sort(
+      (a, b) =>
+        b.games - a.games ||
+        b.avgScore - a.avgScore ||
+        a.puuids.join('|').localeCompare(b.puuids.join('|')),
+    )[0] ?? null
   )
+}
+
+/**
+ * Every five-player lineup in browse order: the crowned Best Five first when
+ * one exists, followed by the rest ordered by games played together (never by
+ * worst record).
+ */
+export function orderedLineups<T extends LineupCore>(records: readonly T[]): T[] {
+  const byGames = [...records].sort(
+    (a, b) =>
+      b.games - a.games ||
+      b.avgScore - a.avgScore ||
+      a.puuids.join('|').localeCompare(b.puuids.join('|')),
+  )
+  const crowned = bestFive(records)
+  if (!crowned) return byGames
+  const crownedKey = crowned.puuids.join('|')
+  return [crowned, ...byGames.filter((record) => record.puuids.join('|') !== crownedKey)]
+}
+
+export const STACK_MILESTONE_LADDERS = {
+  games: [5, 10, 25, 50, 100],
+  wins: [3, 5, 10, 25, 50],
+  streak: [3, 5, 10],
+} as const
+
+export interface StackMilestones {
+  readonly earned: readonly string[]
+  readonly next: string | null
+}
+
+/** Shared milestones earned by one exact five-player lineup, plus its next rung. */
+export function stackMilestonesFor(lineup: {
+  readonly games: number
+  readonly wins: number
+  readonly bestRun: number
+}): StackMilestones {
+  const highest = (ladder: readonly number[], count: number): number | null => {
+    let reached: number | null = null
+    for (const rung of ladder) if (count >= rung) reached = rung
+    return reached
+  }
+
+  const earned: string[] = []
+  const gamesRung = highest(STACK_MILESTONE_LADDERS.games, lineup.games)
+  if (gamesRung !== null) earned.push(`${gamesRung} games together`)
+
+  const winsRung = highest(STACK_MILESTONE_LADDERS.wins, lineup.wins)
+  if (winsRung !== null) earned.push(`${winsRung} wins together`)
+
+  const streakRung = highest(STACK_MILESTONE_LADDERS.streak, lineup.bestRun)
+  if (streakRung !== null) earned.push(`${streakRung} wins in a row`)
+
+  const nextGames = STACK_MILESTONE_LADDERS.games.find((rung) => lineup.games < rung)
+  const nextWins = STACK_MILESTONE_LADDERS.wins.find((rung) => lineup.wins < rung)
+  const next =
+    nextGames !== undefined
+      ? `${lineup.games} of ${nextGames} games together`
+      : nextWins !== undefined
+        ? `${lineup.wins} of ${nextWins} wins together`
+        : null
+
+  return { earned, next }
 }
 
 /** Everything the stack has racked up together. */
@@ -410,7 +529,7 @@ export function stackMvps(appearances: readonly SquadAppearance[]): StackMvp[] {
 /** The whole Full Squad picture for `/stack`. */
 export function stackSummaryFrom(appearances: readonly SquadAppearance[]): StackSummary {
   const fullSquad = appearances.filter((appearance) => appearance.isFullSquad)
-  const lineups = lineupRecordsFrom(fullSquad)
+  const lineups = orderedLineups(lineupRecordsFrom(fullSquad))
 
   const games = lineups.reduce((sum, lineup) => sum + lineup.games, 0)
   const wins = lineups.reduce((sum, lineup) => sum + lineup.wins, 0)
@@ -423,7 +542,8 @@ export function stackSummaryFrom(appearances: readonly SquadAppearance[]): Stack
     wins,
     losses: games - wins,
     avgScore: fullSquad.length === 0 ? 0 : scoreTotal / fullSquad.length,
-    lineup: crowned ?? mostPlayedLineup(lineups),
+    lineup: lineups[0] ?? null,
+    lineups,
     crowned: crowned !== null,
     totals: stackTotals(fullSquad),
     bestRun: bestRun(fullSquad),

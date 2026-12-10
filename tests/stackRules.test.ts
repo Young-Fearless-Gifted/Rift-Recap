@@ -3,6 +3,9 @@ import {
   bestFive,
   bestRun,
   featuredLineupGame,
+  lineupRecordsFrom,
+  orderedLineups,
+  stackMilestonesFor,
   stackMvps,
   weeklySquadLeadersFrom,
   stackSummaryFrom,
@@ -165,7 +168,77 @@ describe('what the stack has done together', () => {
 
     expect(selected?.players.map((player) => player.puuid)).toEqual(FIVE)
     expect(selected?.players.map((player) => player.champion)).toEqual(champions)
+    expect(selected?.matchId).toBe('m2')
     expect(featuredLineupGame(latest, FIVE.slice(0, 4))).toBeNull()
+  })
+
+  it('tracks hours and best win streak per exact five-player lineup', () => {
+    const variant = (matchId: string, win: boolean, day: number) =>
+      game(matchId, win, { day, durationS: 2_400 }).map((row) =>
+        row.puuid === 'e' ? { ...row, puuid: 'f' } : row,
+      )
+
+    const lineups = lineupRecordsFrom([
+      ...game('m1', true, { day: 1, durationS: 1_800 }),
+      ...game('m2', true, { day: 2, durationS: 1_800 }),
+      ...variant('m3', false, 3),
+      ...game('m4', true, { day: 4, durationS: 1_800 }),
+    ])
+
+    const main = lineups.find((lineup) => lineup.puuids.includes('e'))
+    const alt = lineups.find((lineup) => lineup.puuids.includes('f'))
+
+    // Three 30-minute games = 1.5 hours, and the other lineup's loss does not break main's streak.
+    expect(main?.hours).toBeCloseTo(1.5)
+    expect(main?.bestRun).toBe(3)
+    expect(alt?.hours).toBeCloseTo(2 / 3)
+    expect(alt?.bestRun).toBe(0)
+  })
+
+  it('orders lineup variants with Best Five first and the rest by games played', () => {
+    const altA = ['a', 'b', 'c', 'd', 'f']
+    const altB = ['a', 'b', 'c', 'd', 'g']
+    const records = [
+      // Most played, but losing — uncrowned.
+      { puuids: FIVE, games: 7, wins: 3, losses: 4, avgScore: 6.1, hours: 3.9, bestRun: 2 },
+      // Fewer games, but >= 3 and winning — crowned Best Five.
+      { puuids: altA, games: 4, wins: 3, losses: 1, avgScore: 6.8, hours: 2.1, bestRun: 3 },
+      // Only 1 game together.
+      { puuids: altB, games: 1, wins: 1, losses: 0, avgScore: 7.5, hours: 0.5, bestRun: 1 },
+    ]
+
+    expect(orderedLineups(records).map((row) => row.puuids[4])).toEqual(['f', 'e', 'g'])
+
+    // Without a crowned Best Five, most-played leads and the rest follow by games played.
+    const uncrowned = records.filter((row) => row.puuids[4] !== 'f')
+    expect(orderedLineups(uncrowned).map((row) => row.puuids[4])).toEqual(['e', 'g'])
+  })
+
+  it('computes shared Stack Milestones and the next milestone rung', () => {
+    expect(stackMilestonesFor({ games: 7, wins: 4, bestRun: 2 })).toEqual({
+      earned: ['5 games together', '3 wins together'],
+      next: '7 of 10 games together',
+    })
+
+    expect(stackMilestonesFor({ games: 7, wins: 4, bestRun: 3 })).toEqual({
+      earned: ['5 games together', '3 wins together', '3 wins in a row'],
+      next: '7 of 10 games together',
+    })
+
+    expect(stackMilestonesFor({ games: 2, wins: 0, bestRun: 0 })).toEqual({
+      earned: [],
+      next: '2 of 5 games together',
+    })
+
+    expect(stackMilestonesFor({ games: 120, wins: 40, bestRun: 6 })).toEqual({
+      earned: ['100 games together', '25 wins together', '5 wins in a row'],
+      next: '40 of 50 wins together',
+    })
+
+    expect(stackMilestonesFor({ games: 120, wins: 60, bestRun: 10 })).toEqual({
+      earned: ['100 games together', '50 wins together', '10 wins in a row'],
+      next: null,
+    })
   })
 
 })
