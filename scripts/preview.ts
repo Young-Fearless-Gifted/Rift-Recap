@@ -69,6 +69,7 @@ import { post, setPosterClient } from '../src/discord/poster.ts'
 
 /** The bot test server's channel. Previews never go anywhere else. */
 const BOT_TEST_CHANNEL = '1578357068124127354'
+const BOT_TEST_GUILD = '1578277111326707824'
 
 const OUT = 'preview'
 const shouldPost = process.argv.includes('--post')
@@ -99,7 +100,12 @@ const squadView = async (): Promise<SquadReportView> => ({
   mvpLine: '👑 MVP · notkael on Aphelios · 8.1 CS/m',
 })
 
-const recapView = (): SessionRecapView => ({
+/**
+ * The sample recap links its Game 3 to the sample squad report. With `--post`
+ * that is the report message just posted; without, the channel itself, so the
+ * link in `preview/*.json` still goes somewhere real.
+ */
+const recapView = (reportMessageId?: string | null): SessionRecapView => ({
   games: 3,
   wins: 2,
   startedAt: new Date('2026-12-05T03:10:00Z'),
@@ -109,11 +115,10 @@ const recapView = (): SessionRecapView => ({
     { gameName: 'fumu', games: 3, avgScore: 7.5, mvps: 2, isCarry: true, champions: ['Sona'] },
   ],
   highlight: '**Game 3** · fumu recorded 54 vision score on Sona',
-  // Sample links into the bot test channel; they point at no real message.
-  gameLinks: [1, 2, 3].map((number) => ({
-    number,
-    url: `https://discord.com/channels/1578277111326707824/${BOT_TEST_CHANNEL}/${1580000000000000000n + BigInt(number)}`,
-  })),
+  gameLinks: [{
+    number: 3,
+    url: `https://discord.com/channels/${BOT_TEST_GUILD}/${BOT_TEST_CHANNEL}${reportMessageId ? `/${reportMessageId}` : ''}`,
+  }],
 })
 
 const awardsView = (): WeeklyAwardsView => ({
@@ -432,10 +437,10 @@ if (shouldPost) {
   setPosterClient(client)
 
   await post(BOT_TEST_CHANNEL, { kind: 'embed', embed: squadReport(squad) })
-  await post(BOT_TEST_CHANNEL, { kind: 'container', container: await squadReportContainer(squad) })
+  const reportId = await post(BOT_TEST_CHANNEL, { kind: 'container', container: await squadReportContainer(squad) })
   await post(BOT_TEST_CHANNEL, {
     kind: 'container',
-    container: await sessionRecapContainer(recapView()),
+    container: await sessionRecapContainer(recapView(reportId)),
   })
   await post(BOT_TEST_CHANNEL, { kind: 'container', container: awardsCard })
   await post(BOT_TEST_CHANNEL, {
