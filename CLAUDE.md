@@ -364,7 +364,9 @@ so `npm run typecheck` and `npm test` pass as the project fills out.
 - **The hall of fame holds ten records, of two kinds.** Seven are the best single game
   anyone has had (score, kills, assists, damage, vision, CS/min, objectives); three are
   career totals that only climb (`MOST_GAMES`, `MOST_MVPS`, `LONGEST_WIN_STREAK`).
-  `/records` lists career first. Adding a key means a migration, because `RecordKey` is a
+  `/records` lists career first. `MOST_GAMES` is written every game but announced only
+  when it crosses a multiple of 10 (`announcesRecord`), or it posts after almost every
+  game its holder plays. Adding a key means a migration, because `RecordKey` is a
   Postgres enum — and it must be a best. There is no key for deaths, losses or a longest
   losing run, and adding one would break the honour-never-shame rule the bot is built on.
 - **`/link` catches a player up on everything it can, silently.** `backfillPlayer` reads

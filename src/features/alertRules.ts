@@ -148,6 +148,27 @@ export function beatsRecord(
   return current === null || candidate.value > current.value
 }
 
+/** How far the games record has to climb before it is announced again. */
+export const GAMES_RECORD_STEP = 10
+
+/**
+ * Whether a broken record is worth a post.
+ *
+ * `MOST_GAMES` moves with almost every game its holder plays, so announcing
+ * each one turns the channel into a counter. The row is still written every
+ * time, so `/records` stays exact; only crossing a multiple of
+ * `GAMES_RECORD_STEP` posts. Every other record posts whenever it is beaten.
+ */
+export function announcesRecord(record: {
+  readonly key: RecordKey
+  readonly value: number
+  readonly previous: number | null
+}): boolean {
+  if (record.key !== 'MOST_GAMES') return true
+  const step = (value: number): number => Math.floor(value / GAMES_RECORD_STEP)
+  return step(record.value) > step(record.previous ?? 0)
+}
+
 /** Longest run of wins. Takes results oldest-first. */
 export function longestWinStreak(results: readonly boolean[]): number {
   let best = 0

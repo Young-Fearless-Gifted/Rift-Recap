@@ -15,6 +15,7 @@ import { post } from '../discord/poster.ts'
 import { renderHighlight } from '../discord/render/index.ts'
 import { COLORS } from '../discord/render/tokens.ts'
 import {
+  announcesRecord,
   formatRecordValue,
   milestoneLabel,
   nextMilestoneLabel,
@@ -122,7 +123,7 @@ export async function runAlerts(
       match.info.participants.map((participant) => [participant.puuid, participant.championName]),
     )
 
-    for (const record of broken) {
+    for (const record of broken.filter(announcesRecord)) {
       const value = formatRecordValue(record.key, record.value)
       const previous = record.previous === null
         ? ''

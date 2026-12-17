@@ -4,6 +4,7 @@ import {
   MILESTONE_LADDERS,
   SIGNATURE_MIN_GAMES,
   TIERS,
+  announcesRecord,
   beatsRecord,
   currentWinStreak,
   formatRecordValue,
@@ -116,6 +117,22 @@ describe('records', () => {
     expect(beatsRecord({ value: 10 }, { value: 11 })).toBe(true)
     expect(beatsRecord({ value: 10 }, { value: 10 })).toBe(false)
     expect(beatsRecord({ value: 10 }, { value: 9 })).toBe(false)
+  })
+
+  it('announces the games record only when it crosses a multiple of ten', () => {
+    expect(announcesRecord({ key: 'MOST_GAMES', value: 31, previous: 30 })).toBe(false)
+    expect(announcesRecord({ key: 'MOST_GAMES', value: 39, previous: 38 })).toBe(false)
+    expect(announcesRecord({ key: 'MOST_GAMES', value: 40, previous: 39 })).toBe(true)
+    // A jump that skips the round number still crosses it.
+    expect(announcesRecord({ key: 'MOST_GAMES', value: 42, previous: 38 })).toBe(true)
+    expect(announcesRecord({ key: 'MOST_GAMES', value: 7, previous: null })).toBe(false)
+    expect(announcesRecord({ key: 'MOST_GAMES', value: 10, previous: null })).toBe(true)
+  })
+
+  it('announces every other record each time it is beaten', () => {
+    expect(announcesRecord({ key: 'LONGEST_WIN_STREAK', value: 6, previous: 5 })).toBe(true)
+    expect(announcesRecord({ key: 'MOST_MVPS', value: 13, previous: 12 })).toBe(true)
+    expect(announcesRecord({ key: 'MOST_KILLS', value: 21, previous: 20 })).toBe(true)
   })
 
   it('shows scores with a decimal and counts as whole numbers', () => {
