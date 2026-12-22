@@ -27,7 +27,7 @@ const {
   weeklyAwardsContainer,
   rateContainer,
 } = await import('../src/discord/render/container.ts')
-const { addBoardButton } = await import('../src/discord/render/boardButton.ts')
+const { addBoardButton } = await import('../src/discord/render/boardLinks.ts')
 const { parseStackPageButton, stackPagerRow } = await import(
   '../src/discord/render/stackPager.ts'
 )

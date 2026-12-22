@@ -12,6 +12,7 @@ import {
   stackSummaryFrom,
 } from '../../features/duoRules.ts'
 import type { StackView } from '../embeds.ts'
+import { withBoardLink } from '../boardLink.ts'
 import { editReplyOptions, replyOptions } from '../poster.ts'
 import { renderStack } from '../render/index.ts'
 import { parseStackPageButton } from '../render/stackPager.ts'
@@ -101,7 +102,7 @@ export const stack: Command = {
     await interaction.deferReply()
 
     const view = await buildStackView(guildId, 0)
-    await interaction.editReply(replyOptions(await renderStack(view)))
+    await interaction.editReply(replyOptions(await withBoardLink(guildId, 'games', await renderStack(view))))
   },
 }
 
@@ -122,5 +123,5 @@ export async function handleStackButton(interaction: ButtonInteraction): Promise
   await interaction.deferUpdate()
 
   const view = await buildStackView(guildId, targetPage)
-  await interaction.editReply(editReplyOptions(await renderStack(view)))
+  await interaction.editReply(editReplyOptions(await withBoardLink(guildId, 'games', await renderStack(view))))
 }

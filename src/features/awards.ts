@@ -8,7 +8,7 @@
 import { prisma } from '../db.ts'
 import { logger } from '../logger.ts'
 import { longestWinStreak } from './alertRules.ts'
-import { withBoardLink } from '../discord/boardLink.ts'
+import { withBoardButton } from '../discord/boardLink.ts'
 import { post } from '../discord/poster.ts'
 import { renderWeeklyAwards } from '../discord/render/index.ts'
 import {
@@ -275,7 +275,7 @@ export async function postWeeklyAwards(now: number = Date.now()): Promise<number
       })),
     }
 
-    const awardsPost = await withBoardLink(guild.id, 'week', await renderWeeklyAwards(view))
+    const awardsPost = await withBoardButton(guild.id, 'week', await renderWeeklyAwards(view))
     if (await post(guild.reportChannelId, awardsPost)) posted += 1
     logger.info({ guildId: guild.id, awards: awards.length }, 'weekly awards posted')
   }

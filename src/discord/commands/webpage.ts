@@ -9,9 +9,9 @@ import type { Command } from './index.ts'
  * This server's private web page: on, replaced, or off.
  *
  * Off until someone who manages the server asks for it. The link is the only
- * key, so it is long, random and replaceable. Turning it on also puts a button
- * to it on the bot's cards here (`boardLink.ts`), so the server's own members
- * can open it. Riot allows a personal API key for a small private group and not
+ * key, so it is long, random and replaceable. Turning it on also links to it
+ * from the bot's messages here (`boardLink.ts`), so the server's own members can
+ * open it. Riot allows a personal API key for a small private group and not
  * for public use, which is why there is no public listing of servers.
  */
 export const webpage: Command = {
@@ -70,7 +70,7 @@ export const webpage: Command = {
 
     await interaction.editReply(
       `${boardPageUrl(env.WEB_BASE_URL, webToken)}\n` +
-        '-# My cards in this server now have a button that opens this page. ' +
+        '-# My commands and posts in this server now link to this page. ' +
         'Anyone with the link can see it, so keep it in this server. ' +
         'Pick **New link** to replace it.',
     )

@@ -3,6 +3,7 @@ import { prisma } from '../../db.ts'
 import { matchSummary } from '../../riot/schemas.ts'
 import { scoreLobby } from '../../matches/scoreLeague.ts'
 import type { BadgeKey } from '../../matches/badges.ts'
+import { withBoardLink } from '../boardLink.ts'
 import { replyOptions } from '../poster.ts'
 import { buildIdsOf, describeBuild } from '../render/build.ts'
 import { renderRate } from '../render/index.ts'
@@ -95,6 +96,8 @@ export const rate: Command = {
       opggUrl: opggProfileUrl(performance.player.gameName, performance.player.tagLine),
     }
 
-    await interaction.editReply(replyOptions(await renderRate(view)))
+    await interaction.editReply(
+      replyOptions(await withBoardLink(guildId, performance.player, await renderRate(view))),
+    )
   },
 }

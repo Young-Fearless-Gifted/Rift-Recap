@@ -8,7 +8,7 @@
  */
 import { prisma } from '../db.ts'
 import { logger } from '../logger.ts'
-import { withBoardLink } from '../discord/boardLink.ts'
+import { withBoardButton } from '../discord/boardLink.ts'
 import { post, postEmbed } from '../discord/poster.ts'
 import { isFreshEnoughToPost } from '../matches/squad.ts'
 import { matchSummary } from '../riot/schemas.ts'
@@ -300,7 +300,7 @@ export async function closeIdleSessions(now: number = Date.now()): Promise<numbe
     const guild = await prisma.guild.findUnique({ where: { id: session.guildId } })
     if (!guild?.reportChannelId) continue
 
-    const recap = await withBoardLink(session.guildId, 'games', await renderSessionRecap(view))
+    const recap = await withBoardButton(session.guildId, 'games', await renderSessionRecap(view))
     if (await post(guild.reportChannelId, recap)) posted += 1
     logger.info({ sessionId: session.id, guildId: session.guildId }, 'session recap posted')
   }

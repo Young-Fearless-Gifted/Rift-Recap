@@ -1,6 +1,7 @@
 import { ChannelType, MessageFlags, PermissionFlagsBits, SlashCommandBuilder } from 'discord.js'
 import { prisma } from '../../db.ts'
 import { REQUIRED_POST_PERMISSIONS, inviteUrl } from '../permissions.ts'
+import { withBoardLine } from '../boardLink.ts'
 import type { Command } from './index.ts'
 
 /** Where every automatic post goes: squad reports, alerts, recaps, awards. */
@@ -72,7 +73,7 @@ export const setchannel: Command = {
     })
 
     await interaction.reply({
-      content: `Reports will be posted in <#${channel.id}>.`,
+      content: await withBoardLine(guildId, 'games', `Reports will be posted in <#${channel.id}>.`),
       flags: MessageFlags.Ephemeral,
     })
   },

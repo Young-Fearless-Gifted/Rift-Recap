@@ -5,6 +5,7 @@ import { parseRiotId } from '../../riot/riotId.ts'
 import { backfillPlayer } from '../../matches/backfill.ts'
 import { scheduler } from '../../poller/scheduler.ts'
 import { riot } from '../../riot/riot.ts'
+import { withBoardLine } from '../boardLink.ts'
 import { RIOT_DISCLAIMER } from '../render/tokens.ts'
 import type { Command } from './index.ts'
 
@@ -107,12 +108,15 @@ export const link: Command = {
       parts.push(`**${caught.milestones}** milestone${caught.milestones === 1 ? '' : 's'} backdated`)
     }
 
-    await interaction.editReply(
+    const reply =
       `Linked to **${account.gameName}#${account.tagLine}**.\n` +
-        `${parts.join(' · ')}.\n` +
-        '-# Nothing was posted to the channel — history stays quiet. ' +
-        'Try `/profile` or `/records`.\n' +
-        `-# ${RIOT_DISCLAIMER}`,
+      `${parts.join(' · ')}.\n` +
+      '-# Nothing was posted to the channel — history stays quiet. ' +
+      'Try `/profile` or `/records`.\n' +
+      `-# ${RIOT_DISCLAIMER}`
+    // They have a card of their own on the page once there is a game to put on it.
+    await interaction.editReply(
+      await withBoardLine(guildId, caught.scored > 0 ? account : 'cards', reply),
     )
   },
 }

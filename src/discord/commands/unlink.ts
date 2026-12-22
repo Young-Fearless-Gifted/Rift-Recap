@@ -1,6 +1,7 @@
 import { MessageFlags, SlashCommandBuilder } from 'discord.js'
 import { prisma } from '../../db.ts'
 import { scheduler } from '../../poller/scheduler.ts'
+import { withBoardLine } from '../boardLink.ts'
 import type { Command } from './index.ts'
 
 /** Opting back out. Past performances stay, but nothing new is tracked. */
@@ -23,11 +24,12 @@ export const unlink: Command = {
       where: { guildId, discordUserId: interaction.user.id },
     })
 
+    const reply =
+      count > 0
+        ? 'Unlinked. Nothing new will be tracked for you in this server.'
+        : 'You have no linked account in this server.'
     await interaction.reply({
-      content:
-        count > 0
-          ? 'Unlinked. Nothing new will be tracked for you in this server.'
-          : 'You have no linked account in this server.',
+      content: await withBoardLine(guildId, 'cards', reply),
       flags: MessageFlags.Ephemeral,
     })
 

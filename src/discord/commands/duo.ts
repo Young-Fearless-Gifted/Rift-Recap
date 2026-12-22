@@ -103,7 +103,7 @@ export const duo: Command = {
           : null,
       }
 
-      await interaction.editReply(replyOptions(await renderDuoDetail(detail)))
+      await interaction.editReply(replyOptions(await withBoardLink(guildId, 'duos', await renderDuoDetail(detail))))
       return
     }
 

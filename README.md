@@ -136,9 +136,10 @@ That is the whole deployment. A few things worth knowing:
 pages, and one private page per server. Someone who manages a server runs `/webpage` in
 Discord to get the link, replace it, or turn the page off.
 
-The bot and the page point at each other. While a server's page is on, the bot's cards there
-carry a button that opens the matching part of it: `/profile` opens that player's card,
-`/records` and a new-record alert open the records, a squad report opens the latest games.
+The bot and the page point at each other. While a server's page is on, every command
+ends with a small link to the matching part of it: `/profile` opens that player's card,
+`/records` opens the records. Squad reports, recaps, weekly awards and new-record alerts
+carry a button instead.
 The page links back to those reports in Discord and shows the command behind each section.
 
 It is live at <https://rift-recap-gray.vercel.app>, as the Vercel project `rift-recap` with

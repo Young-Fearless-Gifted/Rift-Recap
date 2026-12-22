@@ -61,7 +61,7 @@ import {
   stackContainer,
   weeklyAwardsContainer,
 } from '../src/discord/render/container.ts'
-import { addBoardButton, type BoardTarget } from '../src/discord/render/boardButton.ts'
+import { addBoardButton, addBoardLine, type BoardTarget } from '../src/discord/render/boardLinks.ts'
 import { COLORS, opggProfileUrl } from '../src/discord/render/tokens.ts'
 import { describeBuild } from '../src/discord/render/build.ts'
 import { championTags } from '../src/discord/render/championEmoji.ts'
@@ -391,9 +391,14 @@ const json = async (name: string, value: unknown): Promise<void> => {
   written.push(path)
 }
 
-/** The card as it looks in a server whose web page is on. */
+/** Cards as they look in a server whose web page is on. */
+const PAGE = { base: 'https://rift-recap.example', webToken: 'sample' }
 const linked = (container: ContainerBuilder, to: BoardTarget): unknown => {
-  addBoardButton({ kind: 'container', container }, { base: 'https://rift-recap.example', webToken: 'sample' }, to)
+  addBoardLine({ kind: 'container', container }, PAGE, to)
+  return container.toJSON()
+}
+const withButton = (container: ContainerBuilder, to: BoardTarget): unknown => {
+  addBoardButton({ kind: 'container', container }, PAGE, to)
   return container.toJSON()
 }
 
@@ -408,21 +413,21 @@ for (const [name, view] of Object.entries(alertViews())) {
 }
 
 // Style two: Components V2.
-await json('squad-report.container', linked(await squadReportContainer(squad), 'games'))
-await json('session-recap.container', linked(await sessionRecapContainer(recapView()), 'games'))
+await json('squad-report.container', withButton(await squadReportContainer(squad), 'games'))
+await json('session-recap.container', withButton(await sessionRecapContainer(recapView()), 'games'))
 await json('squad-table.container', linked(await squadTableContainer(squadTableView()), 'cards'))
 await json('profile.container', linked(await profileContainer(profileView()), profileView()))
 for (const [name, view] of Object.entries(alertViews())) {
   const card = await highlightContainer(view)
-  await json(`${name}.container`, view.accent === COLORS.record ? linked(card, 'records') : card.toJSON())
+  await json(`${name}.container`, view.accent === COLORS.record ? withButton(card, 'records') : card.toJSON())
 }
-await json('rate.container', (await rateContainer(rateView())).toJSON())
+await json('rate.container', linked(await rateContainer(rateView()), rateView()))
 await json('duo-board.container', linked(duoBoardContainer(duoBoardView()), 'duos'))
-await json('duo-detail.container', (await duoDetailContainer(duoDetailView())).toJSON())
+await json('duo-detail.container', linked(await duoDetailContainer(duoDetailView()), 'duos'))
 const stackCard = await stackContainer(stackView())
-await json('stack.container', stackCard.toJSON())
+await json('stack.container', linked(await stackContainer(stackView()), 'games'))
 const awardsCard = await weeklyAwardsContainer(awardsView())
-await json('weekly-awards.container', linked(await weeklyAwardsContainer(awardsView()), 'week'))
+await json('weekly-awards.container', withButton(await weeklyAwardsContainer(awardsView()), 'week'))
 const leaderboard = await leaderboardContainer(leaderboardView())
 await json('leaderboard.container', linked(await leaderboardContainer(leaderboardView()), 'week'))
 await json('spotlight.container', linked(spotlightContainer(spotlight, spotlightPortrait), 'week'))

@@ -267,8 +267,8 @@ src/discord/emoji.ts          the app's own emoji, read over REST
 src/discord/render/container.ts renderer two: Components V2
 src/discord/render/index.ts   picks a renderer from REPORT_STYLE, falls back to embeds
 src/discord/poster.ts         send an embed to a guild's report channel
-src/discord/boardLink.ts      add the web page button to a card, when the page is on
-src/discord/render/boardButton.ts pure: the button, its labels, the 40-component check
+src/discord/boardLink.ts      link a message to the web page, when the page is on
+src/discord/render/boardLinks.ts pure: the small line, the button, labels, the component check
 scripts/registerCommands.ts   push command definitions to Discord
 scripts/rescore.ts            recompute scores after a formula change
 scripts/syncEmoji.ts          upload build icons as app emoji, prune stale ones
@@ -425,14 +425,16 @@ so `npm run typecheck` and `npm test` pass as the project fills out.
   over two weeks were one player's game count going up by one.
 - **The web page is private to a server.** Riot allows a personal key for a small private
   group and not for public use, so a real board is reachable only through its random link,
-  is never indexed, and is off by default. Turning it on with `/webpage` also puts a button
-  to it on the bot's cards in that server. The public front page uses
+  is never indexed, and is off by default. Turning it on with `/webpage` also links to
+  it from the bot's messages in that server. The public front page uses
   made-up data. `DISCORD_INVITE_URL` stays unset until Riot approves a production key.
   `web/` gets `DATABASE_URL` and nothing else: never the Discord token or the Riot key.
-- **The bot and the page link to each other, so their names must match.** `withBoardLink`
-  opens the page at a `BoardSection` or a `playerAnchor`, both in `render/tokens.ts`, and
-  the page uses the same values as element ids. The page links back to the reports the bot
-  posted and names the slash command behind each section. A lost button never loses a post.
+- **The bot and the page link to each other, so their names must match.** Every command
+  ends with one small link line (`withBoardLink`, or `withBoardLine` for plain text), and
+  what the bot posts on its own carries a button (`withBoardButton`). They open the page at
+  a `BoardSection` or a `playerAnchor`, both in `render/tokens.ts`, and the page uses the
+  same values as element ids. The page links back to the reports the bot
+  posted and names the slash command behind each section. A lost link never loses a message.
 - **The page is the avatar, blown up.** Black and crimson hood, white face, cyan eyes, and
   MS Paint's own palette for everything else. It has one look on purpose, not a light and a
   dark one. A card shows no zeros, an unheld record says so, and no player is compared with
