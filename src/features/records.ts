@@ -13,6 +13,7 @@ import {
   RECORD_LABELS,
   beatsRecord,
   currentWinStreak,
+  longestWinStreak,
   type RecordKey,
 } from './alertRules.ts'
 
@@ -25,6 +26,8 @@ export interface BrokenRecord {
   readonly matchId: string | null
   /** The number it beat, or null if nobody held this record yet. */
   readonly previous: number | null
+  /** True when somebody else held it until now. Never says who. */
+  readonly newHolder: boolean
 }
 
 export interface RecordHolder {
@@ -117,11 +120,16 @@ async function candidatesFor(guildId: string, matchId: string): Promise<Candidat
     const history = await prisma.performance.findMany({
       where: { puuid: performance.puuid },
       orderBy: { match: { startedAt: 'asc' } },
-      select: { win: true, isMvp: true },
+      select: { matchId: true, win: true, isMvp: true },
     })
 
+    // A recovered game can land in the middle of their history and join two
+    // runs of wins into one, so the streak they are on now is not the answer.
+    const results = history.map((row) => row.win)
+    const isLatest = history.at(-1)?.matchId === matchId
+
     const career: readonly (readonly [RecordKey, number])[] = [
-      ['LONGEST_WIN_STREAK', currentWinStreak(history.map((row) => row.win))],
+      ['LONGEST_WIN_STREAK', isLatest ? currentWinStreak(results) : longestWinStreak(results)],
       ['MOST_MVPS', history.filter((row) => row.isMvp).length],
       ['MOST_GAMES', history.length],
     ]
@@ -156,7 +164,7 @@ export async function checkRecords(guildId: string, matchId: string): Promise<Br
 
     const current = await prisma.serverRecord.findUnique({
       where: { guildId_recordKey: { guildId, recordKey: key } },
-      select: { value: true },
+      select: { value: true, puuid: true },
     })
     if (!beatsRecord(current, candidate)) continue
 
@@ -183,6 +191,7 @@ export async function checkRecords(guildId: string, matchId: string): Promise<Br
       value: candidate.value,
       matchId: candidate.matchId,
       previous: current?.value ?? null,
+      newHolder: current !== null && current.puuid !== candidate.puuid,
     })
   }
 

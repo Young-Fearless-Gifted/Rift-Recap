@@ -18,6 +18,7 @@ import {
   rankValue,
   signatureChamp,
   topMilestones,
+  type RecordKey,
 } from '../src/features/alertRules.ts'
 
 describe('rank comparison', () => {
@@ -119,20 +120,39 @@ describe('records', () => {
     expect(beatsRecord({ value: 10 }, { value: 9 })).toBe(false)
   })
 
+  const climbed = (key: RecordKey, value: number, previous: number | null, newHolder = false) =>
+    announcesRecord({ key, value, previous, newHolder })
+
   it('announces the games record only when it crosses a multiple of ten', () => {
-    expect(announcesRecord({ key: 'MOST_GAMES', value: 31, previous: 30 })).toBe(false)
-    expect(announcesRecord({ key: 'MOST_GAMES', value: 39, previous: 38 })).toBe(false)
-    expect(announcesRecord({ key: 'MOST_GAMES', value: 40, previous: 39 })).toBe(true)
+    // The two cards that prompted this: 37, then 38 half an hour later.
+    expect(climbed('MOST_GAMES', 37, 36)).toBe(false)
+    expect(climbed('MOST_GAMES', 38, 37)).toBe(false)
+    expect(climbed('MOST_GAMES', 40, 39)).toBe(true)
     // A jump that skips the round number still crosses it.
-    expect(announcesRecord({ key: 'MOST_GAMES', value: 42, previous: 38 })).toBe(true)
-    expect(announcesRecord({ key: 'MOST_GAMES', value: 7, previous: null })).toBe(false)
-    expect(announcesRecord({ key: 'MOST_GAMES', value: 10, previous: null })).toBe(true)
+    expect(climbed('MOST_GAMES', 42, 38)).toBe(true)
+    expect(climbed('MOST_GAMES', 7, null)).toBe(false)
+    expect(climbed('MOST_GAMES', 10, null)).toBe(true)
   })
 
-  it('announces every other record each time it is beaten', () => {
-    expect(announcesRecord({ key: 'LONGEST_WIN_STREAK', value: 6, previous: 5 })).toBe(true)
-    expect(announcesRecord({ key: 'MOST_MVPS', value: 13, previous: 12 })).toBe(true)
-    expect(announcesRecord({ key: 'MOST_KILLS', value: 21, previous: 20 })).toBe(true)
+  it('stays quiet when two players trade the games record back and forth', () => {
+    expect(climbed('MOST_GAMES', 26, 25, true)).toBe(false)
+  })
+
+  it('announces MVPs and win streaks every five, not every one', () => {
+    expect(climbed('LONGEST_WIN_STREAK', 6, 5)).toBe(false)
+    expect(climbed('LONGEST_WIN_STREAK', 10, 9)).toBe(true)
+    expect(climbed('MOST_MVPS', 13, 12)).toBe(false)
+    expect(climbed('MOST_MVPS', 15, 14)).toBe(true)
+  })
+
+  it('announces MVPs and win streaks when someone new takes the record', () => {
+    expect(climbed('LONGEST_WIN_STREAK', 7, 6, true)).toBe(true)
+    expect(climbed('MOST_MVPS', 9, 8, true)).toBe(true)
+  })
+
+  it('announces a single-game best every time it is beaten', () => {
+    expect(climbed('MOST_KILLS', 21, 20)).toBe(true)
+    expect(climbed('HIGHEST_SCORE', 9.6, 9.5)).toBe(true)
   })
 
   it('shows scores with a decimal and counts as whole numbers', () => {

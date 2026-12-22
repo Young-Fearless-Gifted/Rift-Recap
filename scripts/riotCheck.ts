@@ -39,9 +39,9 @@ async function main(): Promise<void> {
   console.log(`${account.gameName}#${account.tagLine}`)
   console.log(`PUUID  ${account.puuid}\n`)
 
-  const matchIds = await client.getMatchIds(account.puuid, MATCH_COUNT)
+  const matchIds = await client.getRankedMatchIds(account.puuid, { count: MATCH_COUNT })
   if (matchIds.length === 0) {
-    console.log('No recent League matches on this account.')
+    console.log('No recent ranked League matches on this account.')
     return
   }
 

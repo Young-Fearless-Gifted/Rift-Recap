@@ -3,6 +3,9 @@ import { PLATFORM, REGIONAL, baseUrl, type RoutingValue } from './routing.ts'
 import { leagueEntry, matchIdList, matchTimeline, riotAccount, type LeagueEntry, type MatchTimeline, type RiotAccount } from './schemas.ts'
 import type { RateLimiter } from './rateLimiter.ts'
 
+/** The most match ids Riot will return in one request. */
+export const MATCH_IDS_PAGE = 100
+
 /** A non-2xx response from Riot, with a hint about the usual cause. */
 export class RiotApiError extends Error {
   constructor(
@@ -69,9 +72,26 @@ export class RiotClient {
     return riotAccount.parse(await this.request(REGIONAL, path))
   }
 
-  /** Most recent League match ids, newest first. Every queue — filtering happens later. */
-  async getMatchIds(puuid: string, count: number): Promise<string[]> {
-    const path = `/lol/match/v5/matches/by-puuid/${encodeURIComponent(puuid)}/ids?start=0&count=${count}`
+  /**
+   * Ranked League match ids, newest first.
+   *
+   * `type=ranked` covers every queue the bot tracks in one request, Ranked 5s
+   * included (checked against live data 2026-12-21), and leaves out the ARAMs
+   * that would otherwise be fetched only to be thrown away. Riot returns at
+   * most `MATCH_IDS_PAGE` ids per request.
+   */
+  async getRankedMatchIds(
+    puuid: string,
+    query: { readonly start?: number; readonly count: number; readonly since?: Date },
+  ): Promise<string[]> {
+    const params = new URLSearchParams({
+      type: 'ranked',
+      start: String(query.start ?? 0),
+      count: String(query.count),
+    })
+    if (query.since) params.set('startTime', String(Math.floor(query.since.getTime() / 1_000)))
+
+    const path = `/lol/match/v5/matches/by-puuid/${encodeURIComponent(puuid)}/ids?${params}`
     return matchIdList.parse(await this.request(REGIONAL, path))
   }
 

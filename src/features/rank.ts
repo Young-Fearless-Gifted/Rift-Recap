@@ -32,6 +32,27 @@ export interface Promotion {
 }
 
 /**
+ * Refresh the rank of every tracked player in a list, announcing nothing.
+ *
+ * For games recovered after an outage: a rank is only ever the current one, so
+ * one read covers however many old games there were.
+ */
+export async function refreshRanksOf(puuids: readonly string[]): Promise<void> {
+  const linked = await prisma.guildMember.findMany({
+    where: { puuid: { in: [...puuids] } },
+    distinct: ['puuid'],
+    select: { puuid: true },
+  })
+  for (const { puuid } of linked) {
+    try {
+      await refreshRank(puuid)
+    } catch (error) {
+      logger.warn({ error, puuid }, 'rank refresh failed')
+    }
+  }
+}
+
+/**
  * Store this player's current rank in each tracked queue and report any climb.
  *
  * Costs one `na1` request. A demotion is written to `rank_snapshots` like any

@@ -19,6 +19,8 @@ const schema = z.object({
    * ever posted as a rendered picture.
    */
   REPORT_STYLE: z.enum(['embed', 'container']).default('container'),
+  /** Where the web page in `web/` is hosted. Unset turns `/webpage` off. */
+  WEB_BASE_URL: z.preprocess((value) => value || undefined, z.url().optional()),
 })
 
 export type Env = z.infer<typeof schema>

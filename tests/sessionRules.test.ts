@@ -31,20 +31,30 @@ describe('session grouping', () => {
     expect(SESSION_GAP_MS).toBeLessThan(POST_FRESHNESS_MS)
   })
 
+  const span = (from: number, to: number) => ({ startedAt: at(from), endedAt: at(to) })
+  const night = span(0, 240)
+
   it('joins a game played soon after the last one ended', () => {
-    expect(joinsSession(at(0), at(20))).toBe(true)
+    expect(joinsSession(night, span(260, 290))).toBe(true)
   })
 
   it('joins a game exactly on the gap', () => {
-    expect(joinsSession(at(0), at(90))).toBe(true)
+    expect(joinsSession(night, span(330, 360))).toBe(true)
   })
 
   it('starts a new session past the gap', () => {
-    expect(joinsSession(at(0), at(91))).toBe(false)
+    expect(joinsSession(night, span(331, 360))).toBe(false)
   })
 
-  it('joins a backfilled game that lands just before the session', () => {
-    expect(joinsSession(at(90), at(10))).toBe(true)
+  it('joins a recovered game that ended just before the session', () => {
+    expect(joinsSession(night, span(-60, -30))).toBe(true)
+    expect(joinsSession(night, span(-150, -91))).toBe(false)
+  })
+
+  it('joins a recovered game from the middle of the night', () => {
+    // Two hours from either edge: comparing with the last game alone would
+    // have split it into a session of its own.
+    expect(joinsSession(night, span(100, 130))).toBe(true)
   })
 
   it('is due for a recap once the gap has passed with no game', () => {
@@ -81,7 +91,12 @@ describe('session grouping', () => {
     const firstEnded = at(37)
     const secondStarted = at(42) // five minutes in queue
 
-    expect(joinsSession(firstEnded, secondStarted)).toBe(true)
+    expect(
+      joinsSession(
+        { startedAt: firstStarted, endedAt: firstEnded },
+        { startedAt: secondStarted, endedAt: at(72) },
+      ),
+    ).toBe(true)
     // The real break is five minutes, not the forty-two a start-to-start
     // comparison would report.
     expect(secondStarted.getTime() - firstEnded.getTime()).toBe(5 * 60_000)

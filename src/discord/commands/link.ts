@@ -5,6 +5,7 @@ import { parseRiotId } from '../../riot/riotId.ts'
 import { backfillPlayer } from '../../matches/backfill.ts'
 import { scheduler } from '../../poller/scheduler.ts'
 import { riot } from '../../riot/riot.ts'
+import { RIOT_DISCLAIMER } from '../render/tokens.ts'
 import type { Command } from './index.ts'
 
 /** Opt-in. Nothing about a player is tracked until this runs. */
@@ -35,6 +36,11 @@ export const link: Command = {
     const { gameName, tagLine } = parseRiotId(interaction.options.getString('riot_id', true))
     const account = await riot.getAccountByRiotId(gameName, tagLine)
 
+    // Tracking starts when they opt in. Someone who unlinked everywhere and is
+    // now back starts from today too, so the gap in between is not read.
+    const isTracked = (await prisma.guildMember.count({ where: { puuid: account.puuid } })) > 0
+    const startFrom = { historyCheckedAt: new Date() }
+
     try {
       await prisma.$transaction([
         prisma.guild.upsert({
@@ -48,9 +54,14 @@ export const link: Command = {
             puuid: account.puuid,
             gameName: account.gameName,
             tagLine: account.tagLine,
+            ...startFrom,
           },
           // Riot IDs can be changed by their owner, so refresh them on every link.
-          update: { gameName: account.gameName, tagLine: account.tagLine },
+          update: {
+            gameName: account.gameName,
+            tagLine: account.tagLine,
+            ...(isTracked ? {} : startFrom),
+          },
         }),
         prisma.guildMember.upsert({
           where: {
@@ -100,7 +111,8 @@ export const link: Command = {
       `Linked to **${account.gameName}#${account.tagLine}**.\n` +
         `${parts.join(' · ')}.\n` +
         '-# Nothing was posted to the channel — history stays quiet. ' +
-        'Try `/profile` or `/records`.',
+        'Try `/profile` or `/records`.\n' +
+        `-# ${RIOT_DISCLAIMER}`,
     )
   },
 }

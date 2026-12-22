@@ -58,7 +58,10 @@ export class Scheduler {
 
   /** Rebuild the heap from the database — the single source of poll order. */
   private async reload(): Promise<void> {
+    // `/unlink` keeps the player row for their history, so opting out has to be
+    // read from the memberships or the poller would go on tracking them.
     const players = await prisma.player.findMany({
+      where: { memberships: { some: {} } },
       select: { puuid: true, nextPollAt: true },
     })
 

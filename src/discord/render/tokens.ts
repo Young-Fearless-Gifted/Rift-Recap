@@ -7,6 +7,8 @@
  * depending on which surface posted it. Everything visual lives here.
  */
 
+import type { SquadLeaderStat } from '../../features/duoRules.ts'
+
 /* ------------------------------------------------------------------ colour */
 
 export const COLORS = {
@@ -88,6 +90,31 @@ export const padLeft = (text: string, width: number): string =>
 export const codeBlock = (lines: readonly string[]): string =>
   ['```', ...lines, '```'].join('\n')
 
+/* ------------------------------------------------------ weekly stat leaders */
+
+export const SQUAD_LEADER_LABELS: Record<SquadLeaderStat, string> = {
+  mvps: 'Most MVPs',
+  damageShare: 'Biggest Damage Share',
+  visionScore: 'Highest Vision Score',
+  csPerMinute: 'Best CS/min',
+  assists: 'Most Assists',
+}
+
+export function squadLeaderValue(stat: SquadLeaderStat, value: number): string {
+  switch (stat) {
+    case 'mvps':
+      return `${value} MVP${value === 1 ? '' : 's'}`
+    case 'csPerMinute':
+      return `${value.toFixed(1)} CS/min`
+    case 'damageShare':
+      return `${pct(value)} of team damage`
+    case 'visionScore':
+      return `${value} vision`
+    case 'assists':
+      return `${value} assist${value === 1 ? '' : 's'}`
+  }
+}
+
 /* -------------------------------------------------------------- the queues */
 
 export const QUEUE_NAMES: Record<number, string> = {
@@ -148,3 +175,16 @@ export const championIconUrlAt = (version: string, championName: string): string
  */
 export const opggProfileUrl = (gameName: string, tagLine: string): string =>
   `https://op.gg/lol/summoners/na/${encodeURIComponent(`${gameName}-${tagLine}`)}`
+
+/* ------------------------------------------------------------------- legal */
+
+/**
+ * Riot's required notice, word for word. Their policy asks for it somewhere
+ * players will see it: `/link` shows it when they opt in, and every web page
+ * carries it in the footer.
+ */
+export const RIOT_DISCLAIMER =
+  "Rift Recap isn't endorsed by Riot Games and doesn't reflect the views or opinions of " +
+  'Riot Games or anyone officially involved in producing or managing Riot Games properties. ' +
+  'Riot Games, and all associated properties are trademarks or registered trademarks of ' +
+  'Riot Games, Inc.'

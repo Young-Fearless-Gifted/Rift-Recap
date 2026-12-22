@@ -12,6 +12,7 @@ import { squad } from './squad.ts'
 import { spotlight } from './spotlight.ts'
 import { stack } from './stack.ts'
 import { unlink } from './unlink.ts'
+import { webpage } from './webpage.ts'
 
 export interface Command {
   readonly data: { toJSON(): RESTPostAPIApplicationCommandsJSONBody; name: string }
@@ -33,6 +34,7 @@ export const commands: readonly Command[] = [
   leaderboard,
   spotlight,
   recap,
+  webpage,
 ]
 
 export const commandsByName: ReadonlyMap<string, Command> = new Map(

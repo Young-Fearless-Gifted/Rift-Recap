@@ -1,8 +1,14 @@
 import { PrismaPg } from '@prisma/adapter-pg'
+import { z } from 'zod'
 import { PrismaClient } from './generated/client.ts'
-import { env } from './env.ts'
+
+// Read on its own rather than from env.ts, which also demands the Discord token
+// and the Riot key. The web page shares these queries and must hold neither.
+const connectionString = z.string().min(1).parse(process.env.DATABASE_URL, {
+  error: () => 'DATABASE_URL is missing',
+})
 
 // Prisma 7 requires a driver adapter; the connection string never lives in the schema.
-const adapter = new PrismaPg({ connectionString: env.DATABASE_URL })
+const adapter = new PrismaPg({ connectionString })
 
 export const prisma = new PrismaClient({ adapter })

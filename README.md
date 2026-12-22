@@ -86,8 +86,8 @@ npm run dev
 ## Deploying to Railway
 
 The bot is one always-on process, so it runs as a Railway service with no public
-domain and no port. `railway.json` holds the deploy config; everything else is
-done once in the dashboard.
+domain and no port. Railway no longer reads `railway.json` for this service, so its
+settings live in the dashboard.
 
 1. **New Project → Deploy from GitHub repo**, and pick this repository.
 2. **Variables** — add these four. Railway injects them into the process; `.env`
@@ -98,12 +98,22 @@ done once in the dashboard.
    | `RIOT_API_KEY` | Riot Developer Portal, your personal project |
    | `DISCORD_TOKEN` | Discord Developer Portal → Bot |
    | `DISCORD_CLIENT_ID` | Discord Developer Portal → General Information |
-   | `DATABASE_URL` | Supabase → Connect → Direct connection |
+   | `DATABASE_URL` | Supabase → Connect → Session pooler |
 
-   `LOG_LEVEL` is optional and defaults to `info`.
+   `LOG_LEVEL` is optional and defaults to `info`. `WEB_BASE_URL` is optional too; see
+   [The web page](#the-web-page).
 3. **Deploy.** Railway runs `npm ci`, which triggers `prisma generate` through
-   `postinstall`, then `npm run db:deploy` as the pre-deploy command, then
-   `npm start`.
+   `postinstall`, then `npm start`.
+
+Pushing to GitHub does not update the bot. To send it new code, run `railway link` once to
+pick the project, then:
+
+```bash
+npm run db:deploy
+npx @railway/cli up
+```
+
+The first line matters only after a schema change, and nothing on Railway does it for you.
 
 That is the whole deployment. A few things worth knowing:
 
@@ -111,16 +121,47 @@ That is the whole deployment. A few things worth knowing:
   talks to Discord's REST API, so running it once from your laptop registers the
   commands for the application wherever the bot happens to be running. Re-run it
   only when a command's name, description or options change.
-- **IPv6 is switched on in `railway.json`** (`ipv6EgressEnabled`), because Supabase's
-  direct connection is IPv6-only. If the pre-deploy step still fails with `P1001`,
-  swap `DATABASE_URL` for the **Session pooler** string in the same Connect panel
-  and redeploy — no code change is needed.
+- **Use Supabase's Session pooler on Railway.** The direct connection is IPv6-only, and
+  this service has IPv6 switched off.
 - **Run the bot in one place at a time.** Two instances on the same token both poll
   and both post, so you get doubled reports. Stop the local `npm run dev` once
   Railway is live.
-- **A long outage loses games.** Each poll asks Riot for a player's last 5 matches,
-  so if the service is down while your group plays more than five, the oldest fall
-  outside the window and are never ingested.
+- **An outage does not lose games.** Each poll reads everything since the last complete
+  one, so the first poll after an outage catches up on the whole gap. Games more than
+  three hours old are stored and counted without being posted.
+
+## The web page
+
+`web/` is a separate Next.js app with a public front page (sample data), Terms and Privacy
+pages, and one private page per server. Someone who manages a server runs `/webpage` in
+Discord to get the link, replace it, or turn the page off.
+
+It is live at <https://rift-recap-gray.vercel.app>, as the Vercel project `rift-recap` with
+**Root Directory** set to `web`. Pushing to GitHub does not update it. To deploy a change, run
+this from the repository root, never from `web/`:
+
+```bash
+npx vercel deploy --prod --project rift-recap
+```
+
+`.vercelignore` lists the only files that are uploaded; without it `.env` would be sent too.
+The public pages need no configuration. The private pages need one variable, set in Vercel:
+
+| Variable | Value |
+| --- | --- |
+| `DATABASE_URL` | Supabase → Connect → **Transaction pooler** (Vercel has no IPv6) |
+
+Do not give it the Riot key or the Discord token. Then set `WEB_BASE_URL` on the bot to the
+page's address, redeploy the bot, and run `npm run commands:register` once.
+
+To work on it locally: `cd web && npm install && DATABASE_URL=... npm run dev`, then open
+<http://localhost:3100>.
+
+## Adding it to more servers
+
+Riot allows a personal API key for a small private group and not for public use, so the bot
+is not open to new servers yet. [docs/riot-production-key.md](docs/riot-production-key.md)
+has what is needed to change that.
 
 ## Commands
 
@@ -169,3 +210,10 @@ documented in [CLAUDE.md](CLAUDE.md).
 ## License
 
 MIT — see [LICENSE](LICENSE).
+
+---
+
+Rift Recap isn't endorsed by Riot Games and doesn't reflect the views or opinions of Riot
+Games or anyone officially involved in producing or managing Riot Games properties. Riot
+Games, and all associated properties are trademarks or registered trademarks of Riot Games,
+Inc.

@@ -1,5 +1,6 @@
 import { MessageFlags, SlashCommandBuilder } from 'discord.js'
 import { prisma } from '../../db.ts'
+import { scheduler } from '../../poller/scheduler.ts'
 import type { Command } from './index.ts'
 
 /** Opting back out. Past performances stay, but nothing new is tracked. */
@@ -29,5 +30,8 @@ export const unlink: Command = {
           : 'You have no linked account in this server.',
       flags: MessageFlags.Ephemeral,
     })
+
+    // Take them out of the poll queue now, not at the next restart.
+    if (count > 0) await scheduler.refresh()
   },
 }

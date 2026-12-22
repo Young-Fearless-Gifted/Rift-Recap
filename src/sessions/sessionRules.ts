@@ -22,20 +22,27 @@
  */
 export const SESSION_GAP_MS = 90 * 60_000
 
+export interface Span {
+  readonly startedAt: Date
+  readonly endedAt: Date
+}
+
 /**
- * Whether a game joins the session that is currently open.
+ * Whether a game belongs to a session.
  *
  * Measured from when the previous game *ended* to when this one started — the
  * gap the players actually experienced. Measuring start-to-start instead adds
  * the whole length of the previous game to every gap, which splits back-to-back
  * games into separate sessions.
  *
- * Absolute difference on purpose: a backfill can hand these over out of order,
- * and a game 10 minutes *before* the session is just as much part of that night
- * as one 10 minutes after it.
+ * Both edges are checked on purpose: recovered games arrive out of order, so
+ * one can land before the session, after it, or in the middle of the night.
  */
-export function joinsSession(lastGameEndedAt: Date, gameStartedAt: Date): boolean {
-  return Math.abs(gameStartedAt.getTime() - lastGameEndedAt.getTime()) <= SESSION_GAP_MS
+export function joinsSession(session: Span, game: Span): boolean {
+  return (
+    game.startedAt.getTime() - session.endedAt.getTime() <= SESSION_GAP_MS &&
+    session.startedAt.getTime() - game.endedAt.getTime() <= SESSION_GAP_MS
+  )
 }
 
 /**

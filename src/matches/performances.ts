@@ -22,8 +22,13 @@ export async function recordPerformances(matchId: string, match: MatchSummary): 
     return 0
   }
 
+  // Linked in some server now, or already scored for this game: someone who has
+  // unlinked keeps their history through a rescore but gains no new games.
   const linkedRows = await prisma.player.findMany({
-    where: { puuid: { in: match.info.participants.map((p) => p.puuid) } },
+    where: {
+      puuid: { in: match.info.participants.map((p) => p.puuid) },
+      OR: [{ memberships: { some: {} } }, { performances: { some: { matchId } } }],
+    },
     select: { puuid: true },
   })
   const linked = new Set(linkedRows.map((row) => row.puuid))

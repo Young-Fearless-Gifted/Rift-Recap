@@ -77,11 +77,17 @@ enum MilestoneKey {
 /// One Discord server. report_channel_id is set by /setchannel.
 model Guild {
   id              String  @id
+  /// Shown as the title of the web page. Saved by `/webpage`.
+  name            String?
   reportChannelId String? @map("report_channel_id")
 
   /// When the Sunday awards last went out. Written before posting, so a restart
   /// on a Sunday cannot post them twice.
   awardsPostedAt DateTime? @map("awards_posted_at") @db.Timestamptz(6)
+
+  /// The unguessable part of this server's web page address. Null means the
+  /// page is off, which is the default; `/webpage` turns it on and replaces it.
+  webToken String? @unique @map("web_token")
 
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
 
@@ -106,6 +112,10 @@ model Player {
   /// When the most recent match seen ENDED. Decides Active vs Idle cadence; a
   /// game is invisible until it finishes, so the start time would be misleading.
   lastMatchAt DateTime? @map("last_match_at") @db.Timestamptz(6)
+  /// Every ranked game up to here has been looked at. A poll reads forward from
+  /// this point, so time spent offline is caught up on rather than lost. Null
+  /// for players linked before the column existed: read from the day they linked.
+  historyCheckedAt DateTime? @map("history_checked_at") @db.Timestamptz(6)
 
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
 

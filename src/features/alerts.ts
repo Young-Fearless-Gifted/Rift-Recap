@@ -57,8 +57,9 @@ function highlightView(highlight: Highlight): HighlightView {
  * Run the post-match alerts for every server that has linked players in this
  * match.
  *
- * Rank is only refreshed on a live ingest: it is a Riot call, and a rank only
- * moves when someone plays, so a rescore has nothing to learn from it.
+ * Rank is only refreshed for a game that just happened: it is a Riot call, and
+ * it always returns today's rank, so an old game has nothing to learn from it.
+ * The poller reads each player's rank once after catching up on old games.
  */
 export async function runAlerts(
   matchId: string,
@@ -78,7 +79,7 @@ export async function runAlerts(
   const fresh = isFreshEnoughToPost(startedAt, now)
 
   let promotions: Promotion[] = []
-  if (options.post) {
+  if (options.post && fresh) {
     const linked = [...new Set(memberships.map((membership) => membership.puuid))]
     for (const puuid of linked) {
       try {

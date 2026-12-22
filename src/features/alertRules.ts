@@ -130,6 +130,22 @@ export const CAREER_RECORDS: readonly RecordKey[] = [
   'MOST_GAMES',
 ]
 
+/** A fixed order, so the hall of fame does not shuffle between calls. */
+export const RECORD_ORDER: readonly RecordKey[] = [
+  // Career totals first — they are the ones that say who has been here.
+  'MOST_GAMES',
+  'MOST_MVPS',
+  'LONGEST_WIN_STREAK',
+  // Then the best single games.
+  'HIGHEST_SCORE',
+  'MOST_KILLS',
+  'MOST_ASSISTS',
+  'MOST_DAMAGE',
+  'HIGHEST_VISION',
+  'BEST_CS_PER_MIN',
+  'MOST_OBJECTIVES',
+]
+
 /** Scores and CS/min carry a decimal; damage is big enough to want a comma. */
 export function formatRecordValue(key: RecordKey, value: number): string {
   if (key === 'HIGHEST_SCORE' || key === 'BEST_CS_PER_MIN') return value.toFixed(1)
@@ -148,24 +164,40 @@ export function beatsRecord(
   return current === null || candidate.value > current.value
 }
 
-/** How far the games record has to climb before it is announced again. */
-export const GAMES_RECORD_STEP = 10
+/**
+ * How far a running total has to climb before it is announced again.
+ *
+ * These three go up by one at a time, so announcing each step turns the
+ * channel into a counter: replaying 2026-12-08 to 2026-12-21, 17 of the 20
+ * record cards were the games total going 22, 23, 24...
+ */
+export const RECORD_STEPS: Partial<Record<RecordKey, number>> = {
+  MOST_GAMES: 10,
+  MOST_MVPS: 5,
+  LONGEST_WIN_STREAK: 5,
+}
 
 /**
  * Whether a broken record is worth a post.
  *
- * `MOST_GAMES` moves with almost every game its holder plays, so announcing
- * each one turns the channel into a counter. The row is still written every
- * time, so `/records` stays exact; only crossing a multiple of
- * `GAMES_RECORD_STEP` posts. Every other record posts whenever it is beaten.
+ * The row is written every time, so `/records` stays exact; this only decides
+ * whether the channel hears about it. A single-game best always posts. A
+ * running total posts when it crosses a step, and MVPs and win streaks also
+ * post when someone new takes the record. Games does not: two players who
+ * queue together would trade that one back and forth all night.
  */
 export function announcesRecord(record: {
   readonly key: RecordKey
   readonly value: number
   readonly previous: number | null
+  /** True when the record was held by somebody else until now. */
+  readonly newHolder: boolean
 }): boolean {
-  if (record.key !== 'MOST_GAMES') return true
-  const step = (value: number): number => Math.floor(value / GAMES_RECORD_STEP)
+  const every = RECORD_STEPS[record.key]
+  if (every === undefined) return true
+  if (record.newHolder && record.key !== 'MOST_GAMES') return true
+
+  const step = (value: number): number => Math.floor(value / every)
   return step(record.value) > step(record.previous ?? 0)
 }
 

@@ -47,7 +47,8 @@ npm run emoji:sync        # upload item/rune/spell/champion icons as app emoji (
 
 Environment lives in `.env`, loaded by Node's native `--env-file` (no `dotenv`
 dependency). Copy `.env.example` to `.env` to start. Required keys: `RIOT_API_KEY`,
-`DISCORD_TOKEN`, `DISCORD_CLIENT_ID`, `DATABASE_URL`; optional `LOG_LEVEL`.
+`DISCORD_TOKEN`, `DISCORD_CLIENT_ID`, `DATABASE_URL`; optional `LOG_LEVEL`,
+`REPORT_STYLE` and `WEB_BASE_URL` (where `web/` is hosted; `/webpage` needs it).
 `src/env.ts` validates all of them at startup, so a missing key fails immediately.
 Never commit `.env`.
 
@@ -171,16 +172,28 @@ works end to end.
       `/spotlight` shows Game of the Week with the champion portrait. The weekly
       awards use the same picker for their Game of the Week row.
       `/squad` shows tracked ranked games ordered by games played.
-- [ ] **M8 — Deploy.** Running 24/7 on Railway with the personal key.
+- [x] **M8 — Deploy.** ✅ Verified 2026-12-21: running 24/7 on Railway with the personal key.
       Repo is deploy-ready and the whole path was verified locally against a real
       production-only install (`npm install --omit=dev`): `prisma generate` runs without
       `typescript`, `db:deploy` applies migrations, `npm start` connects, and SIGTERM
       shuts down cleanly. **`tsx` and `prisma` are runtime dependencies, not dev ones** —
       native Node cannot run this code (it uses TypeScript parameter properties, which
       strip-only mode rejects), and the Prisma CLI runs on install and pre-deploy.
-      Still to do: create the Railway service, set the four variables, deploy, and find
-      out whether Railway reaches Supabase over IPv6 or needs the session pooler.
+      Live as the service `Rift-Recap` in the Railway project `giving-patience`, reaching
+      Supabase through the session pooler. Its clock is UTC. Pushing to GitHub does not
+      redeploy it: the 2026-12-21 version was sent from the laptop with `railway up`.
+      **Railway ignores `railway.json` for this service**, so its pre-deploy step never runs.
+      Run `npm run db:deploy` by hand before deploying a schema change.
+      **Catch-up witnessed live 2026-12-21**: the first poll after the update recovered 16
+      scored games one player had lost, updated three records and posted nothing.
 - [ ] **M9 — Show it off.** Next.js leaderboard page, README screenshots, demo video.
+      The page is built in `web/` and was checked against real data on a read-only
+      connection 2026-12-21. Live on Vercel the same day at
+      <https://rift-recap-gray.vercel.app> (project `rift-recap`, deployed with the CLI from
+      the repo root, not connected to GitHub). `DATABASE_URL` is set there and the
+      `history_and_web_page` migration was applied to the live database on 2026-12-21. An
+      open private page reads the database again every minute. `/webpage` ran in both servers
+      the same day and both pages load. Still to do: README screenshots and the demo video.
 
 Keep the checkboxes current — tick a milestone only when it runs, not when the code is typed.
 
@@ -204,6 +217,7 @@ src/riot/rateLimiter.ts       sliding windows, one pair per routing value
 src/poller/minHeap.ts         hand-written heap + poll intervals
 src/poller/scheduler.ts       poll loop, backoff, Sunday awards job
 src/matches/ingest.ts         poll a player, dedup, store matches.raw
+src/matches/recovery.ts       pure: how far back a poll reads, which games need work
 src/matches/backfill.ts       catch a newly linked player up, posting nothing
 src/matches/performances.ts   score a stored match, write performances rows
 src/matches/processMatch.ts   squad detection, report assembly, posting
@@ -247,6 +261,11 @@ scripts/backfillMilestones.ts write earned milestone rows silently, after a ladd
 scripts/roleBaselines.ts      print ROLE_BASELINES from every stored game
 scripts/testPost.ts           post one stored game's report, to check the Discord path
 scripts/preview.ts            render every surface in both styles, no database
+web/                          the Next.js page: its own package, deployed on its own
+web/lib/board.ts              one server's page, from the same queries as the commands
+web/app/s/[token]/page.tsx    a server's private page
+web/app/page.tsx              public front page, sample data only
+docs/riot-production-key.md   what Riot needs before the bot can go public
 tests/                        limiter, heap, scoring, badges, embeds,
                               squad + duo + alert + session + award rules
 tests/fakeClock.ts            controllable clock for limiter tests (not a test file)
@@ -315,9 +334,9 @@ so `npm run typecheck` and `npm test` pass as the project fills out.
   rank-up alerts and Biggest Climb silently ignore it. Because the queue is premade-only, a
   five-stack there is the entry requirement rather than an achievement, so its report is
   titled `THE FIVE` instead of `FIVE-STACK`.
-- **An untracked queue leaves no trace.** `ingest.ts` drops a game whose `queueId` is not in
-  `TRACKED_QUEUE_IDS` before storing it, logging at `debug`. Nineteen Ranked 5s games were
-  invisible this way until 2026-12-04. When a new queue appears, check for it with
+- **An untracked queue leaves no trace.** The poller asks Riot for `type=ranked` only, and
+  `ingest.ts` drops a game whose `queueId` is not in `TRACKED_QUEUE_IDS` before storing it,
+  logging at `debug`. Nineteen Ranked 5s games were invisible this way until 2026-12-04. When a new queue appears, check for it with
   `matches/by-puuid/.../ids?queue=<id>` rather than trusting the logs.
 - **Never run two bot processes.** Both hold a gateway session, Discord delivers every
   interaction to both, and whichever loses the `deferReply` race logs `10062 Unknown
@@ -364,9 +383,7 @@ so `npm run typecheck` and `npm test` pass as the project fills out.
 - **The hall of fame holds ten records, of two kinds.** Seven are the best single game
   anyone has had (score, kills, assists, damage, vision, CS/min, objectives); three are
   career totals that only climb (`MOST_GAMES`, `MOST_MVPS`, `LONGEST_WIN_STREAK`).
-  `/records` lists career first. `MOST_GAMES` is written every game but announced only
-  when it crosses a multiple of 10 (`announcesRecord`), or it posts after almost every
-  game its holder plays. Adding a key means a migration, because `RecordKey` is a
+  `/records` lists career first. Adding a key means a migration, because `RecordKey` is a
   Postgres enum — and it must be a best. There is no key for deaths, losses or a longest
   losing run, and adding one would break the honour-never-shame rule the bot is built on.
 - **`/link` catches a player up on everything it can, silently.** `backfillPlayer` reads
@@ -375,6 +392,27 @@ so `npm run typecheck` and `npm test` pass as the project fills out.
   already stored because they linked in another server. Nothing posts: those games are
   days old, and writing a record or milestone row is exactly what stops it ever firing.
   That is the pattern for any backfill here — write the rows, skip the announcement.
+- **A poll reads everything since the last complete one.** `players.history_checked_at` is
+  how far a player's history has been read. Each poll pages forward from there with a day
+  of overlap, so time offline is caught up on however long it was. The old fixed window of
+  five games had lost 16 of one player's 50. The point moves only after a poll in which
+  nothing failed; a 404 does not hold it, because Riot no longer has that game. Recovered
+  games are written and never posted. Stored is not the same as done: a game stored through
+  a friend still needs a row for a player who linked later, and that costs no request.
+- **Unlinked means not polled.** `/unlink` keeps the player row for their history, so the
+  scheduler reads `guild_members`, not `players`, to decide who to track.
+- **Running totals are announced in steps.** Games post every 10, MVPs and win streaks
+  every 5 or when someone new takes the record (`RECORD_STEPS`, `announcesRecord`). The
+  row is written every time, so `/records` stays exact. Before this, 17 of 20 record cards
+  over two weeks were one player's game count going up by one.
+- **The web page is private to a server.** Riot allows a personal key for a small private
+  group and not for public use, so a real board is reachable only through the random link
+  from `/webpage`, is never indexed, and is off by default. The public front page uses
+  made-up data. `DISCORD_INVITE_URL` stays unset until Riot approves a production key.
+  `web/` gets `DATABASE_URL` and nothing else: never the Discord token or the Riot key.
+- **Never delete `.vercelignore`.** Vercel's uploader ignores `.gitignore` and does not skip
+  `.env`, so without that allowlist a deploy sends every secret in the repo. Run
+  `vercel deploy --dry` first after changing it.
 - **Milestones, records, recaps and awards fire once.** Write the row — `milestones`,
   `records`, `sessions.recap_posted_at`, `guilds.awards_posted_at` — *before* announcing. A
   crash then costs one post instead of duplicating it in a channel other people read.

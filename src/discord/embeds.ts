@@ -2,9 +2,10 @@ import { EmbedBuilder } from 'discord.js'
 import { BADGES, MVP, type BadgeKey } from '../matches/badges.ts'
 import { TRACKED_QUEUE_IDS } from '../matches/squad.ts'
 import type { ScoreBreakdown } from '../matches/scoreLeague.ts'
-import type { SquadLeaderStat, WeeklySquadLeader } from '../features/duoRules.ts'
+import type { WeeklySquadLeader } from '../features/duoRules.ts'
 import { AREA_LABELS, type Area, type PoolEntry } from '../features/profileRules.ts'
 import {
+  SQUAD_LEADER_LABELS,
   codeBlock,
   discordTime,
   duration,
@@ -17,6 +18,7 @@ import {
   resultColor,
   roleLabel,
   score as fmtScore,
+  squadLeaderValue,
 } from './render/tokens.ts'
 
 export interface RateView {
@@ -890,30 +892,18 @@ export const LEADERBOARD_TITLE = '🏆 Weekly Stat Leaders'
 export const LEADERBOARD_SCOPE = 'Last 7 days · ranked games played together'
 const LEADERBOARD_EMPTY = 'No stat leaders yet. Queue on the same team with another linked player.'
 
-const LEADERBOARD_LABELS: Record<SquadLeaderStat, string> = {
-  mvps: 'Most MVPs',
-  damageShare: 'Biggest Damage Share',
-  visionScore: 'Highest Vision Score',
-  csPerMinute: 'Best CS/min',
-  assists: 'Most Assists',
-}
-
 export function leaderboardLines(view: LeaderboardView): string[] {
   if (view.rows.length === 0) return [LEADERBOARD_EMPTY]
 
   return view.rows.map(({ stat, gameName, value, match, champion }) => {
-    const result = stat === 'mvps' ? `${value} MVP${value === 1 ? '' : 's'}`
-      : stat === 'csPerMinute' ? `${value.toFixed(1)} CS/min`
-      : stat === 'damageShare' ? `${Math.round(value * 100)}% of team damage`
-      : stat === 'visionScore' ? `${value} vision`
-      : `${value} assist${value === 1 ? '' : 's'}`
+    const result = squadLeaderValue(stat, value)
     const matchDetails = match ? [
       match.queueId === undefined ? '' : queueName(match.queueId),
       match.startedAt ? discordTime(match.startedAt, 'd') : '',
     ].filter(Boolean).join(' · ') : ''
 
     return [
-      `**${LEADERBOARD_LABELS[stat]}**`,
+      `**${SQUAD_LEADER_LABELS[stat]}**`,
       `**${gameName}** · ${result}` +
         (match ? ` on ${match.champion}` : champion ? `, most on ${champion}` : ''),
       matchDetails ? `-# ${matchDetails}` : '',

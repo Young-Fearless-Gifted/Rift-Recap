@@ -2,29 +2,13 @@ import { MessageFlags, SlashCommandBuilder } from 'discord.js'
 import {
   CAREER_RECORDS,
   RECORD_LABELS,
+  RECORD_ORDER,
   formatRecordValue,
-  type RecordKey,
 } from '../../features/alertRules.ts'
 import { currentRecords } from '../../features/records.ts'
 import { replyOptions } from '../poster.ts'
 import { renderRecords } from '../render/index.ts'
 import type { Command } from './index.ts'
-
-/** A fixed order, so the hall of fame does not shuffle between calls. */
-const ORDER: readonly RecordKey[] = [
-  // Career totals first — they are the ones that say who has been here.
-  'MOST_GAMES',
-  'MOST_MVPS',
-  'LONGEST_WIN_STREAK',
-  // Then the best single games.
-  'HIGHEST_SCORE',
-  'MOST_KILLS',
-  'MOST_ASSISTS',
-  'MOST_DAMAGE',
-  'HIGHEST_VISION',
-  'BEST_CS_PER_MIN',
-  'MOST_OBJECTIVES',
-]
 
 /** Postgres only — reads the records table the match pipeline writes. */
 export const records: Command = {
@@ -48,7 +32,7 @@ export const records: Command = {
     const byKey = new Map(held.map((record) => [record.key, record]))
 
     const view = {
-      rows: ORDER.flatMap((key) => {
+      rows: RECORD_ORDER.flatMap((key) => {
         const record = byKey.get(key)
         return record
           ? [

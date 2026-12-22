@@ -45,23 +45,34 @@ export async function recordSessionGame(guildId: string, matchId: string): Promi
   })
   if (existing) return existing.sessionId
 
-  const open = await prisma.session.findFirst({
-    where: { guildId, recapPostedAt: null },
+  // A game that just happened only joins an open session: one whose recap has
+  // gone out is finished, and a late game deserves a recap of its own. A game
+  // recovered after an outage gets no recap either way, so it goes back to the
+  // night it was played, closed or not.
+  const recovered = !isFreshEnoughToPost(match.startedAt)
+  const sessions = await prisma.session.findMany({
+    where: { guildId, ...(recovered ? {} : { recapPostedAt: null }) },
     orderBy: { lastGameAt: 'desc' },
     select: { id: true, startedAt: true, lastGameAt: true },
   })
+  const joined = sessions.find((session) =>
+    joinsSession(
+      { startedAt: session.startedAt, endedAt: session.lastGameAt },
+      { startedAt: match.startedAt, endedAt },
+    ),
+  )
 
-  if (open && joinsSession(open.lastGameAt, match.startedAt)) {
+  if (joined) {
     await prisma.session.update({
-      where: { id: open.id },
+      where: { id: joined.id },
       data: {
-        // A backfilled game can sit either side of the session's current edges.
-        startedAt: match.startedAt < open.startedAt ? match.startedAt : open.startedAt,
-        lastGameAt: endedAt > open.lastGameAt ? endedAt : open.lastGameAt,
+        // A recovered game can sit either side of the session's current edges.
+        startedAt: match.startedAt < joined.startedAt ? match.startedAt : joined.startedAt,
+        lastGameAt: endedAt > joined.lastGameAt ? endedAt : joined.lastGameAt,
       },
     })
-    await prisma.sessionMatch.create({ data: { sessionId: open.id, matchId } })
-    return open.id
+    await prisma.sessionMatch.create({ data: { sessionId: joined.id, matchId } })
+    return joined.id
   }
 
   const session = await prisma.session.create({

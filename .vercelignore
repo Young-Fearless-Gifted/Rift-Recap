@@ -1,0 +1,14 @@
+# Vercel's uploader does not read .gitignore and does not skip .env by itself.
+# So nothing is sent unless it is listed here: the page, and the bot code it runs.
+/*
+!/package.json
+!/package-lock.json
+!/prisma.config.ts
+!/prisma
+!/src
+!/web
+/src/generated
+.env
+.env.*
+*.tsbuildinfo
+next-env.d.ts

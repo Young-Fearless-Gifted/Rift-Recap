@@ -41,7 +41,7 @@ export async function backfillPlayer(guildId: string, puuid: string): Promise<Ba
 
   // 1. Their recent ranked games, from Riot. Nothing is announced.
   try {
-    const result = await pollPlayer(puuid, { count: BACKFILL_FETCH_COUNT, post: false })
+    const result = await pollPlayer(puuid, { latest: BACKFILL_FETCH_COUNT, post: false })
     stored = result.newMatchIds.length
   } catch (error) {
     // A rate limit or a Riot hiccup must not cost them the link itself.
