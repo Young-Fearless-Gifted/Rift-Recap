@@ -6,6 +6,7 @@ import {
   TIERS,
   announcesRecord,
   beatsRecord,
+  careerRecordDate,
   currentWinStreak,
   formatRecordValue,
   isPromotion,
@@ -183,6 +184,25 @@ describe('win streaks', () => {
   it('is zero with no games', () => {
     expect(longestWinStreak([])).toBe(0)
     expect(currentWinStreak([])).toBe(0)
+  })
+})
+
+describe('the date of a running total', () => {
+  const day = (n: number) => new Date(Date.UTC(2026, 11, n))
+  const game = (n: number, win: boolean, isMvp = false) => ({ startedAt: day(n), win, isMvp })
+  const games = [game(1, true, true), game(2, true), game(3, false), game(4, true, true), game(5, true), game(6, true), game(7, true)]
+
+  it('is the game that reached the number, not the latest one', () => {
+    expect(careerRecordDate('MOST_GAMES', 7, games)).toEqual(day(7))
+    expect(careerRecordDate('MOST_MVPS', 2, games)).toEqual(day(4))
+    expect(careerRecordDate('LONGEST_WIN_STREAK', 2, games)).toEqual(day(2))
+    expect(careerRecordDate('LONGEST_WIN_STREAK', 4, games)).toEqual(day(7))
+  })
+
+  it('is unknown when the stored games do not add up to the record', () => {
+    expect(careerRecordDate('MOST_GAMES', 8, games)).toBeNull()
+    expect(careerRecordDate('MOST_MVPS', 3, games)).toBeNull()
+    expect(careerRecordDate('LONGEST_WIN_STREAK', 5, games)).toBeNull()
   })
 })
 

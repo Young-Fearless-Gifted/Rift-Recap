@@ -1,5 +1,6 @@
 import type { Board } from '../lib/board.ts'
 import { portraitUrl, splashUrl } from '../lib/ddragon.ts'
+import { Day } from './day.tsx'
 
 /** Riot's key for Wukong is not his name. */
 const nameOf = (champion: string): string => (champion === 'MonkeyKing' ? 'Wukong' : champion)
@@ -29,7 +30,7 @@ function Records({ title, rows, patch }: { title: string; rows: Board['records']
           <div key={row.label} className={row.champion ? undefined : 'no-portrait'}>
             {row.champion && <Portrait champion={row.champion} patch={patch} size={40} />}
             <dt>{row.label}</dt>
-            <dd className="holder">{row.player} <span className="quiet">{row.setOn}</span></dd>
+            <dd className="holder">{row.player} <span className="quiet"><Day at={row.setAt} /></span></dd>
             <dd className="figure">{row.value}</dd>
           </div>
         ))}
@@ -63,7 +64,7 @@ export function BoardView({ board, patch }: { board: Board; patch: string }) {
                 <span>performance score</span>
               </p>
               <p className="who">{spotlight.player} on {nameOf(spotlight.champion)}</p>
-              <p>{spotlight.detail}</p>
+              <p>{spotlight.detail} · <Day at={spotlight.playedAt} /></p>
             </article>
           )}
           {leaders.length > 0 && (
@@ -74,7 +75,7 @@ export function BoardView({ board, patch }: { board: Board; patch: string }) {
                   <div>
                     <h3>{leader.label}</h3>
                     <p className="who">{leader.player}</p>
-                    <p>{leader.value}{leader.detail && <span className="quiet"> · {leader.detail}</span>}</p>
+                    <p>{leader.value}{leader.playedAt && <span className="quiet"> · <Day at={leader.playedAt} /></span>}</p>
                   </div>
                 </li>
               ))}

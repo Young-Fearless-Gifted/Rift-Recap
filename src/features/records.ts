@@ -10,8 +10,10 @@
  */
 import { prisma } from '../db.ts'
 import {
+  CAREER_RECORDS,
   RECORD_LABELS,
   beatsRecord,
+  careerRecordDate,
   currentWinStreak,
   longestWinStreak,
   type RecordKey,
@@ -35,6 +37,7 @@ export interface RecordHolder {
   readonly puuid: string
   readonly gameName: string
   readonly value: number
+  /** When the game that set it was played. */
   readonly setAt: Date
   /** What they played in the game that set it. Null for a record with no game. */
   readonly champion: string | null
@@ -44,7 +47,7 @@ export interface RecordHolder {
 export async function currentRecords(guildId: string): Promise<RecordHolder[]> {
   const rows = await prisma.serverRecord.findMany({
     where: { guildId },
-    include: { player: { select: { gameName: true } } },
+    include: { player: { select: { gameName: true } }, match: { select: { startedAt: true } } },
   })
 
   const games = await prisma.performance.findMany({
@@ -55,14 +58,31 @@ export async function currentRecords(guildId: string): Promise<RecordHolder[]> {
   })
   const championOf = new Map(games.map((game) => [`${game.matchId}|${game.puuid}`, game.champion]))
 
-  return rows.map((row) => ({
-    key: row.recordKey as RecordKey,
-    puuid: row.puuid,
-    gameName: row.player.gameName,
-    value: row.value,
-    setAt: row.setAt,
-    champion: row.matchId ? (championOf.get(`${row.matchId}|${row.puuid}`) ?? null) : null,
-  }))
+  const career = rows.filter((row) => CAREER_RECORDS.includes(row.recordKey as RecordKey))
+  const history = await prisma.performance.findMany({
+    where: { puuid: { in: career.map((row) => row.puuid) } },
+    orderBy: { match: { startedAt: 'asc' } },
+    select: { puuid: true, win: true, isMvp: true, match: { select: { startedAt: true } } },
+  })
+  const gamesOf = (puuid: string) =>
+    history
+      .filter((game) => game.puuid === puuid)
+      .map(({ win, isMvp, match }) => ({ win, isMvp, startedAt: match.startedAt }))
+
+  return rows.map((row) => {
+    const key = row.recordKey as RecordKey
+    const reachedAt = CAREER_RECORDS.includes(key)
+      ? careerRecordDate(key, row.value, gamesOf(row.puuid))
+      : row.match?.startedAt
+    return {
+      key,
+      puuid: row.puuid,
+      gameName: row.player.gameName,
+      value: row.value,
+      setAt: reachedAt ?? row.setAt,
+      champion: row.matchId ? (championOf.get(`${row.matchId}|${row.puuid}`) ?? null) : null,
+    }
+  })
 }
 
 interface Candidate {

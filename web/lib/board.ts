@@ -13,7 +13,6 @@ import { seasonStats, weeklySpotlight } from '../../src/features/season.ts'
 import {
   SQUAD_LEADER_LABELS,
   gameContribution,
-  monthDay,
   queueName,
   roleLabel,
   score,
@@ -27,13 +26,15 @@ export interface Board {
     readonly champion: string
     readonly score: string
     readonly detail: string
+    /** Dates are ISO strings; the page shows them on the reader's calendar. */
+    readonly playedAt: string
   } | null
   readonly leaders: readonly {
     readonly label: string
     readonly player: string
     readonly value: string
     readonly champion: string | null
-    readonly detail: string | null
+    readonly playedAt: string | null
   }[]
   readonly records: readonly {
     readonly label: string
@@ -41,7 +42,7 @@ export interface Board {
     readonly value: string
     readonly champion: string | null
     readonly career: boolean
-    readonly setOn: string
+    readonly setAt: string
   }[]
   readonly squad: readonly {
     readonly player: string
@@ -101,16 +102,15 @@ export async function boardFor(guildId: string, name: string): Promise<Board> {
       player: spotlight.gameName,
       champion: spotlight.champion,
       score: score(spotlight.score),
-      detail: [gameContribution(spotlight), queueName(spotlight.queueId), monthDay(spotlight.startedAt)]
-        .filter(Boolean)
-        .join(' · '),
+      detail: [gameContribution(spotlight), queueName(spotlight.queueId)].filter(Boolean).join(' · '),
+      playedAt: spotlight.startedAt.toISOString(),
     },
     leaders: leaders.map((leader) => ({
       label: SQUAD_LEADER_LABELS[leader.stat],
       player: nameOf(leader.puuid),
       value: squadLeaderValue(leader.stat, leader.value),
       champion: leader.match?.champion ?? leader.champion ?? null,
-      detail: leader.match?.startedAt ? monthDay(leader.match.startedAt) : null,
+      playedAt: leader.match?.startedAt?.toISOString() ?? null,
     })),
     records: RECORD_ORDER.flatMap((key) => {
       const record = recordOf.get(key)
@@ -123,7 +123,7 @@ export async function boardFor(guildId: string, name: string): Promise<Board> {
         value: formatRecordValue(key, record.value),
         champion: career ? null : record.champion,
         career,
-        setOn: monthDay(record.setAt),
+        setAt: record.setAt.toISOString(),
       }]
     }),
     squad: [...season]

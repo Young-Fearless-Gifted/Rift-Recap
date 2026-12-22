@@ -224,6 +224,28 @@ export function currentWinStreak(results: readonly boolean[]): number {
   return run
 }
 
+/**
+ * The day a running total was reached: when the game that got it there was
+ * played, not when the bot wrote it down. Those differ for a recovered game.
+ * Takes games oldest-first, and is null when they no longer add up to `value`.
+ */
+export function careerRecordDate(
+  key: RecordKey,
+  value: number,
+  games: readonly { readonly startedAt: Date; readonly win: boolean; readonly isMvp: boolean }[],
+): Date | null {
+  if (key === 'LONGEST_WIN_STREAK') {
+    let run = 0
+    for (const game of games) {
+      run = game.win ? run + 1 : 0
+      if (run >= value) return game.startedAt
+    }
+    return null
+  }
+  const counted = key === 'MOST_MVPS' ? games.filter((game) => game.isMvp) : games
+  return counted[value - 1]?.startedAt ?? null
+}
+
 /* ------------------------------------------------------- milestones */
 
 /**
