@@ -8,12 +8,13 @@
  */
 import { prisma } from '../db.ts'
 import { logger } from '../logger.ts'
+import { withBoardLink } from '../discord/boardLink.ts'
 import { post, postEmbed } from '../discord/poster.ts'
 import { isFreshEnoughToPost } from '../matches/squad.ts'
 import { matchSummary } from '../riot/schemas.ts'
 import { sessionRecap, type SessionRecapView } from '../discord/embeds.ts'
 import { renderSessionRecap } from '../discord/render/index.ts'
-import { gameContribution } from '../discord/render/tokens.ts'
+import { discordUrl, gameContribution } from '../discord/render/tokens.ts'
 import {
   SESSION_GAP_MS,
   carryOfTheNight,
@@ -213,7 +214,7 @@ export async function sessionRecapData(sessionId: string): Promise<SessionRecapD
     game.reportChannelId && game.reportMessageId
       ? [{
           number: index + 1,
-          url: `https://discord.com/channels/${session.guildId}/${game.reportChannelId}/${game.reportMessageId}`,
+          url: discordUrl(session.guildId, game.reportChannelId, game.reportMessageId),
         }]
       : [],
   )
@@ -299,7 +300,8 @@ export async function closeIdleSessions(now: number = Date.now()): Promise<numbe
     const guild = await prisma.guild.findUnique({ where: { id: session.guildId } })
     if (!guild?.reportChannelId) continue
 
-    if (await post(guild.reportChannelId, await renderSessionRecap(view))) posted += 1
+    const recap = await withBoardLink(session.guildId, 'games', await renderSessionRecap(view))
+    if (await post(guild.reportChannelId, recap)) posted += 1
     logger.info({ sessionId: session.id, guildId: session.guildId }, 'session recap posted')
   }
 

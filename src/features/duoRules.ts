@@ -355,6 +355,14 @@ export function bestFive<T extends LineupCore>(records: readonly T[]): T | null 
 const LINEUP_ORDER = new Map(['TOP', 'JUNGLE', 'MIDDLE', 'BOTTOM', 'UTILITY']
   .map((role, index) => [role, index]))
 
+/** Top to Support, then by puuid so a missing role cannot shuffle the row. */
+const inLineupOrder = (players: readonly SquadAppearance[]): SquadAppearance[] =>
+  [...players].sort((a, b) =>
+    (LINEUP_ORDER.get(a.role ?? '') ?? LINEUP_ORDER.size) -
+    (LINEUP_ORDER.get(b.role ?? '') ?? LINEUP_ORDER.size) ||
+    a.puuid.localeCompare(b.puuid),
+  )
+
 export interface FeaturedLineupGame {
   readonly matchId: string
   readonly teamId?: number
@@ -397,12 +405,35 @@ export function featuredLineupGame(
 
   const match = matches[0]
   if (!match) return null
-  const players = [...match.players].sort((a, b) =>
-    (LINEUP_ORDER.get(a.role ?? '') ?? LINEUP_ORDER.size) -
-    (LINEUP_ORDER.get(b.role ?? '') ?? LINEUP_ORDER.size) ||
-    a.puuid.localeCompare(b.puuid),
-  )
-  return { ...match, players }
+  return { ...match, players: inLineupOrder(match.players) }
+}
+
+export interface SquadGameEntry {
+  readonly matchId: string
+  readonly win: boolean
+  readonly isFullSquad: boolean
+  readonly queueId?: number
+  readonly startedAt?: Date
+  /** The linked players in it, Top to Support. */
+  readonly players: readonly SquadAppearance[]
+}
+
+/** The latest games played together, newest first. */
+export function latestSquadGames(
+  appearances: readonly SquadAppearance[],
+  limit: number,
+): SquadGameEntry[] {
+  return [...byMatch(appearances)]
+    .flatMap(([matchId, players]) => {
+      const first = players[0]
+      if (!first) return []
+      const { win, isFullSquad, queueId, startedAt } = first
+      return [{ matchId, win, isFullSquad, queueId, startedAt, players: inLineupOrder(players) }]
+    })
+    .sort((a, b) =>
+      (b.startedAt?.getTime() ?? 0) - (a.startedAt?.getTime() ?? 0) || b.matchId.localeCompare(a.matchId),
+    )
+    .slice(0, limit)
 }
 
 /** The lineup that has played together most — crowned or not. */

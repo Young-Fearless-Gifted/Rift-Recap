@@ -56,6 +56,15 @@ export function awardsDue(now: Date, lastPostedAt: Date | null): boolean {
   return now.getTime() - lastPostedAt.getTime() >= SAME_SUNDAY_MS
 }
 
+/** When the next weekly awards go out, on the same clock as `awardsDue`. */
+export function nextAwardsAt(now: Date): Date {
+  const next = new Date(now)
+  next.setDate(next.getDate() + ((7 - next.getDay()) % 7))
+  next.setHours(AWARDS_HOUR, 0, 0, 0)
+  if (next <= now) next.setDate(next.getDate() + 7)
+  return next
+}
+
 export interface Award {
   readonly key: AwardKey
   /** Display subject — a player name, or "A + B" for the duo award. */

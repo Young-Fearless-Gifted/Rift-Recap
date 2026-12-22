@@ -5,7 +5,7 @@
  */
 import { prisma } from '../db.ts'
 import { rankLabel } from './alertRules.ts'
-import { mainRole } from './profileRules.ts'
+import { cardDetails, mainRole, type CardDetails, type CardGame } from './profileRules.ts'
 
 export const WEEK_MS = 7 * 24 * 60 * 60 * 1000
 
@@ -98,6 +98,23 @@ export async function seasonStats(guildId: string): Promise<SeasonStat[]> {
     mainRole: mainRole(tally.roles),
     soloRank: soloRank.get(puuid) ?? null,
   }))
+}
+
+/** The back of every linked player's card on the web page, keyed by puuid. */
+export async function cardDetailsOf(guildId: string): Promise<ReadonlyMap<string, CardDetails>> {
+  const performances = await prisma.performance.findMany({
+    where: { player: { memberships: { some: { guildId } } }, match: { game: 'LOL' } },
+    select: {
+      puuid: true, champion: true, win: true, kills: true, deaths: true, assists: true,
+      score: true, isMvp: true, badge: true, match: { select: { startedAt: true } },
+    },
+  })
+
+  const games = new Map<string, CardGame[]>()
+  for (const { puuid, match, ...game } of performances) {
+    games.set(puuid, [...(games.get(puuid) ?? []), { ...game, startedAt: match.startedAt }])
+  }
+  return new Map([...games].map(([puuid, played]) => [puuid, cardDetails(played)]))
 }
 
 /** The champion played most. Ties go to whichever name sorts first, for stability. */

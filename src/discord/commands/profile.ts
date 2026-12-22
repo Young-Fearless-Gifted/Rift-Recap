@@ -19,6 +19,7 @@ import { rankLabel } from '../../features/alertRules.ts'
 import { QUEUE_LABELS, RANKED_QUEUES } from '../../features/rank.ts'
 import { scoreLobby } from '../../matches/scoreLeague.ts'
 import { matchSummary } from '../../riot/schemas.ts'
+import { withBoardLink } from '../boardLink.ts'
 import { replyOptions } from '../poster.ts'
 import { renderProfile } from '../render/index.ts'
 import { opggProfileUrl } from '../render/tokens.ts'
@@ -181,6 +182,6 @@ export const profile: Command = {
       opggUrl: opggProfileUrl(player.gameName, player.tagLine),
     }
 
-    await interaction.editReply(replyOptions(await renderProfile(view)))
+    await interaction.editReply(replyOptions(await withBoardLink(guildId, player, await renderProfile(view))))
   },
 }

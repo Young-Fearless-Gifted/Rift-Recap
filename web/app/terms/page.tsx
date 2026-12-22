@@ -4,7 +4,7 @@ export const metadata: Metadata = { title: 'Terms of Service' }
 
 export default function Terms() {
   return (
-    <article className="prose">
+    <article className="wrap page prose">
       <h1>Terms of Service</h1>
       <p className="note">Last updated December 21, 2026</p>
       <p>Rift Recap is a free Discord bot and website that summarizes finished ranked League of Legends games. By adding the bot, linking an account or using this site, you agree to these terms.</p>

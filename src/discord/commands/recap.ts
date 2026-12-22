@@ -1,5 +1,6 @@
 import { MessageFlags, SlashCommandBuilder } from 'discord.js'
 import { buildSessionRecapView, latestRecappedSession } from '../../sessions/sessions.ts'
+import { withBoardLink } from '../boardLink.ts'
 import { replyOptions } from '../poster.ts'
 import { renderSessionRecap } from '../render/index.ts'
 import type { Command } from './index.ts'
@@ -36,6 +37,6 @@ export const recap: Command = {
       return
     }
 
-    await interaction.editReply(replyOptions(await renderSessionRecap(view)))
+    await interaction.editReply(replyOptions(await withBoardLink(guildId, 'games', await renderSessionRecap(view))))
   },
 }

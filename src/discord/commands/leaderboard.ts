@@ -1,5 +1,6 @@
 import { MessageFlags, SlashCommandBuilder } from 'discord.js'
 import { playerNames, weeklySquadLeaders } from '../../features/duo.ts'
+import { withBoardLink } from '../boardLink.ts'
 import { replyOptions } from '../poster.ts'
 import { renderLeaderboard } from '../render/index.ts'
 import type { Command } from './index.ts'
@@ -27,6 +28,6 @@ export const leaderboard: Command = {
       gameName: names.get(puuid) ?? 'Unknown',
     }))
 
-    await interaction.editReply(replyOptions(await renderLeaderboard({ rows })))
+    await interaction.editReply(replyOptions(await withBoardLink(guildId, 'week', await renderLeaderboard({ rows }))))
   },
 }

@@ -2,6 +2,7 @@ import { MessageFlags, SlashCommandBuilder } from 'discord.js'
 import { prisma } from '../../db.ts'
 import { weeklySpotlight } from '../../features/season.ts'
 import { matchSummary } from '../../riot/schemas.ts'
+import { withBoardLink } from '../boardLink.ts'
 import { replyOptions } from '../poster.ts'
 import { buildIdsOf, describeBuild } from '../render/build.ts'
 import { renderSpotlight } from '../render/index.ts'
@@ -36,6 +37,6 @@ export const spotlight: Command = {
       ? { ...game, build: participant ? await describeBuild(buildIdsOf(participant)) : null }
       : null
 
-    await interaction.editReply(replyOptions(await renderSpotlight(view)))
+    await interaction.editReply(replyOptions(await withBoardLink(guildId, 'week', await renderSpotlight(view))))
   },
 }

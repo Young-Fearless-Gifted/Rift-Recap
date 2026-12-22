@@ -27,6 +27,7 @@ const {
   weeklyAwardsContainer,
   rateContainer,
 } = await import('../src/discord/render/container.ts')
+const { addBoardButton } = await import('../src/discord/render/boardButton.ts')
 const { parseStackPageButton, stackPagerRow } = await import(
   '../src/discord/render/stackPager.ts'
 )
@@ -181,6 +182,27 @@ describe('the 40-component budget', () => {
 
     for (const container of containers) {
       expect(countComponents(container.toJSON())).toBeLessThanOrEqual(MAX_COMPONENTS)
+    }
+  })
+
+  it('leaves room for the web page button on a five-player report and a big roster', async () => {
+    const cards = [
+      await squadReportContainer({
+        queueId: 440, win: true, durationS: 2_100, isFullSquad: true,
+        teamKills: 44, teamDeaths: 21, teamAssists: 70,
+        dragons: 4, barons: 2, towers: 11, heralds: 2,
+        mvpLine: 'MVP · player0 went 6/2/10 on Ahri',
+        members: [0, 1, 2, 3, 4].map(member),
+      }),
+      ...(await Promise.all([10, 11, 12, 13].map((size) =>
+        squadTableContainer({ rows: Array.from({ length: size }, (_, n) => squadRow(n)) }),
+      ))),
+    ]
+    for (const container of cards) {
+      addBoardButton({ kind: 'container', container }, { base: 'https://recap.example', webToken: 't' }, 'games')
+      const json = container.toJSON()
+      expect(JSON.stringify(json)).toContain('https://recap.example/s/t#games')
+      expect(countComponents(json)).toBeLessThanOrEqual(MAX_COMPONENTS)
     }
   })
 

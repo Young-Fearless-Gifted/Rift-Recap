@@ -2,7 +2,9 @@ import type { Metadata } from 'next'
 import { notFound } from 'next/navigation'
 import { AutoRefresh } from '../../../components/auto-refresh.tsx'
 import { BoardView } from '../../../components/board-view.tsx'
+import { Hero } from '../../../components/hero.tsx'
 import type { Board } from '../../../lib/board.ts'
+import { casterLines } from '../../../lib/caster.ts'
 import { patch } from '../../../lib/ddragon.ts'
 
 export const dynamic = 'force-dynamic'
@@ -28,8 +30,13 @@ export default async function ServerPage({ params }: { params: Promise<{ token: 
 
   return (
     <>
-      <h1 className="server">{board.name}</h1>
-      <AutoRefresh at={new Date().toISOString()} />
+      <Hero
+        lines={casterLines(board)}
+        aside={board.discordUrl && <a className="button" href={board.discordUrl}>Open in Discord</a>}
+      >
+        <h1>{board.name}</h1>
+        <AutoRefresh at={new Date().toISOString()} />
+      </Hero>
       <BoardView board={board} patch={version} />
     </>
   )

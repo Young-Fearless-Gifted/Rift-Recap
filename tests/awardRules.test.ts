@@ -3,6 +3,7 @@ import {
   AWARDS_HOUR,
   AWARD_LABELS,
   awardsDue,
+  nextAwardsAt,
   bestEntry,
   improvement,
   ladderPoints,
@@ -118,5 +119,19 @@ describe('the Sunday gate', () => {
       'DUO_OF_THE_WEEK',
     ]
     for (const key of keys) expect(AWARD_LABELS[key]).toBeTruthy()
+  })
+})
+
+describe('the next weekly awards', () => {
+  // 2026-12-20 is a Sunday.
+  const at = (day: number, hour: number) => new Date(2026, 11, day, hour)
+
+  it('is the coming Sunday evening', () => {
+    expect(nextAwardsAt(at(22, 14))).toEqual(at(27, AWARDS_HOUR))
+    expect(nextAwardsAt(at(20, 9))).toEqual(at(20, AWARDS_HOUR))
+  })
+
+  it('moves on a week the moment this one is due', () => {
+    expect(nextAwardsAt(at(20, AWARDS_HOUR))).toEqual(at(27, AWARDS_HOUR))
   })
 })

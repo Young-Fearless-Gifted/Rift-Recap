@@ -1,5 +1,6 @@
 import { MessageFlags, SlashCommandBuilder } from 'discord.js'
 import { seasonStats } from '../../features/season.ts'
+import { withBoardLink } from '../boardLink.ts'
 import { replyOptions } from '../poster.ts'
 import { championTags } from '../render/championEmoji.ts'
 import { renderSquadTable } from '../render/index.ts'
@@ -42,6 +43,6 @@ export const squad: Command = {
         })),
     }
 
-    await interaction.editReply(replyOptions(await renderSquadTable(view)))
+    await interaction.editReply(replyOptions(await withBoardLink(guildId, 'cards', await renderSquadTable(view))))
   },
 }

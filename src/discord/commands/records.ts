@@ -6,6 +6,7 @@ import {
   formatRecordValue,
 } from '../../features/alertRules.ts'
 import { currentRecords } from '../../features/records.ts'
+import { withBoardLink } from '../boardLink.ts'
 import { replyOptions } from '../poster.ts'
 import { renderRecords } from '../render/index.ts'
 import type { Command } from './index.ts'
@@ -52,6 +53,6 @@ export const records: Command = {
       }),
     }
 
-    await interaction.editReply(replyOptions(await renderRecords(view)))
+    await interaction.editReply(replyOptions(await withBoardLink(guildId, 'records', await renderRecords(view))))
   },
 }

@@ -15,7 +15,7 @@
  * noisy by nature and the other server has people reading it.
  */
 import { mkdir, writeFile } from 'node:fs/promises'
-import { Client, GatewayIntentBits } from 'discord.js'
+import { Client, GatewayIntentBits, type ContainerBuilder } from 'discord.js'
 import { env } from '../src/env.ts'
 import { logger } from '../src/logger.ts'
 import { BADGES } from '../src/matches/badges.ts'
@@ -61,6 +61,7 @@ import {
   stackContainer,
   weeklyAwardsContainer,
 } from '../src/discord/render/container.ts'
+import { addBoardButton, type BoardTarget } from '../src/discord/render/boardButton.ts'
 import { COLORS, opggProfileUrl } from '../src/discord/render/tokens.ts'
 import { describeBuild } from '../src/discord/render/build.ts'
 import { championTags } from '../src/discord/render/championEmoji.ts'
@@ -390,6 +391,12 @@ const json = async (name: string, value: unknown): Promise<void> => {
   written.push(path)
 }
 
+/** The card as it looks in a server whose web page is on. */
+const linked = (container: ContainerBuilder, to: BoardTarget): unknown => {
+  addBoardButton({ kind: 'container', container }, { base: 'https://rift-recap.example', webToken: 'sample' }, to)
+  return container.toJSON()
+}
+
 // Style one: embeds.
 await json('squad-report.embed', squadReport(squad).toJSON())
 await json('session-recap.embed', sessionRecap(recapView()).toJSON())
@@ -401,24 +408,25 @@ for (const [name, view] of Object.entries(alertViews())) {
 }
 
 // Style two: Components V2.
-await json('squad-report.container', (await squadReportContainer(squad)).toJSON())
-await json('session-recap.container', (await sessionRecapContainer(recapView())).toJSON())
-await json('squad-table.container', (await squadTableContainer(squadTableView())).toJSON())
-await json('profile.container', (await profileContainer(profileView())).toJSON())
+await json('squad-report.container', linked(await squadReportContainer(squad), 'games'))
+await json('session-recap.container', linked(await sessionRecapContainer(recapView()), 'games'))
+await json('squad-table.container', linked(await squadTableContainer(squadTableView()), 'cards'))
+await json('profile.container', linked(await profileContainer(profileView()), profileView()))
 for (const [name, view] of Object.entries(alertViews())) {
-  await json(`${name}.container`, (await highlightContainer(view)).toJSON())
+  const card = await highlightContainer(view)
+  await json(`${name}.container`, view.accent === COLORS.record ? linked(card, 'records') : card.toJSON())
 }
 await json('rate.container', (await rateContainer(rateView())).toJSON())
-await json('duo-board.container', duoBoardContainer(duoBoardView()).toJSON())
+await json('duo-board.container', linked(duoBoardContainer(duoBoardView()), 'duos'))
 await json('duo-detail.container', (await duoDetailContainer(duoDetailView())).toJSON())
 const stackCard = await stackContainer(stackView())
 await json('stack.container', stackCard.toJSON())
 const awardsCard = await weeklyAwardsContainer(awardsView())
-await json('weekly-awards.container', awardsCard.toJSON())
+await json('weekly-awards.container', linked(await weeklyAwardsContainer(awardsView()), 'week'))
 const leaderboard = await leaderboardContainer(leaderboardView())
-await json('leaderboard.container', leaderboard.toJSON())
-await json('spotlight.container', spotlightContainer(spotlight, spotlightPortrait).toJSON())
-await json('records.container', recordsContainer(recordsView()).toJSON())
+await json('leaderboard.container', linked(await leaderboardContainer(leaderboardView()), 'week'))
+await json('spotlight.container', linked(spotlightContainer(spotlight, spotlightPortrait), 'week'))
+await json('records.container', linked(recordsContainer(recordsView()), 'records'))
 await json('squad-table.embed', squadTableEmbed(squadTableView()).toJSON())
 await json('profile.embed', profileEmbed(profileView()).toJSON())
 await json('duo-detail.embed', duoDetailEmbed(duoDetailView()).toJSON())

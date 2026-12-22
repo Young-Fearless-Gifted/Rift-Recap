@@ -331,6 +331,27 @@ export function nextMilestoneLabel(hit: MilestoneHit): string | null {
   return next === undefined ? null : milestoneLabel({ key: hit.key, detail: String(next) })
 }
 
+export interface NextRung {
+  /** The milestone waiting there, e.g. "100 ranked games". */
+  readonly label: string
+  readonly have: number
+  readonly need: number
+}
+
+/** The next rung of every ladder a player has not finished, nearest first. */
+export function nextRungs(counts: MilestoneCounts): NextRung[] {
+  const next = (key: MilestoneKey, have: number): NextRung[] => {
+    const need = MILESTONE_LADDERS[key].find((rung) => rung > have)
+    return need === undefined ? [] : [{ label: milestoneLabel({ key, detail: String(need) }), have, need }]
+  }
+
+  return [
+    ...next('GAMES_PLAYED', counts.games),
+    ...next('MVP_COUNT', counts.mvps),
+    ...next('CHAMPION_POOL', counts.championsWonOn),
+  ].sort((a, b) => b.have / b.need - a.have / a.need)
+}
+
 /** A milestone's display name, with its rung folded in. */
 export function milestoneLabel(hit: MilestoneHit): string {
   const rung = Number(hit.detail)

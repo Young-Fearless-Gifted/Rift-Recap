@@ -5,7 +5,7 @@
  * against another player, and nothing names a weakest anything.
  */
 import type { ScoreBreakdown } from '../matches/scoreLeague.ts'
-import { rankValue, type RankPosition } from './alertRules.ts'
+import { nextRungs, rankValue, type NextRung, type RankPosition } from './alertRules.ts'
 import { ladderPoints } from './awardRules.ts'
 
 export interface ChampionGame {
@@ -57,6 +57,43 @@ export function championPool(games: readonly ChampionGame[], limit = POOL_SIZE):
     }))
     .sort((a, b) => b.games - a.games || b.avgScore - a.avgScore || a.champion.localeCompare(b.champion))
     .slice(0, limit)
+}
+
+export interface CardGame extends ChampionGame {
+  readonly isMvp: boolean
+  readonly badge: string | null
+  readonly startedAt: Date
+}
+
+export interface CardDetails {
+  readonly champions: readonly PoolEntry[]
+  /** Their highest-scoring game. Null when nothing has been scored. */
+  readonly best: CardGame | null
+  /** Badges earned, most first. MVP has its own count, so it is not one of them. */
+  readonly badges: readonly { readonly key: string; readonly count: number }[]
+  readonly next: readonly NextRung[]
+}
+
+/** The back of a player's card on the web page: what they play, their best, what is next. */
+export function cardDetails(games: readonly CardGame[]): CardDetails {
+  const badges = new Map<string, number>()
+  for (const { badge } of games) {
+    if (badge && badge !== 'MVP') badges.set(badge, (badges.get(badge) ?? 0) + 1)
+  }
+  const best = [...games].sort((a, b) => b.score - a.score)[0]
+
+  return {
+    champions: championPool(games, 3),
+    best: best && best.score > 0 ? best : null,
+    badges: [...badges]
+      .map(([key, count]) => ({ key, count }))
+      .sort((a, b) => b.count - a.count || a.key.localeCompare(b.key)),
+    next: nextRungs({
+      games: games.length,
+      mvps: games.filter((game) => game.isMvp).length,
+      championsWonOn: new Set(games.filter((game) => game.win).map((game) => game.champion)).size,
+    }),
+  }
 }
 
 /** How many recent games the strongest areas are averaged over. */

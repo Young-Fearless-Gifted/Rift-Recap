@@ -6,6 +6,7 @@ import {
   crownedDuo,
   duoBetween,
   duoRecordsFrom,
+  latestSquadGames,
   lineupRecordsFrom,
   listedDuos,
   rankDuos,
@@ -264,5 +265,26 @@ describe('stack summary', () => {
     expect(summary.wins).toBe(1)
     expect(summary.losses).toBe(1)
     expect(summary.avgScore).toBeCloseTo(7)
+  })
+})
+
+describe('the latest squad games', () => {
+  const at = (matchId: string, day: number, roles: Readonly<Record<string, string>>) =>
+    game(matchId, day % 2 === 0, Object.fromEntries(Object.keys(roles).map((name) => [name, 6]))).map((row) => ({
+      ...row, role: roles[row.puuid], startedAt: new Date(Date.UTC(2026, 11, day)),
+    }))
+
+  it('lists the newest first, players from Top to Support, up to the limit', () => {
+    const log = latestSquadGames(
+      [
+        ...at('old', 1, { a: 'TOP', b: 'MIDDLE' }),
+        ...at('new', 4, { a: 'UTILITY', b: 'JUNGLE' }),
+        ...at('mid', 3, { a: 'TOP', b: 'BOTTOM' }),
+      ],
+      2,
+    )
+    expect(log.map((entry) => entry.matchId)).toEqual(['new', 'mid'])
+    expect(log[0]?.win).toBe(true)
+    expect(log[0]?.players.map((player) => player.puuid)).toEqual(['b', 'a'])
   })
 })

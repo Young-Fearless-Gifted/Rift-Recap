@@ -9,6 +9,7 @@ import {
   playerNames,
 } from '../../features/duo.ts'
 import type { DuoPairView } from '../embeds.ts'
+import { withBoardLink } from '../boardLink.ts'
 import { replyOptions } from '../poster.ts'
 import { renderDuoBoard, renderDuoDetail } from '../render/index.ts'
 import type { Command } from './index.ts'
@@ -134,6 +135,6 @@ export const duo: Command = {
       minGamesToCrown: MIN_DUO_GAMES,
     }
 
-    await interaction.editReply(replyOptions(await renderDuoBoard(board)))
+    await interaction.editReply(replyOptions(await withBoardLink(guildId, 'duos', await renderDuoBoard(board))))
   },
 }

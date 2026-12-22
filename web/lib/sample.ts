@@ -1,11 +1,13 @@
 import type { Board } from './board.ts'
 
-/** Made up, so the public page never shows a real player or a real server. */
+/** Made up, for the public front page. No real player or server is in it. */
 export const SAMPLE: Board = {
   name: 'Example Server',
+  discordUrl: null,
+  awardsAt: null,
   spotlight: {
     player: 'Sample Jungler', champion: 'Vi', score: '9.1',
-    detail: '6 objective takedowns · Ranked Flex', playedAt: '2026-12-19T20:00:00Z',
+    detail: '6 objective takedowns · Ranked Flex', playedAt: '2026-12-19T20:00:00Z', reportUrl: null,
   },
   leaders: [
     { label: 'Most MVPs', player: 'Sample Mid', value: '4 MVPs', champion: 'Ahri', playedAt: null },
@@ -14,20 +16,74 @@ export const SAMPLE: Board = {
     { label: 'Most Assists', player: 'Sample Support', value: '27 assists', champion: 'Thresh', playedAt: '2026-12-17T20:00:00Z' },
   ],
   records: [
-    { label: 'Most ranked games', player: 'Sample Mid', value: '62', champion: null, career: true, setAt: '2026-12-19T20:00:00Z' },
-    { label: 'Most MVPs', player: 'Sample Jungler', value: '15', champion: null, career: true, setAt: '2026-12-19T20:00:00Z' },
-    { label: 'Longest win streak', player: 'Sample Top', value: '7', champion: null, career: true, setAt: '2026-12-12T20:00:00Z' },
-    { label: 'Highest performance score', player: 'Sample Jungler', value: '9.4', champion: 'Vi', career: false, setAt: '2026-12-10T20:00:00Z' },
-    { label: 'Most kills in a game', player: 'Sample Bot', value: '19', champion: 'Jinx', career: false, setAt: '2026-12-08T20:00:00Z' },
-    { label: 'Most champion damage', player: 'Sample Mid', value: '58,214', champion: 'Ahri', career: false, setAt: '2026-12-14T20:00:00Z' },
+    { label: 'Most ranked games', career: true, held: { player: 'Sample Mid', value: '62', champion: null, setAt: '2026-12-19T20:00:00Z' } },
+    { label: 'Most MVPs', career: true, held: { player: 'Sample Mid', value: '12', champion: null, setAt: '2026-12-19T20:00:00Z' } },
+    { label: 'Longest win streak', career: true, held: { player: 'Sample Jungler', value: '7', champion: null, setAt: '2026-12-12T20:00:00Z' } },
+    { label: 'Highest performance score', career: false, held: { player: 'Sample Jungler', value: '9.4', champion: 'Vi', setAt: '2026-12-10T20:00:00Z' } },
+    { label: 'Most kills in a game', career: false, held: { player: 'Sample Bot', value: '19', champion: 'Jinx', setAt: '2026-12-08T20:00:00Z' } },
+    { label: 'Most assists in a game', career: false, held: { player: 'Sample Support', value: '29', champion: 'Thresh', setAt: '2026-12-11T20:00:00Z' } },
+    { label: 'Most champion damage', career: false, held: { player: 'Sample Mid', value: '58,214', champion: 'Ahri', setAt: '2026-12-14T20:00:00Z' } },
+    { label: 'Highest vision score', career: false, held: { player: 'Sample Support', value: '118', champion: 'Thresh', setAt: '2026-12-13T20:00:00Z' } },
+    { label: 'Highest CS/min', career: false, held: { player: 'Sample Bot', value: '9.6', champion: 'Jinx', setAt: '2026-12-09T20:00:00Z' } },
+    { label: 'Most objective takedowns', career: false, held: null },
   ],
-  squad: [
-    { player: 'Sample Mid', tag: 'DEMO', champion: 'Ahri', role: 'Mid', rank: 'Gold I', games: 62, wins: 34, losses: 28, mvps: 12 },
-    { player: 'Sample Jungler', tag: 'DEMO', champion: 'Vi', role: 'Jungle', rank: 'Platinum IV', games: 55, wins: 31, losses: 24, mvps: 15 },
-    { player: 'Sample Support', tag: 'DEMO', champion: 'Thresh', role: 'Support', rank: 'Gold II', games: 48, wins: 27, losses: 21, mvps: 9 },
+  players: [
+    {
+      anchor: 'card-sample-mid', name: 'Sample Mid', tag: 'DEMO', champion: 'Ahri', role: 'Mid', rank: 'Gold I',
+      games: 62, wins: 34, losses: 28, mvps: 12, records: ['Most ranked games', 'Most MVPs', 'Most champion damage'],
+      champions: [{ name: 'Ahri', games: 31 }, { name: 'Orianna', games: 14 }, { name: 'Viktor', games: 9 }],
+      best: { score: '8.9', champion: 'Ahri', playedAt: '2026-12-14T20:00:00Z' },
+      badges: [{ emoji: '🔥', label: 'Big Damage', count: 11 }, { emoji: '💰', label: 'Clean Farm', count: 6 }],
+      next: [{ label: 'Won on 10 champions', have: 8, need: 10 }, { label: '100 ranked games', have: 62, need: 100 }],
+      opggUrl: null,
+    },
+    {
+      anchor: 'card-sample-jungler', name: 'Sample Jungler', tag: 'DEMO', champion: 'Vi', role: 'Jungle', rank: 'Gold III',
+      games: 48, wins: 27, losses: 21, mvps: 11, records: ['Longest win streak', 'Highest performance score'],
+      champions: [{ name: 'Vi', games: 22 }, { name: 'Sejuani', games: 12 }, { name: 'LeeSin', games: 7 }],
+      best: { score: '9.4', champion: 'Vi', playedAt: '2026-12-10T20:00:00Z' },
+      badges: [{ emoji: '🎯', label: 'Objective Control', count: 13 }, { emoji: '🛡', label: 'Frontline', count: 4 }],
+      next: [{ label: '50 ranked games', have: 48, need: 50 }, { label: '25 MVPs', have: 11, need: 25 }],
+      opggUrl: null,
+    },
+    {
+      anchor: 'card-sample-support', name: 'Sample Support', tag: 'DEMO', champion: 'Thresh', role: 'Support', rank: 'Platinum IV',
+      games: 41, wins: 23, losses: 18, mvps: 4, records: ['Most assists in a game', 'Highest vision score'],
+      champions: [{ name: 'Thresh', games: 25 }, { name: 'Nautilus', games: 9 }, { name: 'Lulu', games: 5 }],
+      best: { score: '8.6', champion: 'Thresh', playedAt: '2026-12-11T20:00:00Z' },
+      badges: [{ emoji: '👁', label: 'Vision Control', count: 18 }, { emoji: '🤝', label: 'In the Fight', count: 7 }],
+      next: [{ label: '50 ranked games', have: 41, need: 50 }, { label: '5 MVPs', have: 4, need: 5 }],
+      opggUrl: null,
+    },
+    {
+      anchor: 'card-sample-bot', name: 'Sample Bot', tag: 'DEMO', champion: 'Jinx', role: 'Bot', rank: 'Gold II',
+      games: 36, wins: 19, losses: 17, mvps: 6, records: ['Most kills in a game', 'Highest CS/min'],
+      champions: [{ name: 'Jinx', games: 19 }, { name: 'Caitlyn', games: 11 }, { name: 'Jhin', games: 4 }],
+      best: { score: '8.8', champion: 'Jinx', playedAt: '2026-12-08T20:00:00Z' },
+      badges: [{ emoji: '💰', label: 'Clean Farm', count: 9 }, { emoji: '🔥', label: 'Big Damage', count: 7 }],
+      next: [{ label: '50 ranked games', have: 36, need: 50 }, { label: '10 MVPs', have: 6, need: 10 }],
+      opggUrl: null,
+    },
   ],
   duos: [
-    { players: ['Sample Jungler', 'Sample Mid'], champions: ['Vi', 'Ahri'], games: 21, wins: 14, losses: 7, crowned: true },
-    { players: ['Sample Bot', 'Sample Support'], champions: ['Jinx', 'Thresh'], games: 18, wins: 11, losses: 7, crowned: false },
+    { players: ['Sample Bot', 'Sample Support'], champions: ['Jinx', 'Thresh'], games: 22, wins: 14, losses: 8, crowned: true },
+    { players: ['Sample Mid', 'Sample Jungler'], champions: ['Ahri', 'Vi'], games: 26, wins: 14, losses: 12, crowned: false },
+  ],
+  games: [
+    {
+      id: 'sample-1', win: true, fiveStack: false, queue: 'Ranked Flex', playedAt: '2026-12-19T20:00:00Z', reportUrl: null,
+      players: [
+        { name: 'Sample Jungler', champion: 'Vi', mvp: true },
+        { name: 'Sample Mid', champion: 'Ahri', mvp: false },
+        { name: 'Sample Support', champion: 'Thresh', mvp: false },
+      ],
+    },
+    {
+      id: 'sample-2', win: true, fiveStack: false, queue: 'Ranked Solo/Duo', playedAt: '2026-12-18T20:00:00Z', reportUrl: null,
+      players: [
+        { name: 'Sample Bot', champion: 'Jinx', mvp: true },
+        { name: 'Sample Support', champion: 'Nautilus', mvp: false },
+      ],
+    },
   ],
 }

@@ -120,6 +120,12 @@ export const opggRow = (url: string): ActionRowBuilder<ButtonBuilder> =>
  */
 export const MAX_COMPONENTS = 40
 
+/**
+ * What a card that grows with the roster may use, leaving room for the web
+ * page button (`boardButton.ts`): a row and the button in it.
+ */
+const ROSTER_BUDGET = MAX_COMPONENTS - 2
+
 /** Count a built component and everything nested inside it. */
 export function countComponents(node: unknown): number {
   if (Array.isArray(node)) return node.reduce<number>((n, child) => n + countComponents(child), 0)
@@ -280,7 +286,7 @@ export async function sessionRecapContainer(view: SessionRecapView): Promise<Con
         ),
     )
   }
-  if (countComponents(portraits.toJSON()) <= MAX_COMPONENTS) return portraits
+  if (countComponents(portraits.toJSON()) <= ROSTER_BUDGET) return portraits
 
   return header().addTextDisplayComponents(text(view.players.map(sessionPlayerLine).join('\n\n')))
 }
@@ -328,7 +334,7 @@ export async function squadTableContainer(view: {
     }
   }
 
-  if (countComponents(portraits.toJSON()) <= MAX_COMPONENTS) return portraits
+  if (countComponents(portraits.toJSON()) <= ROSTER_BUDGET) return portraits
 
   // Too many players for a picture each. Everyone still gets a row: a squad
   // table that drops members is worse than one without portraits.

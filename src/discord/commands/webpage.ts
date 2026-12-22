@@ -2,15 +2,17 @@ import { randomBytes } from 'node:crypto'
 import { MessageFlags, PermissionFlagsBits, SlashCommandBuilder } from 'discord.js'
 import { prisma } from '../../db.ts'
 import { env } from '../../env.ts'
+import { boardPageUrl } from '../render/tokens.ts'
 import type { Command } from './index.ts'
 
 /**
  * This server's private web page: on, replaced, or off.
  *
  * Off until someone who manages the server asks for it. The link is the only
- * key, so it is long, random and replaceable, and only the person who ran the
- * command sees it. Riot allows a personal API key for a small private group and
- * not for public use, which is why there is no public listing of servers.
+ * key, so it is long, random and replaceable. Turning it on also puts a button
+ * to it on the bot's cards here (`boardLink.ts`), so the server's own members
+ * can open it. Riot allows a personal API key for a small private group and not
+ * for public use, which is why there is no public listing of servers.
  */
 export const webpage: Command = {
   data: new SlashCommandBuilder()
@@ -67,8 +69,9 @@ export const webpage: Command = {
     await prisma.guild.upsert({ where: { id: guildId }, create: { id: guildId, ...data }, update: data })
 
     await interaction.editReply(
-      `${new URL(`/s/${webToken}`, env.WEB_BASE_URL)}\n` +
-        '-# Anyone with this link can see the page, so share it only with this server. ' +
+      `${boardPageUrl(env.WEB_BASE_URL, webToken)}\n` +
+        '-# My cards in this server now have a button that opens this page. ' +
+        'Anyone with the link can see it, so keep it in this server. ' +
         'Pick **New link** to replace it.',
     )
   },

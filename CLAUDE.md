@@ -254,6 +254,8 @@ src/discord/emoji.ts          the app's own emoji, read over REST
 src/discord/render/container.ts renderer two: Components V2
 src/discord/render/index.ts   picks a renderer from REPORT_STYLE, falls back to embeds
 src/discord/poster.ts         send an embed to a guild's report channel
+src/discord/boardLink.ts      add the web page button to a card, when the page is on
+src/discord/render/boardButton.ts pure: the button, its labels, the 40-component check
 scripts/registerCommands.ts   push command definitions to Discord
 scripts/rescore.ts            recompute scores after a formula change
 scripts/syncEmoji.ts          upload build icons as app emoji, prune stale ones
@@ -263,6 +265,9 @@ scripts/testPost.ts           post one stored game's report, to check the Discor
 scripts/preview.ts            render every surface in both styles, no database
 web/                          the Next.js page: its own package, deployed on its own
 web/lib/board.ts              one server's page, from the same queries as the commands
+web/lib/caster.ts             what the jester says: facts off the page, one at a time
+web/components/board-view.tsx the page's sections; their ids are the bot's link targets
+web/public/jester.png         the bot's avatar, cut out
 web/app/s/[token]/page.tsx    a server's private page
 web/app/page.tsx              public front page, sample data only
 docs/riot-production-key.md   what Riot needs before the bot can go public
@@ -406,10 +411,19 @@ so `npm run typecheck` and `npm test` pass as the project fills out.
   row is written every time, so `/records` stays exact. Before this, 17 of 20 record cards
   over two weeks were one player's game count going up by one.
 - **The web page is private to a server.** Riot allows a personal key for a small private
-  group and not for public use, so a real board is reachable only through the random link
-  from `/webpage`, is never indexed, and is off by default. The public front page uses
+  group and not for public use, so a real board is reachable only through its random link,
+  is never indexed, and is off by default. Turning it on with `/webpage` also puts a button
+  to it on the bot's cards in that server. The public front page uses
   made-up data. `DISCORD_INVITE_URL` stays unset until Riot approves a production key.
   `web/` gets `DATABASE_URL` and nothing else: never the Discord token or the Riot key.
+- **The bot and the page link to each other, so their names must match.** `withBoardLink`
+  opens the page at a `BoardSection` or a `playerAnchor`, both in `render/tokens.ts`, and
+  the page uses the same values as element ids. The page links back to the reports the bot
+  posted and names the slash command behind each section. A lost button never loses a post.
+- **The page is the avatar, blown up.** Black and crimson hood, white face, cyan eyes, and
+  MS Paint's own palette for everything else. It has one look on purpose, not a light and a
+  dark one. A card shows no zeros, an unheld record says so, and no player is compared with
+  another: the thing to beat is always a number.
 - **Never delete `.vercelignore`.** Vercel's uploader ignores `.gitignore` and does not skip
   `.env`, so without that allowlist a deploy sends every secret in the repo. Run
   `vercel deploy --dry` first after changing it.

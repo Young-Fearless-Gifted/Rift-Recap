@@ -176,6 +176,24 @@ export const championIconUrlAt = (version: string, championName: string): string
 export const opggProfileUrl = (gameName: string, tagLine: string): string =>
   `https://op.gg/lol/summoners/na/${encodeURIComponent(`${gameName}-${tagLine}`)}`
 
+/** A channel, or one message in it. Opens in the Discord app. */
+export const discordUrl = (guildId: string, channelId: string, messageId?: string): string =>
+  ['https://discord.com/channels', guildId, channelId, messageId].filter(Boolean).join('/')
+
+/** The parts of a server's web page a card can open at. They are its element ids. */
+export type BoardSection = 'cards' | 'records' | 'week' | 'duos' | 'games'
+
+/** One player's card on that page. The bot links to it and the page answers to it. */
+export const playerAnchor = (gameName: string, tagLine: string): string =>
+  `card-${gameName}-${tagLine}`.toLowerCase().replace(/\s+/g, '-')
+
+/** A server's private page, opened at one part of it. */
+export function boardPageUrl(base: string, webToken: string, anchor?: string): string {
+  const url = new URL(`/s/${webToken}`, base)
+  if (anchor) url.hash = anchor
+  return url.toString()
+}
+
 /* ------------------------------------------------------------------- legal */
 
 /**

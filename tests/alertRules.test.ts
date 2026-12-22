@@ -13,6 +13,7 @@ import {
   longestWinStreak,
   milestoneLabel,
   nextMilestoneLabel,
+  nextRungs,
   milestonesReached,
   multiKillOf,
   rankLabel,
@@ -352,5 +353,20 @@ describe('next milestone', () => {
 
   it('has nothing to say at the top of a ladder', () => {
     expect(nextMilestoneLabel({ key: 'GAMES_PLAYED', detail: '1000' })).toBeNull()
+  })
+})
+
+describe('the next rung on every ladder', () => {
+  it('puts the nearest milestone first', () => {
+    expect(nextRungs({ games: 54, mvps: 4, championsWonOn: 11 })).toEqual([
+      { label: '5 MVPs', have: 4, need: 5 },
+      { label: 'Won on 20 champions', have: 11, need: 20 },
+      { label: '100 ranked games', have: 54, need: 100 },
+    ])
+  })
+
+  it('leaves out a ladder that is finished', () => {
+    const rungs = nextRungs({ games: 1_000, mvps: 100, championsWonOn: 74 })
+    expect(rungs.map((rung) => rung.label)).toEqual(['Won on 75 champions'])
   })
 })

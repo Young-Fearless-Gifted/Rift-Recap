@@ -5,6 +5,7 @@ import {
   type SquadMemberView,
   type SquadReportView,
 } from '../discord/embeds.ts'
+import { withBoardLink } from '../discord/boardLink.ts'
 import { post } from '../discord/poster.ts'
 import { championIconUrl } from '../discord/render/champions.ts'
 import { renderSquadReport } from '../discord/render/index.ts'
@@ -97,7 +98,10 @@ export async function processMatch(
       const view = await buildSquadReportView(matchId, match, teamId, squadPuuids, isFullSquad)
       if (!view) continue
 
-      const messageId = await post(guild.reportChannelId, await renderSquadReport(view))
+      const messageId = await post(
+        guild.reportChannelId,
+        await withBoardLink(guildId, 'games', await renderSquadReport(view)),
+      )
       // Remembered so the session recap can link back here and this game's
       // alerts can reply to it.
       if (messageId) {

@@ -11,6 +11,7 @@ import { logger } from '../logger.ts'
 import type { MatchSummary } from '../riot/schemas.ts'
 import { isFreshEnoughToPost } from '../matches/squad.ts'
 import type { HighlightView } from '../discord/embeds.ts'
+import { withBoardLink } from '../discord/boardLink.ts'
 import { post } from '../discord/poster.ts'
 import { renderHighlight } from '../discord/render/index.ts'
 import { COLORS } from '../discord/render/tokens.ts'
@@ -176,7 +177,10 @@ export async function runAlerts(
       report?.reportChannelId === guild.reportChannelId ? report.reportMessageId : null
 
     for (const alert of alerts) {
-      await post(guild.reportChannelId, await renderHighlight(alert), { replyTo })
+      const card = await renderHighlight(alert)
+      // A new record is a number to beat, and the page is where they all hang.
+      const linked = alert.accent === COLORS.record ? await withBoardLink(guildId, 'records', card) : card
+      await post(guild.reportChannelId, linked, { replyTo })
     }
     logger.info({ matchId, guildId, alerts: alerts.length }, 'alerts posted')
   }

@@ -5,6 +5,7 @@
  * call Riot. The arithmetic lives in `duoRules.ts` so it can be tested.
  */
 import { prisma } from '../db.ts'
+import { discordUrl } from '../discord/render/tokens.ts'
 import { matchSummary } from '../riot/schemas.ts'
 import { WEEK_MS } from './season.ts'
 import {
@@ -98,6 +99,25 @@ export async function squadAppearances(
       },
     ]
   })
+}
+
+/** Where each of these games' squad reports sits in Discord, for the ones that posted. */
+export async function reportUrls(
+  guildId: string,
+  matchIds: readonly string[],
+): Promise<ReadonlyMap<string, string>> {
+  const games = await prisma.squadGame.findMany({
+    where: { guildId, matchId: { in: [...matchIds] }, reportMessageId: { not: null } },
+    select: { matchId: true, reportChannelId: true, reportMessageId: true },
+  })
+
+  return new Map(
+    games.flatMap(({ matchId, reportChannelId, reportMessageId }) =>
+      reportChannelId && reportMessageId
+        ? [[matchId, discordUrl(guildId, reportChannelId, reportMessageId)] as const]
+        : [],
+    ),
+  )
 }
 
 export async function duoRecords(guildId: string): Promise<DuoRecord[]> {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { championPool, mainRole, peakAbove, strongestAreas } from '../src/features/profileRules.ts'
+import { cardDetails, championPool, mainRole, peakAbove, strongestAreas } from '../src/features/profileRules.ts'
 
 const game = (champion: string, win: boolean, score = 6) => ({
   champion, win, kills: 4, deaths: 2, assists: 6, score,
@@ -67,5 +67,30 @@ describe('main role', () => {
   it('breaks a tie in map order and has no answer with no games', () => {
     expect(mainRole(['BOTTOM', 'TOP'])).toBe('TOP')
     expect(mainRole([])).toBeNull()
+  })
+})
+
+describe('card details', () => {
+  const played = (champion: string, win: boolean, score: number, badge: string | null = null) => ({
+    ...game(champion, win, score), badge, isMvp: badge === 'MVP', startedAt: new Date(Date.UTC(2026, 11, 1)),
+  })
+
+  it('shows the best game, and counts badges without the MVP', () => {
+    const details = cardDetails([
+      played('Sona', true, 6, 'VISION_KING'), played('Ahri', false, 8.4, 'MVP'),
+      played('Sona', true, 7, 'VISION_KING'), played('Sona', false, 5, 'FRONTLINE'),
+    ])
+    expect(details.best).toMatchObject({ champion: 'Ahri', score: 8.4 })
+    expect(details.badges).toEqual([{ key: 'VISION_KING', count: 2 }, { key: 'FRONTLINE', count: 1 }])
+    expect(details.champions.map((entry) => entry.champion)).toEqual(['Sona', 'Ahri'])
+  })
+
+  it('counts only champions they won on toward the champion milestone', () => {
+    const { next } = cardDetails([played('Sona', true, 6), played('Ahri', false, 6), played('Lux', true, 6)])
+    expect(next).toContainEqual({ label: 'Won on 3 champions', have: 2, need: 3 })
+  })
+
+  it('has no best game when nothing was scored', () => {
+    expect(cardDetails([played('Sona', true, 0)]).best).toBeNull()
   })
 })
