@@ -61,6 +61,9 @@ message naming it rather than halfway through the first Riot call.
 
 `.env` is gitignored and must never be committed.
 
+Connections to Supabase are always encrypted and checked against its certificate, so
+`DATABASE_URL` needs no SSL settings.
+
 ### 4. Set up the database
 
 Once M1 has landed the schema:

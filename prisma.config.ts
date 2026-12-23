@@ -1,4 +1,5 @@
 import { defineConfig } from 'prisma/config'
+import { migrationUrl } from './src/dbConnection.ts'
 
 // Prisma 7 does not load .env automatically, and this project has no `dotenv`
 // dependency: Node's built-in loader covers it. A missing .env is fine — in prod
@@ -19,5 +20,5 @@ export default defineConfig({
   migrations: {
     path: 'prisma/migrations',
   },
-  ...(url ? { datasource: { url } } : {}),
+  ...(url ? { datasource: { url: migrationUrl(url) } } : {}),
 })

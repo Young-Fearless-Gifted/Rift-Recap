@@ -221,6 +221,7 @@ src/index.ts                  starts the Discord client + poller
 src/env.ts                    zod-validated environment
 src/logger.ts                 pino logger
 src/db.ts                     Prisma client + pg adapter singleton
+src/dbConnection.ts           pure: encrypted, verified connection settings for Supabase
 src/generated/                generated Prisma client (gitignored build artifact)
 src/riot/riot.ts              the shared RiotClient + RateLimiter singletons
 src/riot/routing.ts           routing values and base URLs
@@ -439,6 +440,13 @@ so `npm run typecheck` and `npm test` pass as the project fills out.
   MS Paint's own palette for everything else. It has one look on purpose, not a light and a
   dark one. A card shows no zeros, an unheld record says so, and no player is compared with
   another: the thing to beat is always a number.
+- **Every table has row level security on, with no policies.** Supabase can serve the
+  `public` schema over a web API to anyone with the project's public key, and nothing here
+  uses it. The owner role the bot, page and Prisma use is exempt. A new table needs its own
+  `ENABLE ROW LEVEL SECURITY` in the migration that adds it; a test checks.
+- **Connect through `connectionTo()`.** The driver connects unencrypted unless told
+  otherwise, and did until 2026-12-22. It pins Supabase's root certificate, which expires on
+  2031-04-26. An `sslmode` in `DATABASE_URL` is ignored for a Supabase host.
 - **Never delete `.vercelignore`.** Vercel's uploader ignores `.gitignore` and does not skip
   `.env`, so without that allowlist a deploy sends every secret in the repo. Run
   `vercel deploy --dry` first after changing it.
