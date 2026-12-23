@@ -61,7 +61,8 @@ npm run emoji:sync        # upload item/rune/spell/champion icons as app emoji (
 Environment lives in `.env`, loaded by Node's native `--env-file` (no `dotenv`
 dependency). Copy `.env.example` to `.env` to start. Required keys: `RIOT_API_KEY`,
 `DISCORD_TOKEN`, `DISCORD_CLIENT_ID`, `DATABASE_URL`; optional `LOG_LEVEL`,
-`REPORT_STYLE` and `WEB_BASE_URL` (where `web/` is hosted; `/webpage` needs it).
+`REPORT_STYLE`, `WEB_BASE_URL` (where `web/` is hosted; `/webpage` needs it) and
+`DONNIE_DISCORD_ID` (who `/donnie` is about).
 `src/env.ts` validates all of them at startup, so a missing key fails immediately.
 Never commit `.env`.
 
@@ -244,6 +245,7 @@ src/features/awards.ts        weekly awards: compute + Sunday post
 src/features/awardRules.ts    pure award pickers, ladder points, the Sunday gate
 src/features/profileRules.ts  pure: champion pool, strongest areas, peak rank
 src/features/season.ts        /squad totals and /spotlight weekly game
+src/features/goldRules.ts     pure: LP left to Gold and LP gained, for /donnie
 src/features/alerts.ts        post-match orchestrator: highlights, records, milestones
 src/features/alertRules.ts    pure rules: rank order, multikills, records, milestone ladders
 src/features/highlights.ts    pentakill/quadrakill + rank-up alerts
@@ -447,6 +449,10 @@ so `npm run typecheck` and `npm test` pass as the project fills out.
 - **Connect through `connectionTo()`.** The driver connects unencrypted unless told
   otherwise, and did until 2026-12-22. It pins Supabase's root certificate, which expires on
   2031-04-26. An `sslmode` in `DATABASE_URL` is ignored for a Supabase host.
+- **`/donnie` is one friend's climb to Gold, and it only looks up.** It shows LP left, LP
+  gained since the first rank on record, and wins in his last five Solo/Duo games. A drop
+  in LP gets no line. Who he is lives in `DONNIE_DISCORD_ID`, never in this public repo,
+  and he has to be linked in the server like anyone else.
 - **Never delete `.vercelignore`.** Vercel's uploader ignores `.gitignore` and does not skip
   `.env`, so without that allowlist a deploy sends every secret in the repo. Run
   `vercel deploy --dry` first after changing it.

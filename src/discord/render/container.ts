@@ -54,6 +54,12 @@ import {
   lineupHeading,
   objectivesLine,
   alsoPlaysLine,
+  DONNIE_QUOTES,
+  DONNIE_TITLE,
+  donnieBarLines,
+  donnieBestLines,
+  donnieGameLines,
+  donnieRoadLines,
   profileBadgeLines,
   profilePoolLines,
   profileRankLine,
@@ -73,6 +79,7 @@ import {
   stackFooterLine,
 } from '../embeds.ts'
 import type {
+  DonnieView,
   DuoBoardView,
   DuoDetailView,
   HighlightView,
@@ -765,6 +772,39 @@ export function recordsContainer(view: RecordsView): ContainerBuilder {
     )
     .addSeparatorComponents(divider())
     .addTextDisplayComponents(text('-# Performance scores are per game'))
+}
+
+/** One friend's climb to Gold: the LP left, his best recent game, then how he is running. */
+export async function donnieContainer(view: DonnieView): Promise<ContainerBuilder> {
+  const container = new ContainerBuilder()
+    .setAccentColor(COLORS.gold)
+    .addTextDisplayComponents(
+      text(`## ${DONNIE_TITLE}\n> *“${DONNIE_QUOTES.intro}”*`),
+      text(`-# ${view.gameName}#${view.tagLine} · Ranked Solo/Duo`),
+    )
+    .addSeparatorComponents(divider())
+
+  const road = text(donnieRoadLines(view.road).join('\n'))
+  // The champion he played last is the face of the card.
+  const face = view.games[0]?.champion
+  if (!face) container.addTextDisplayComponents(road)
+  else {
+    container.addSectionComponents(
+      new SectionBuilder().addTextDisplayComponents(road).setThumbnailAccessory(
+        new ThumbnailBuilder({
+          media: { url: championIconUrlAt(await dataDragonVersion(), face) },
+          description: face,
+        }),
+      ),
+    )
+  }
+
+  // The bar gets a line of its own: beside the portrait it wraps on a phone.
+  for (const lines of [donnieBarLines(view.road), donnieBestLines(view.games), donnieGameLines(view)]) {
+    if (lines.length > 0) container.addTextDisplayComponents(text(lines.join('\n')))
+  }
+
+  return container.addTextDisplayComponents(text('-# His LP updates after each ranked game'))
 }
 
 /**

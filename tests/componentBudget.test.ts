@@ -21,6 +21,7 @@ const {
   sessionRecapContainer,
   spotlightContainer,
   recordsContainer,
+  donnieContainer,
   duoBoardContainer,
   profileContainer,
   stackContainer,
@@ -112,6 +113,15 @@ describe('the 40-component budget', () => {
       recordsContainer({
         rows: Array.from({ length: 10 }, (_, n) => ({
           label: `Record ${n}`, gameName: `player${n}`, value: '123', setAt: new Date(),
+        })),
+      }),
+      await donnieContainer({
+        gameName: 'player0', tagLine: 'na1',
+        road: { rank: 'Silver I', lp: 58, toGo: 42, progress: 0.9, climbed: { lp: 77, since: new Date() } },
+        winStreak: 7,
+        games: Array.from({ length: 5 }, (_, n) => ({
+          champion: 'Ahri', championTag: 'Ahri', win: n % 2 === 0, kills: 5, deaths: 3, assists: 7,
+          score: 6.1, startedAt: new Date(),
         })),
       }),
       duoBoardContainer({

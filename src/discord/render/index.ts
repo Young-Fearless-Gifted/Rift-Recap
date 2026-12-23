@@ -12,6 +12,7 @@ import { stackPagerRow } from './stackPager.ts'
 import { logger } from '../../logger.ts'
 import type { Post } from '../poster.ts'
 import {
+  donnieEmbed,
   duoBoardEmbed,
   duoDetailEmbed,
   highlightAlert,
@@ -25,6 +26,7 @@ import {
   squadTableEmbed,
   stackEmbed,
   weeklyAwardsEmbed,
+  type DonnieView,
   type DuoBoardView,
   type DuoDetailView,
   type HighlightView,
@@ -40,6 +42,7 @@ import {
   type WeeklyAwardsView,
 } from '../embeds.ts'
 import {
+  donnieContainer,
   duoBoardContainer,
   duoDetailContainer,
   highlightContainer,
@@ -143,6 +146,17 @@ export async function renderProfile(view: ProfileView): Promise<Post> {
   return orEmbed(
     'profile',
     async () => ({ kind: 'container', container: await profileContainer(view) }),
+    fallback,
+  )
+}
+
+export async function renderDonnie(view: DonnieView): Promise<Post> {
+  const fallback = (): Post => embedPost(donnieEmbed(view))
+  if (env.REPORT_STYLE === 'embed') return fallback()
+
+  return orEmbed(
+    'donnie',
+    async () => ({ kind: 'container', container: await donnieContainer(view) }),
     fallback,
   )
 }

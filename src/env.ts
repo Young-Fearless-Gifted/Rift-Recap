@@ -21,6 +21,8 @@ const schema = z.object({
   REPORT_STYLE: z.enum(['embed', 'container']).default('container'),
   /** Where the web page in `web/` is hosted. Unset turns `/webpage` off. */
   WEB_BASE_URL: z.preprocess((value) => value || undefined, z.url().optional()),
+  /** The Discord user `/donnie` is about. Unset, and the command has nobody to show. */
+  DONNIE_DISCORD_ID: z.preprocess((value) => value || undefined, z.string().regex(/^\d{17,20}$/).optional()),
 })
 
 export type Env = z.infer<typeof schema>

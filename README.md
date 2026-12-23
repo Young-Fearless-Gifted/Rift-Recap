@@ -103,7 +103,8 @@ settings live in the dashboard.
    | `DISCORD_CLIENT_ID` | Discord Developer Portal → General Information |
    | `DATABASE_URL` | Supabase → Connect → Session pooler |
 
-   `LOG_LEVEL` is optional and defaults to `info`. `WEB_BASE_URL` is optional too; see
+   `LOG_LEVEL` is optional and defaults to `info`. `DONNIE_DISCORD_ID` is optional: the
+   Discord user `/donnie` follows. `WEB_BASE_URL` is optional too; see
    [The web page](#the-web-page).
 3. **Deploy.** Railway runs `npm ci`, which triggers `prisma generate` through
    `postinstall`, then `npm start`.

@@ -3,8 +3,10 @@ import { BADGES, MVP, type BadgeKey } from '../matches/badges.ts'
 import { TRACKED_QUEUE_IDS } from '../matches/squad.ts'
 import type { ScoreBreakdown } from '../matches/scoreLeague.ts'
 import type { WeeklySquadLeader } from '../features/duoRules.ts'
+import type { RoadToGold } from '../features/goldRules.ts'
 import { AREA_LABELS, type Area, type PoolEntry } from '../features/profileRules.ts'
 import {
+  COLORS,
   SQUAD_LEADER_LABELS,
   codeBlock,
   discordTime,
@@ -582,6 +584,117 @@ export function recordsEmbed(view: RecordsView): EmbedBuilder {
       })),
     )
     .setFooter({ text: 'Current holders · performance scores are per game' })
+}
+
+export interface DonnieView {
+  readonly gameName: string
+  readonly tagLine: string
+  /** Null until a Solo/Duo rank has been seen. */
+  readonly road: RoadToGold | null
+  /** Solo/Duo wins in a row right now. */
+  readonly winStreak: number
+  /** Newest first. */
+  readonly games: readonly {
+    readonly champion: string
+    /** The champion's name, with its small icon when there is one. */
+    readonly championTag: string
+    readonly win: boolean
+    readonly kills: number
+    readonly deaths: number
+    readonly assists: number
+    readonly score: number
+    readonly startedAt: Date
+  }[]
+}
+
+export const DONNIE_TITLE = 'DONNIE’S ROAD TO GOLD'
+
+/** His own words, spelled his way. Each one heads a part of the card, so no emoji has to. */
+export const DONNIE_QUOTES = {
+  intro: 'ego. aura. domian',
+  best: 'its called impact',
+  games: 'flow.',
+} as const
+
+const BAR_STEPS = 12
+
+/** How close he is, in caster terms. It says where he stands, never what happens next. */
+function donnieStage(toGo: number): string {
+  if (toGo === 0) return '**HE DID IT**'
+  if (toGo <= 20) return '**MATCH POINT**'
+  if (toGo <= 50) return '**THE FINAL STRETCH**'
+  if (toGo <= 100) return '**ONE DIVISION LEFT**'
+  return '**THE CLIMB IS ON**'
+}
+
+/** The big number, and the rank behind it. */
+export function donnieRoadLines(road: RoadToGold | null): string[] {
+  if (!road) return ['No Solo/Duo rank yet. It shows up here after his next ranked game.']
+  return [
+    donnieStage(road.toGo),
+    road.toGo === 0 ? '# DONNIE IS GOLD' : `# ${road.toGo} LP TO GOLD`,
+    `**${road.rank}** · ${road.lp} LP`,
+  ]
+}
+
+/** Silver on the left, Gold on the right, and how much of it is behind him. */
+export function donnieBarLines(road: RoadToGold | null): string[] {
+  if (!road) return []
+  // Rounded down, so the bar is only ever full when he is there.
+  const filled = Math.floor(road.progress * BAR_STEPS)
+  return [
+    `Silver ${'▰'.repeat(filled)}${'▱'.repeat(BAR_STEPS - filled)} Gold`,
+    ...(road.climbed
+      ? [`**+${road.climbed.lp} LP** since ${discordTime(road.climbed.since, 'd')}`]
+      : []),
+  ]
+}
+
+/** The best of the games shown. */
+export function donnieBestLines(games: DonnieView['games']): string[] {
+  const best = [...games].sort((a, b) => b.score - a.score)[0]
+  if (!best) return []
+  return [
+    `### “${DONNIE_QUOTES.best}”`,
+    `${best.championTag} · **${kda(best.kills, best.deaths, best.assists)}** · ` +
+      `**${fmtScore(best.score)}/10** performance score`,
+  ]
+}
+
+export function donnieGameLines({ games, winStreak }: Pick<DonnieView, 'games' | 'winStreak'>): string[] {
+  if (games.length === 0) return ['No Solo/Duo games yet.']
+
+  const wins = games.filter((game) => game.win).length
+  const form = [
+    wins > 0 ? `**${wins} win${wins === 1 ? '' : 's'}** in his last ${games.length}` : null,
+    winStreak >= 2 ? `**${winStreak} in a row**` : null,
+  ].filter((part) => part !== null)
+
+  return [
+    `### “${DONNIE_QUOTES.games}”`,
+    ...(form.length > 0 ? [form.join(' · ')] : []),
+    ...games.map(
+      (game) =>
+        `**${game.win ? 'W' : 'L'}** · ${game.championTag} · ` +
+        `${kda(game.kills, game.deaths, game.assists)} · ${discordTime(game.startedAt, 'R')}`,
+    ),
+  ]
+}
+
+export function donnieEmbed(view: DonnieView): EmbedBuilder {
+  return new EmbedBuilder()
+    .setTitle(DONNIE_TITLE)
+    .setColor(COLORS.gold)
+    .setDescription(
+      [
+        `> *“${DONNIE_QUOTES.intro}”*`,
+        ...donnieRoadLines(view.road),
+        ...donnieBarLines(view.road),
+        ...donnieBestLines(view.games),
+        ...donnieGameLines(view),
+      ].join('\n'),
+    )
+    .setFooter({ text: `${view.gameName}#${view.tagLine} · Ranked Solo/Duo` })
 }
 
 /** Milestones are newest-first on the card, and capped so the field cannot overflow. */

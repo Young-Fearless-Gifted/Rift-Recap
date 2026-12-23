@@ -21,7 +21,9 @@ import { logger } from '../src/logger.ts'
 import { BADGES } from '../src/matches/badges.ts'
 import { AWARD_EMOJI, AWARD_LABELS } from '../src/features/awardRules.ts'
 import { RECORD_LABELS } from '../src/features/alertRules.ts'
+import { roadToGold } from '../src/features/goldRules.ts'
 import {
+  donnieEmbed,
   highlightAlert,
   profileEmbed,
   duoDetailEmbed,
@@ -32,6 +34,7 @@ import {
   squadReport,
   squadTableEmbed,
   weeklyAwardsEmbed,
+  type DonnieView,
   type DuoBoardView,
   type DuoDetailView,
   type HighlightView,
@@ -47,6 +50,7 @@ import {
   type WeeklyAwardsView,
 } from '../src/discord/embeds.ts'
 import {
+  donnieContainer,
   duoBoardContainer,
   duoDetailContainer,
   highlightContainer,
@@ -369,6 +373,23 @@ const leaderboardView = (): LeaderboardView => ({
   ],
 })
 
+const donnieChampions = ['Ashe', 'Ashe', 'Yasuo', 'Malzahar', 'Yasuo'] as const
+const donnieTags = await championTags(donnieChampions)
+const donnieView = (): DonnieView => ({
+  gameName: 'Sample Donnie',
+  tagLine: 'DEMO',
+  road: roadToGold([
+    { tier: 'SILVER', division: 'II', lp: 81, capturedAt: new Date(Date.now() - 9 * 86_400_000) },
+    { tier: 'SILVER', division: 'I', lp: 58, capturedAt: new Date(Date.now() - 3_600_000) },
+  ]),
+  winStreak: 3,
+  games: donnieChampions.map((champion, n) => ({
+    champion, championTag: donnieTags[n] ?? champion, win: n !== 3,
+    kills: 9 - n, deaths: 2 + n, assists: 7 + n, score: 7.1 - n / 2,
+    startedAt: new Date(Date.now() - (n + 1) * 2 * 3_600_000),
+  })),
+})
+
 const recordsView = (): RecordsView => ({
   rows: [
     { label: RECORD_LABELS.HIGHEST_SCORE, gameName: 'fumu', value: '8.4 on Sona', setAt: new Date(Date.now() - 5 * 86_400_000) },
@@ -432,6 +453,8 @@ const leaderboard = await leaderboardContainer(leaderboardView())
 await json('leaderboard.container', linked(await leaderboardContainer(leaderboardView()), 'week'))
 await json('spotlight.container', linked(spotlightContainer(spotlight, spotlightPortrait), 'week'))
 await json('records.container', linked(recordsContainer(recordsView()), 'records'))
+await json('donnie.container', linked(await donnieContainer(donnieView()), donnieView()))
+await json('donnie.embed', donnieEmbed(donnieView()).toJSON())
 await json('squad-table.embed', squadTableEmbed(squadTableView()).toJSON())
 await json('profile.embed', profileEmbed(profileView()).toJSON())
 await json('duo-detail.embed', duoDetailEmbed(duoDetailView()).toJSON())
