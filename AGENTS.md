@@ -250,7 +250,8 @@ src/features/awardRules.ts    pure award pickers, ladder points, the Sunday gate
 src/features/playerCard.ts    one player's card, collection and quests, for /profile and its picture
 src/features/profileRules.ts  pure: champion pool, main role, what the page's card shows
 src/features/season.ts        /squad totals and /spotlight weekly game
-src/features/goldRules.ts     pure: LP left to Gold and LP gained, for /donnie
+src/features/goldRules.ts     pure: LP left to Gold, the stairs, wins and streaks, for /donnie
+src/features/donnie.ts        what /donnie shows, for its picture and its words
 src/features/alerts.ts        post-match orchestrator: highlights, records, milestones
 src/features/alertRules.ts    pure rules: rank order, multikills, records, milestone ladders
 src/features/highlights.ts    pentakill/quadrakill + rank-up alerts
@@ -294,7 +295,8 @@ web/lib/board.ts              one server's page, from the same queries as the co
 web/lib/caster.ts             what the jester says: facts off the page, one at a time
 web/components/board-view.tsx the page's sections; their ids are the bot's link targets
 web/components/binder.tsx     every moment card earned, and gaps for the ones nobody has
-web/lib/card-image.tsx        draws one moment card as the picture the bot posts
+web/lib/card-image.tsx        draws a moment card and the /profile picture
+web/lib/donnie-image.tsx      draws the /donnie picture
 web/app/card/[id]/route.ts    serves that picture
 web/public/jester.png         the bot's avatar, cut out
 web/app/s/[token]/page.tsx    a server's private page
@@ -472,9 +474,11 @@ so `npm run typecheck` and `npm test` pass as the project fills out.
 - **Connect through `connectionTo()`.** The driver connects unencrypted unless told
   otherwise, and did until 2026-12-22. It pins Supabase's root certificate, which expires on
   2031-04-26. An `sslmode` in `DATABASE_URL` is ignored for a Supabase host.
-- **`/donnie` is one friend's climb to Gold, and it only looks up.** It shows LP left, LP
-  gained since the first rank on record, and wins in his last five Solo/Duo games. A drop
-  in LP gets no line. Who he is lives in `DONNIE_DISCORD_ID`, never in this public repo,
+- **`/donnie` is one friend's climb to Gold, and it only looks up.** It shows LP left
+  and the stairs through Silver, then wins, his best champion, his longest streak, his best
+  game and his last five, from Solo/Duo only. A drop in LP gets no line, and a number that is
+  not going his way is left out (`donnieStats`). `web/lib/donnie-image.tsx` draws it, and the
+  words version says the same things. His quotes are kept exactly as he spelled them. Who he is lives in `DONNIE_DISCORD_ID`, never in this public repo,
   and he has to be linked in the server like anyone else.
 - **A formula change is not finished until `npm run rescore` has run.** The 2026-12-10
   change went out without it, so for two weeks 90 of 153 saved scores, the top-score record
@@ -497,7 +501,7 @@ so `npm run typecheck` and `npm test` pass as the project fills out.
 - **`/profile` is the card, a collection and quests, not a stat page.** The owner cut the
   long version on 2026-12-22: records and best game are on the back of the card on the page,
   and match history is on OP.GG. The picture's address, `/s/<token>/profile/<puuid>`, holds
-  the page's private link, so the bot downloads it and sends a file. Never put that address
+  the page's private link, so the bot downloads it and sends a file. `/donnie` works the same way. Never put that address
   in a message. With the page off or down, the same card is said in words.
 - **A card style is checked when it is shown, not only when it is chosen.** A title has to
   be earned by the account linked now. A quote is up to 60 characters with no links or
@@ -528,9 +532,8 @@ so `npm run typecheck` and `npm test` pass as the project fills out.
   at runtime that typecheck does not catch.
 - **A surface is drawn by one of two renderers, chosen by `REPORT_STYLE`.** `embed` is
   the fallback and needs no network; `container` (the default) is Components V2, the only
-  layout that puts a champion portrait beside each player. **Only a card drop and
-  `/profile` are rendered images**, by the owner's decision on 2026-12-22, because the card is
-  the point of both. The site draws them. A satori PNG renderer existed and was removed on 2026-12-10 at the owner's
+  layout that puts a champion portrait beside each player. **Only a card drop,
+  `/profile` and `/donnie` are rendered images**, by the owner's decision on 2026-12-22. The site draws them. A satori PNG renderer existed and was removed on 2026-12-10 at the owner's
   request: the bot itself draws nothing, so do not bring back satori or a canvas, and do
   not turn another reply into a picture without asking. A V2 message may carry no `content` and no `embeds`, which is why `poster.ts`
   takes a `Post` rather than an embed. Every renderer reads the same view model, so a

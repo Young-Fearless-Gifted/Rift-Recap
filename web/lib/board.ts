@@ -23,6 +23,7 @@ import {
   squadAppearances,
   weeklySquadLeaders,
 } from '../../src/features/duo.ts'
+import { donnieCard, type DonnieCard } from '../../src/features/donnie.ts'
 import { MOMENTS, MOMENT_KEYS, isGold, momentLine } from '../../src/features/momentRules.ts'
 import { PLAIN_CARD, cardStyles, countUpTo } from '../../src/features/moments.ts'
 import { playerCard, type PlayerCard } from '../../src/features/playerCard.ts'
@@ -154,11 +155,22 @@ export async function boardForToken(token: string): Promise<Board | null> {
   return guild ? boardFor(guild) : null
 }
 
-/** One player's card in the server this private link belongs to. */
-export async function cardForToken(token: string, puuid: string): Promise<PlayerCard | null> {
+/** The server this private link belongs to. */
+async function guildIdOf(token: string): Promise<string | null> {
   if (!TOKEN.test(token)) return null
-  const guild = await prisma.guild.findUnique({ where: { webToken: token }, select: { id: true } })
-  return guild && playerCard(guild.id, puuid)
+  return (await prisma.guild.findUnique({ where: { webToken: token }, select: { id: true } }))?.id ?? null
+}
+
+/** What the `/profile` picture shows about one of its players. */
+export async function cardForToken(token: string, puuid: string): Promise<PlayerCard | null> {
+  const guildId = await guildIdOf(token)
+  return guildId ? playerCard(guildId, puuid) : null
+}
+
+/** What the `/donnie` picture shows. */
+export async function donnieForToken(token: string, puuid: string): Promise<DonnieCard | null> {
+  const guildId = await guildIdOf(token)
+  return guildId ? donnieCard(guildId, puuid) : null
 }
 
 /** Moment cards of players still linked in the server, newest first. */

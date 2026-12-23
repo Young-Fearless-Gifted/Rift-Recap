@@ -13,12 +13,14 @@ import { logger } from '../../logger.ts'
 import type { Post } from '../poster.ts'
 import {
   momentAlert,
+  donnieDescription,
   donnieEmbed,
   duoBoardEmbed,
   duoDetailEmbed,
   highlightAlert,
   spotlightEmbed,
   leaderboardEmbed,
+  profileDescription,
   profileEmbed,
   rateEmbed,
   recordsEmbed,
@@ -61,7 +63,7 @@ import {
   weeklyAwardsContainer,
   opggRow,
 } from './container.ts'
-import { cardEditorContainer, momentContainer, profilePictureContainer } from './cardEditor.ts'
+import { cardEditorContainer, momentContainer, pictureContainer } from './cardEditor.ts'
 import { championIconUrl } from './champions.ts'
 
 const embedPost = (embed: ReturnType<typeof squadReport>): Post => ({ kind: 'embed', embed })
@@ -143,16 +145,22 @@ const withOpgg = (embed: ReturnType<typeof profileEmbed>, url: string | undefine
   ...(url ? { components: [opggRow(url)] } : {}),
 })
 
-/** The picture when the site can draw it, the words when it cannot. */
-export async function renderProfile(view: ProfileView): Promise<Post> {
+/** A reply as the picture the site draws, or null when it cannot and the words have to do. */
+async function asPicture(
+  view: { readonly pictureUrl: string | null; readonly opggUrl?: string },
+  description: string,
+): Promise<Post | null> {
   const picture = env.REPORT_STYLE === 'embed' || !view.pictureUrl ? null : await fetchPicture(view.pictureUrl)
-  if (picture) {
-    return {
-      kind: 'container',
-      container: profilePictureContainer(view, 'attachment://profile.png'),
-      files: [{ name: 'profile.png', attachment: picture }],
-    }
+  return picture && {
+    kind: 'container',
+    container: pictureContainer('attachment://card.png', description, view.opggUrl),
+    files: [{ name: 'card.png', attachment: picture }],
   }
+}
+
+export async function renderProfile(view: ProfileView): Promise<Post> {
+  const picture = await asPicture(view, profileDescription(view))
+  if (picture) return picture
 
   const fallback = (): Post => withOpgg(profileEmbed(view), view.opggUrl)
   return env.REPORT_STYLE === 'embed'
@@ -161,14 +169,13 @@ export async function renderProfile(view: ProfileView): Promise<Post> {
 }
 
 export async function renderDonnie(view: DonnieView): Promise<Post> {
-  const fallback = (): Post => embedPost(donnieEmbed(view))
-  if (env.REPORT_STYLE === 'embed') return fallback()
+  const picture = await asPicture(view, donnieDescription(view))
+  if (picture) return picture
 
-  return orEmbed(
-    'donnie',
-    async () => ({ kind: 'container', container: await donnieContainer(view) }),
-    fallback,
-  )
+  const fallback = (): Post => withOpgg(donnieEmbed(view), view.opggUrl)
+  return env.REPORT_STYLE === 'embed'
+    ? fallback()
+    : orEmbed('donnie', async () => ({ kind: 'container', container: await donnieContainer(view) }), fallback)
 }
 
 export async function renderDuoDetail(view: DuoDetailView): Promise<Post> {

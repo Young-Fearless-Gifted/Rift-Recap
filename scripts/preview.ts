@@ -21,7 +21,7 @@ import { logger } from '../src/logger.ts'
 import { BADGES } from '../src/matches/badges.ts'
 import { AWARD_EMOJI, AWARD_LABELS } from '../src/features/awardRules.ts'
 import { RECORD_LABELS, nextRungs } from '../src/features/alertRules.ts'
-import { roadToGold } from '../src/features/goldRules.ts'
+import { roadToGold, soloForm } from '../src/features/goldRules.ts'
 import { MOMENT_KEYS } from '../src/features/momentRules.ts'
 import {
   donnieEmbed,
@@ -364,21 +364,23 @@ const cardEditorView = (): CardEditorView => ({
   titles: ['UNTOUCHABLE', 'MENACE'], champions: ['Yasuo', 'Ashe', 'Malzahar'],
 })
 
-const donnieChampions = ['Ashe', 'Ashe', 'Yasuo', 'Malzahar', 'Yasuo'] as const
-const donnieTags = await championTags(donnieChampions)
+/** Newest first. */
+const donnieGames = (['Ashe', 'Ashe', 'Yasuo', 'Malzahar', 'Yasuo', 'Yasuo'] as const).map((champion, n) => ({
+  champion, win: n !== 3, kills: 9 - n, deaths: 2 + n, assists: 7 + n, score: 7.1 - n / 2,
+  startedAt: new Date(Date.now() - (n + 1) * 2 * 3_600_000),
+}))
+const donnieTags = await championTags(donnieGames.map((game) => game.champion))
 const donnieView = (): DonnieView => ({
   gameName: 'Sample Donnie',
   tagLine: 'DEMO',
+  champion: 'Yasuo',
   road: roadToGold([
     { tier: 'SILVER', division: 'II', lp: 81, capturedAt: new Date(Date.now() - 9 * 86_400_000) },
     { tier: 'SILVER', division: 'I', lp: 58, capturedAt: new Date(Date.now() - 3_600_000) },
   ]),
-  winStreak: 3,
-  games: donnieChampions.map((champion, n) => ({
-    champion, championTag: donnieTags[n] ?? champion, win: n !== 3,
-    kills: 9 - n, deaths: 2 + n, assists: 7 + n, score: 7.1 - n / 2,
-    startedAt: new Date(Date.now() - (n + 1) * 2 * 3_600_000),
-  })),
+  form: soloForm([...donnieGames].reverse()),
+  games: donnieGames.slice(0, 5).map((game, n) => ({ ...game, championTag: donnieTags[n] ?? game.champion })),
+  pictureUrl: null,
 })
 
 const recordsView = (): RecordsView => ({

@@ -32,10 +32,15 @@ const { addBoardButton } = await import('../src/discord/render/boardLinks.ts')
 const { cardEditorContainer } = await import('../src/discord/render/cardEditor.ts')
 const { MOMENT_KEYS } = await import('../src/features/momentRules.ts')
 const { nextRungs } = await import('../src/features/alertRules.ts')
+const { soloForm } = await import('../src/features/goldRules.ts')
 const { parseStackPageButton, stackPagerRow } = await import(
   '../src/discord/render/stackPager.ts'
 )
 const { editReplyOptions } = await import('../src/discord/poster.ts')
+
+const soloGames = Array.from({ length: 8 }, () => ({
+  champion: 'Ahri', win: true, kills: 5, deaths: 3, assists: 7, score: 6.1, startedAt: new Date(),
+}))
 
 const squadRow = (n: number) => ({
   gameName: `player${n}`,
@@ -123,13 +128,11 @@ describe('the 40-component budget', () => {
         champions: Array.from({ length: 24 }, (_, n) => `Champion${n}`),
       }),
       await donnieContainer({
-        gameName: 'player0', tagLine: 'na1',
+        gameName: 'player0', tagLine: 'na1', champion: 'Ahri',
         road: { rank: 'Silver I', lp: 58, toGo: 42, progress: 0.9, climbed: { lp: 77, since: new Date() } },
-        winStreak: 7,
-        games: Array.from({ length: 5 }, (_, n) => ({
-          champion: 'Ahri', championTag: 'Ahri', win: n % 2 === 0, kills: 5, deaths: 3, assists: 7,
-          score: 6.1, startedAt: new Date(),
-        })),
+        form: soloForm(soloGames),
+        games: soloGames.slice(0, 5).map((game) => ({ ...game, championTag: 'Ahri' })),
+        opggUrl: 'https://op.gg/lol/summoners/na/player0-na1', pictureUrl: null,
       }),
       duoBoardContainer({
         minGamesToCrown: 3,

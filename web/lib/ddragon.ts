@@ -1,5 +1,7 @@
 import { championIconUrlAt, championKey } from '../../src/discord/render/tokens.ts'
 
+export { championName } from '../../src/discord/render/tokens.ts'
+
 /** Used when the version list cannot be read: an old portrait beats a missing one. */
 const FALLBACK_VERSION = '16.24.1'
 
@@ -29,6 +31,3 @@ export const loadingUrl = (champion: string): string =>
 /** A square crop of the splash, centred on the champion. */
 export const tileUrl = (champion: string): string =>
   `https://ddragon.leagueoflegends.com/cdn/img/champion/tiles/${championKey(champion)}_0.jpg`
-
-/** Riot's key for Wukong is not his name. */
-export const championName = (champion: string): string => (champion === 'MonkeyKing' ? 'Wukong' : champion)

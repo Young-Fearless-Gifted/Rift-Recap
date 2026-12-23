@@ -4,7 +4,7 @@ import { playerCard } from '../../features/playerCard.ts'
 import { pageOf, withBoardButton } from '../boardLink.ts'
 import { replyOptions } from '../poster.ts'
 import { renderProfile } from '../render/index.ts'
-import { opggProfileUrl, profilePictureUrl } from '../render/tokens.ts'
+import { opggProfileUrl, playerPictureUrl } from '../render/tokens.ts'
 import type { Command } from './index.ts'
 
 /** Postgres only. Their card, their collection and their quests, as one picture. */
@@ -54,7 +54,7 @@ export const profile: Command = {
     const reply = await renderProfile({
       ...card,
       opggUrl: opggProfileUrl(card.gameName, card.tagLine),
-      pictureUrl: page && profilePictureUrl(page.base, page.webToken, puuid),
+      pictureUrl: page && playerPictureUrl(page.base, page.webToken, 'profile', puuid),
     })
     await interaction.editReply(replyOptions(await withBoardButton(guildId, card, reply)))
   },

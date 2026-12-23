@@ -20,7 +20,7 @@ async function font(name: string, weight: 400 | 500 | 700, letters: string) {
   return { name, weight, style: 'normal' as const, data: await (await fetch(url)).arrayBuffer() }
 }
 
-const fonts = (letters: string) =>
+export const fonts = (letters: string) =>
   Promise.all([font('Dela Gothic One', 400, letters), font('Barlow', 500, letters), font('Barlow', 700, letters)])
 
 const day = (at: string): string =>

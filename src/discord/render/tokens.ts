@@ -192,11 +192,15 @@ export const playerAnchor = (gameName: string, tagLine: string): string =>
 export const momentPictureUrl = (base: string, id: string): string => new URL(`/card/${id}`, base).toString()
 
 /**
- * The picture for `/profile`. Its address holds the page's private link, so only
- * the bot ever reads it: the picture goes to Discord as a file.
+ * The picture for `/profile` or `/donnie`. Its address holds the page's private
+ * link, so only the bot ever reads it: the picture goes to Discord as a file.
  */
-export const profilePictureUrl = (base: string, webToken: string, puuid: string): string =>
-  new URL(`/s/${webToken}/profile/${encodeURIComponent(puuid)}`, base).toString()
+export const playerPictureUrl = (
+  base: string,
+  webToken: string,
+  kind: 'profile' | 'donnie',
+  puuid: string,
+): string => new URL(`/s/${webToken}/${kind}/${encodeURIComponent(puuid)}`, base).toString()
 
 /** A server's private page, opened at one part of it. */
 export function boardPageUrl(base: string, webToken: string, anchor?: string): string {
@@ -217,3 +221,6 @@ export const RIOT_DISCLAIMER =
   'Riot Games or anyone officially involved in producing or managing Riot Games properties. ' +
   'Riot Games, and all associated properties are trademarks or registered trademarks of ' +
   'Riot Games, Inc.'
+
+/** Riot's key for Wukong is not his name. */
+export const championName = (champion: string): string => (champion === 'MonkeyKing' ? 'Wukong' : champion)

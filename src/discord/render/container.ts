@@ -39,6 +39,7 @@ import {
   winLoss,
   winRate,
 } from './tokens.ts'
+import { DONNIE_QUOTES } from '../../features/goldRules.ts'
 import {
   LEADERBOARD_SCOPE,
   LEADERBOARD_TITLE,
@@ -53,12 +54,12 @@ import {
   awardsWindow,
   lineupHeading,
   objectivesLine,
-  DONNIE_QUOTES,
   DONNIE_TITLE,
   donnieBarLines,
   donnieBestLines,
   donnieGameLines,
   donnieRoadLines,
+  donnieStatLines,
   profileLines,
   rateScoringLines,
   rateStats,
@@ -343,7 +344,7 @@ export async function squadTableContainer(view: {
   return header().addTextDisplayComponents(text(view.rows.map(headline).join('\n\n')))
 }
 
-/** The profile in words. `profilePictureContainer` is the one people normally see. */
+/** The profile in words. `pictureContainer` is the one people normally see. */
 export function profileContainer(view: ProfileView): ContainerBuilder {
   const container = new ContainerBuilder()
     .setAccentColor(COLORS.gold)
@@ -685,7 +686,7 @@ export function recordsContainer(view: RecordsView): ContainerBuilder {
     .addTextDisplayComponents(text('-# Performance scores are per game'))
 }
 
-/** One friend's climb to Gold: the LP left, his best recent game, then how he is running. */
+/** One friend's climb to Gold, in words. `pictureContainer` is the one people normally see. */
 export async function donnieContainer(view: DonnieView): Promise<ContainerBuilder> {
   const container = new ContainerBuilder()
     .setAccentColor(COLORS.gold)
@@ -696,8 +697,7 @@ export async function donnieContainer(view: DonnieView): Promise<ContainerBuilde
     .addSeparatorComponents(divider())
 
   const road = text(donnieRoadLines(view.road).join('\n'))
-  // The champion he played last is the face of the card.
-  const face = view.games[0]?.champion
+  const face = view.champion
   if (!face) container.addTextDisplayComponents(road)
   else {
     container.addSectionComponents(
@@ -711,11 +711,16 @@ export async function donnieContainer(view: DonnieView): Promise<ContainerBuilde
   }
 
   // The bar gets a line of its own: beside the portrait it wraps on a phone.
-  for (const lines of [donnieBarLines(view.road), donnieBestLines(view.games), donnieGameLines(view)]) {
+  const blocks = [
+    [...donnieBarLines(view.road), ...donnieStatLines(view.form)],
+    donnieBestLines(view.form.best),
+    donnieGameLines(view),
+    ['-# His LP updates after each ranked game'],
+  ]
+  for (const lines of blocks) {
     if (lines.length > 0) container.addTextDisplayComponents(text(lines.join('\n')))
   }
-
-  return container.addTextDisplayComponents(text('-# His LP updates after each ranked game'))
+  return view.opggUrl ? container.addActionRowComponents(opggRow(view.opggUrl)) : container
 }
 
 /**

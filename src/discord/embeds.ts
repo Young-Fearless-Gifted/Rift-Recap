@@ -3,12 +3,22 @@ import { BADGES, MVP, type BadgeKey } from '../matches/badges.ts'
 import { RANKED_QUEUE_IDS } from '../matches/squad.ts'
 import type { ScoreBreakdown } from '../matches/scoreLeague.ts'
 import type { WeeklySquadLeader } from '../features/duoRules.ts'
-import type { RoadToGold } from '../features/goldRules.ts'
+import type { DonnieCard } from '../features/donnie.ts'
+import {
+  DONNIE_QUOTES,
+  donnieStage,
+  donnieStats,
+  recentForm,
+  type RoadToGold,
+  type SoloForm,
+  type SoloGame,
+} from '../features/goldRules.ts'
 import { MOMENTS, type MomentKey } from '../features/momentRules.ts'
 import type { PlayerCard } from '../features/playerCard.ts'
 import {
   COLORS,
   SQUAD_LEADER_LABELS,
+  championName,
   codeBlock,
   discordTime,
   duration,
@@ -623,65 +633,35 @@ const ordinal = (n: number): string => `${n}${ORDINAL_ENDINGS[ORDINALS.select(n)
 /** The card in words, for the picture's description and for when there is no picture. */
 export function momentAlert(view: MomentView): HighlightView {
   const { title, color } = MOMENTS[view.kind]
-  const champion = view.champion === 'MonkeyKing' ? 'Wukong' : view.champion
   return {
     emoji: '',
     heading: title.toUpperCase(),
     detail:
       `**${view.gameName}** · ${view.line}\n` +
-      `${champion} · **${kda(view.kills, view.deaths, view.assists)}** · ${queueName(view.queueId)}\n` +
+      `${championName(view.champion)} · **${kda(view.kills, view.deaths, view.assists)}** · ${queueName(view.queueId)}\n` +
       `-# Card No. ${view.number}${view.times > 1 ? ` · their ${ordinal(view.times)} ${title}` : ''}`,
     accent: Number.parseInt(color.slice(1), 16),
     champion: view.champion,
   }
 }
 
-export interface DonnieView {
-  readonly gameName: string
-  readonly tagLine: string
-  /** Null until a Solo/Duo rank has been seen. */
-  readonly road: RoadToGold | null
-  /** Solo/Duo wins in a row right now. */
-  readonly winStreak: number
-  /** Newest first. */
-  readonly games: readonly {
-    readonly champion: string
-    /** The champion's name, with its small icon when there is one. */
-    readonly championTag: string
-    readonly win: boolean
-    readonly kills: number
-    readonly deaths: number
-    readonly assists: number
-    readonly score: number
-    readonly startedAt: Date
-  }[]
+export interface DonnieView extends Omit<DonnieCard, 'games'> {
+  /** Newest first, each with the champion's name and its small icon when there is one. */
+  readonly games: readonly (SoloGame & { readonly championTag: string })[]
+  readonly opggUrl?: string
+  /** Where the site draws it. Null when it cannot, and the words go on their own. */
+  readonly pictureUrl: string | null
 }
 
 export const DONNIE_TITLE = 'DONNIE’S ROAD TO GOLD'
 
-/** His own words, spelled his way. Each one heads a part of the card, so no emoji has to. */
-export const DONNIE_QUOTES = {
-  intro: 'ego. aura. domian',
-  best: 'its called impact',
-  games: 'flow.',
-} as const
-
 const BAR_STEPS = 12
-
-/** How close he is, in caster terms. It says where he stands, never what happens next. */
-function donnieStage(toGo: number): string {
-  if (toGo === 0) return '**HE DID IT**'
-  if (toGo <= 20) return '**MATCH POINT**'
-  if (toGo <= 50) return '**THE FINAL STRETCH**'
-  if (toGo <= 100) return '**ONE DIVISION LEFT**'
-  return '**THE CLIMB IS ON**'
-}
 
 /** The big number, and the rank behind it. */
 export function donnieRoadLines(road: RoadToGold | null): string[] {
   if (!road) return ['No Solo/Duo rank yet. It shows up here after his next ranked game.']
   return [
-    donnieStage(road.toGo),
+    `**${donnieStage(road.toGo)}**`,
     road.toGo === 0 ? '# DONNIE IS GOLD' : `# ${road.toGo} LP TO GOLD`,
     `**${road.rank}** · ${road.lp} LP`,
   ]
@@ -700,29 +680,27 @@ export function donnieBarLines(road: RoadToGold | null): string[] {
   ]
 }
 
-/** The best of the games shown. */
-export function donnieBestLines(games: DonnieView['games']): string[] {
-  const best = [...games].sort((a, b) => b.score - a.score)[0]
+export function donnieStatLines(form: SoloForm): string[] {
+  const stats = donnieStats(form).map(({ value, label }) => `**${value}** ${label}`)
+  return stats.length > 0 ? [stats.join(' · ')] : []
+}
+
+export function donnieBestLines(best: SoloGame | null): string[] {
   if (!best) return []
   return [
     `### “${DONNIE_QUOTES.best}”`,
-    `${best.championTag} · **${kda(best.kills, best.deaths, best.assists)}** · ` +
+    `Best game: ${championName(best.champion)} · **${kda(best.kills, best.deaths, best.assists)}** · ` +
       `**${fmtScore(best.score)}/10** performance score`,
   ]
 }
 
-export function donnieGameLines({ games, winStreak }: Pick<DonnieView, 'games' | 'winStreak'>): string[] {
+export function donnieGameLines({ games, form }: Pick<DonnieView, 'games' | 'form'>): string[] {
   if (games.length === 0) return ['No Solo/Duo games yet.']
 
-  const wins = games.filter((game) => game.win).length
-  const form = [
-    wins > 0 ? `**${wins} win${wins === 1 ? '' : 's'}** in his last ${games.length}` : null,
-    winStreak >= 2 ? `**${winStreak} in a row**` : null,
-  ].filter((part) => part !== null)
-
+  const recent = recentForm(games, form.winStreak)
   return [
     `### “${DONNIE_QUOTES.games}”`,
-    ...(form.length > 0 ? [form.join(' · ')] : []),
+    ...(recent ? [recent] : []),
     ...games.map(
       (game) =>
         `**${game.win ? 'W' : 'L'}** · ${game.championTag} · ` +
@@ -730,6 +708,15 @@ export function donnieGameLines({ games, winStreak }: Pick<DonnieView, 'games' |
     ),
   ]
 }
+
+/** What the picture shows, for someone who cannot see it. */
+export const donnieDescription = ({ gameName, road, form, games }: DonnieView): string =>
+  [
+    road && (road.toGo === 0 ? 'Donnie is Gold' : `Donnie is ${road.toGo} LP from Gold`),
+    road && `${gameName}, ${road.rank}, ${road.lp} LP`,
+    ...donnieStats(form).map(({ value, label }) => `${value} ${label}`),
+    recentForm(games, form.winStreak),
+  ].filter(Boolean).join('. ')
 
 export function donnieEmbed(view: DonnieView): EmbedBuilder {
   return new EmbedBuilder()
@@ -740,7 +727,8 @@ export function donnieEmbed(view: DonnieView): EmbedBuilder {
         `> *“${DONNIE_QUOTES.intro}”*`,
         ...donnieRoadLines(view.road),
         ...donnieBarLines(view.road),
-        ...donnieBestLines(view.games),
+        ...donnieStatLines(view.form),
+        ...donnieBestLines(view.form.best),
         ...donnieGameLines(view),
       ].join('\n'),
     )
