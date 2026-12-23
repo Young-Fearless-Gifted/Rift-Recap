@@ -234,7 +234,8 @@ src/matches/scoreTft.ts       placement-based scoring
 src/matches/badges.ts         MVP + badge assignment
 src/features/awards.ts        weekly awards: compute + Sunday post
 src/features/awardRules.ts    pure award pickers, ladder points, the Sunday gate
-src/features/profileRules.ts  pure: champion pool, strongest areas, peak rank
+src/features/playerCard.ts    one player's card, collection and quests, for /profile and its picture
+src/features/profileRules.ts  pure: champion pool, main role, what the page's card shows
 src/features/season.ts        /squad totals and /spotlight weekly game
 src/features/goldRules.ts     pure: LP left to Gold and LP gained, for /donnie
 src/features/alerts.ts        post-match orchestrator: highlights, records, milestones
@@ -350,7 +351,7 @@ so `npm run typecheck` and `npm test` pass as the project fills out.
 - **Ranked 5s is queue `710`, `RANKED_PREMADE_5x5`, and Riot does not publish it.** It is
   absent from `queues.json` (which does list `700` SR Clash and `720` ARAM Clash), so the id
   comes from live `match-v5` and `league-v4` responses. It is a third LP ladder, separate from
-  solo and flex, and `RANKED_QUEUES` in `src/features/rank.ts` must list it or `/profile`,
+  solo and flex, and `RANKED_QUEUES` in `src/features/rank.ts` must list it or
   rank-up alerts and Biggest Climb silently ignore it. Because the queue is premade-only, a
   five-stack there is the entry requirement rather than an achievement, so its report is
   titled `THE FIVE` instead of `FIVE-STACK`.
@@ -374,15 +375,16 @@ so `npm run typecheck` and `npm test` pass as the project fills out.
   report's dedup check. After a restart, confirm with `pgrep -fl "tsx watch .*src/index.ts"`.
 - **Store `matches.raw` always.** Re-scoring old games after a formula tweak must stay a
   one-script job.
-- **A milestone alert uses the same label as the profile.** Put the player’s name
-  beside the label, for example “bibi · Won on 5 champions.”
+- **A milestone alert names the player beside the label**, for example “bibi · Won on 5
+  champions.” The next one waiting is a quest, worded as something to do: “Win on 10
+  champions.”
 - **A milestone is a rung on a ladder, never one-per-subject.** The first design gave a
   milestone for the first win on each champion; after one week of real play a profile
   carried 22 of them and climbing, which is not a milestone, it is a changelog.
   `MILESTONE_LADDERS` in `alertRules.ts` fixes what a player can hold (games, MVPs,
   champions won on), `milestonesReached` returns only the **highest** rung crossed so a
-  backfill cannot announce five rungs at once, and `topMilestones` caps `/profile` at one
-  line per family. `FIRST_WIN_ON_CHAMPION` stays in the enum with its rows intact — they
+  backfill cannot announce five rungs at once, and `nextRungs` gives `/profile` one quest
+  per family. `FIRST_WIN_ON_CHAMPION` stays in the enum with its rows intact — they
   are what the channel announced at the time — and is simply never rendered.
 - **Widening a ladder means running `npm run milestones:backfill` in the same change.**
   Every tracked player is instantly owed the rows they already earned, and without the
@@ -479,6 +481,11 @@ so `npm run typecheck` and `npm test` pass as the project fills out.
 - **The site draws the card, so Discord and the binder show the same one.** The bot fetches
   the picture first and posts the card in words when it cannot. `/card/<id>` uses the
   moment's random id, never the page's private link, and goes dark when the page is off.
+- **`/profile` is the card, a collection and quests, not a stat page.** The owner cut the
+  long version on 2026-12-22: records and best game are on the back of the card on the page,
+  and match history is on OP.GG. The picture's address, `/s/<token>/profile/<puuid>`, holds
+  the page's private link, so the bot downloads it and sends a file. Never put that address
+  in a message. With the page off or down, the same card is said in words.
 - **A card style is checked when it is shown, not only when it is chosen.** A title has to
   be earned by the account linked now. A quote is up to 60 characters with no links or
   pings, and a server manager can remove one with `/card remove_quote_of`.
@@ -508,10 +515,11 @@ so `npm run typecheck` and `npm test` pass as the project fills out.
   at runtime that typecheck does not catch.
 - **A surface is drawn by one of two renderers, chosen by `REPORT_STYLE`.** `embed` is
   the fallback and needs no network; `container` (the default) is Components V2, the only
-  layout that puts a champion portrait beside each player. **Only a card drop is ever a
-  rendered image**, by the owner's decision on 2026-12-22, because the card is the point of it. A satori PNG renderer existed and was removed on 2026-12-10 at the owner's
-  request: every card is a Discord message, so do not bring back satori, a canvas, or an
-  attached picture. A V2 message may carry no `content` and no `embeds`, which is why `poster.ts`
+  layout that puts a champion portrait beside each player. **Only a card drop and
+  `/profile` are rendered images**, by the owner's decision on 2026-12-22, because the card is
+  the point of both. The site draws them. A satori PNG renderer existed and was removed on 2026-12-10 at the owner's
+  request: the bot itself draws nothing, so do not bring back satori or a canvas, and do
+  not turn another reply into a picture without asking. A V2 message may carry no `content` and no `embeds`, which is why `poster.ts`
   takes a `Post` rather than an embed. Every renderer reads the same view model, so a
   change of surface never changes what a report says, and every path falls back to an
   embed — a render that throws would otherwise lose the post for good.
@@ -540,7 +548,7 @@ so `npm run typecheck` and `npm test` pass as the project fills out.
   `/records`, `/leaderboard` and `/duo` never hit this. `tests/componentBudget.test.ts`
   pins every growing card against the limit.
 - **Two surfaces must never open with the same heading.** `/rate` and `/profile` both
-  led with `## name#tag` and were indistinguishable in a channel; `/rate` now says
+  led with `## name#tag` and were indistinguishable in a channel, so `/rate` says
   `Last Game — name#tag`. The check is cheap: `npm run preview` writes every container
   to `preview/*.json`, so the headings can be read side by side.
 - **Data Dragon is not the Riot API.** It is a static CDN with no key and no rate limit, so
@@ -550,7 +558,7 @@ so `npm run typecheck` and `npm test` pass as the project fills out.
   summoner spells and items from `matches.raw` (no Riot call). Each icon is an application
   emoji named after the piece plus a kind and id (`InfinityEdge_i3031`), uploaded by
   `npm run emoji:sync`, so hovering it in Discord says what it is. Champions are emoji
-  too (`Graves_c104`): a section takes one thumbnail, so `/squad` and `/profile` show
+  too (`Graves_c104`): a section takes one thumbnail, so `/squad` shows
   the second and third most-played champions as small inline icons beside it. Run the
   sync after a patch adds champions or items; it only touches emoji with an
   `_i`/`_r`/`_s`/`_c` suffix. A

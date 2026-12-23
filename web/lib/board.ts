@@ -25,6 +25,7 @@ import {
 } from '../../src/features/duo.ts'
 import { MOMENTS, MOMENT_KEYS, isGold, momentLine } from '../../src/features/momentRules.ts'
 import { PLAIN_CARD, cardStyles, countUpTo } from '../../src/features/moments.ts'
+import { playerCard, type PlayerCard } from '../../src/features/playerCard.ts'
 import { currentRecords } from '../../src/features/records.ts'
 import { cardDetailsOf, seasonStats, weeklySpotlight } from '../../src/features/season.ts'
 import {
@@ -151,6 +152,13 @@ export async function boardForToken(token: string): Promise<Board | null> {
     select: { id: true, name: true, reportChannelId: true },
   })
   return guild ? boardFor(guild) : null
+}
+
+/** One player's card in the server this private link belongs to. */
+export async function cardForToken(token: string, puuid: string): Promise<PlayerCard | null> {
+  if (!TOKEN.test(token)) return null
+  const guild = await prisma.guild.findUnique({ where: { webToken: token }, select: { id: true } })
+  return guild && playerCard(guild.id, puuid)
 }
 
 /** Moment cards of players still linked in the server, newest first. */

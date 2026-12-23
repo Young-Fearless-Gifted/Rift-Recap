@@ -141,13 +141,13 @@ pages, and one private page per server. Someone who manages a server runs `/webp
 Discord to get the link, replace it, or turn the page off.
 
 The bot and the page point at each other. While a server's page is on, every command
-ends with a small link to the matching part of it: `/profile` opens that player's card,
+ends with a link to the matching part of it: `/profile` opens that player's card,
 `/records` opens the records. Squad reports, recaps, weekly awards and new-record alerts
 carry a button instead.
 
 A game with something special in it earns a moment card. The bot drops it in the channel and
 the page keeps them all in the binder. `/card` puts an earned title, a champion and a quote
-on a player's own card.
+on a player's own card, and `/profile` shows that card with their collection and quests.
 
 The page links back to those reports in Discord and shows the command behind each section.
 

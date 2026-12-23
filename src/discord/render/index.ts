@@ -61,7 +61,7 @@ import {
   weeklyAwardsContainer,
   opggRow,
 } from './container.ts'
-import { cardEditorContainer, momentContainer } from './cardEditor.ts'
+import { cardEditorContainer, momentContainer, profilePictureContainer } from './cardEditor.ts'
 import { championIconUrl } from './champions.ts'
 
 const embedPost = (embed: ReturnType<typeof squadReport>): Post => ({ kind: 'embed', embed })
@@ -143,15 +143,21 @@ const withOpgg = (embed: ReturnType<typeof profileEmbed>, url: string | undefine
   ...(url ? { components: [opggRow(url)] } : {}),
 })
 
+/** The picture when the site can draw it, the words when it cannot. */
 export async function renderProfile(view: ProfileView): Promise<Post> {
-  const fallback = (): Post => withOpgg(profileEmbed(view), view.opggUrl)
-  if (env.REPORT_STYLE === 'embed') return fallback()
+  const picture = env.REPORT_STYLE === 'embed' || !view.pictureUrl ? null : await fetchPicture(view.pictureUrl)
+  if (picture) {
+    return {
+      kind: 'container',
+      container: profilePictureContainer(view, 'attachment://profile.png'),
+      files: [{ name: 'profile.png', attachment: picture }],
+    }
+  }
 
-  return orEmbed(
-    'profile',
-    async () => ({ kind: 'container', container: await profileContainer(view) }),
-    fallback,
-  )
+  const fallback = (): Post => withOpgg(profileEmbed(view), view.opggUrl)
+  return env.REPORT_STYLE === 'embed'
+    ? fallback()
+    : orEmbed('profile', async () => ({ kind: 'container', container: profileContainer(view) }), fallback)
 }
 
 export async function renderDonnie(view: DonnieView): Promise<Post> {
@@ -255,21 +261,24 @@ export const renderCardEditor = async (view: CardEditorView): Promise<Post> => (
 export async function renderMoment(view: MomentView): Promise<Post> {
   const { pictureUrl } = view
   const inWords = (): Promise<Post> => renderHighlight(momentAlert(view))
-  if (!pictureUrl || env.REPORT_STYLE === 'embed' || !(await isPicture(pictureUrl))) return inWords()
+  if (!pictureUrl || env.REPORT_STYLE === 'embed') return inWords()
+  // Asked for before Discord does, so a card never posts with a hole where it should be.
+  if (!(await fetchPicture(pictureUrl))) return inWords()
   return { kind: 'container', container: momentContainer(view, pictureUrl) }
 }
 
-/** Ask for the picture before Discord does, so a card never posts with a hole where it should be. */
-async function isPicture(url: string): Promise<boolean> {
+/** A picture the site draws, or null when it cannot. Never worth losing a reply over. */
+async function fetchPicture(url: string): Promise<Buffer | null> {
   try {
     const response = await fetch(url, { signal: AbortSignal.timeout(10_000) })
-    await response.body?.cancel()
-    if (response.ok && response.headers.get('content-type')?.startsWith('image/')) return true
-    logger.warn({ status: response.status }, 'card picture unavailable; posting it in words')
+    if (response.ok && response.headers.get('content-type')?.startsWith('image/')) {
+      return Buffer.from(await response.arrayBuffer())
+    }
+    logger.warn({ status: response.status }, 'card picture unavailable; using words')
   } catch (error) {
-    logger.warn({ error }, 'card picture unavailable; posting it in words')
+    logger.warn({ error }, 'card picture unavailable; using words')
   }
-  return false
+  return null
 }
 
 /** A pentakill, rank-up, record or milestone alert. */

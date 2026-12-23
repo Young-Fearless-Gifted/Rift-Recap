@@ -69,22 +69,3 @@ export async function checkMilestones(
 
   return reached
 }
-
-export interface MilestoneRow extends MilestoneHit {
-  readonly reachedAt: Date
-}
-
-/** A player's milestones, for `/profile`. */
-export async function milestonesOf(guildId: string, puuid: string): Promise<MilestoneRow[]> {
-  const rows = await prisma.milestone.findMany({
-    where: { guildId, puuid },
-    orderBy: { reachedAt: 'asc' },
-    select: { key: true, detail: true, reachedAt: true },
-  })
-
-  return rows.map((row) => ({
-    key: row.key as MilestoneKey,
-    detail: row.detail,
-    reachedAt: row.reachedAt,
-  }))
-}

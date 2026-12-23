@@ -5,7 +5,7 @@ import type { ScoreBreakdown } from '../matches/scoreLeague.ts'
 import type { WeeklySquadLeader } from '../features/duoRules.ts'
 import type { RoadToGold } from '../features/goldRules.ts'
 import { MOMENTS, type MomentKey } from '../features/momentRules.ts'
-import { AREA_LABELS, type Area, type PoolEntry } from '../features/profileRules.ts'
+import type { PlayerCard } from '../features/playerCard.ts'
 import {
   COLORS,
   SQUAD_LEADER_LABELS,
@@ -747,158 +747,44 @@ export function donnieEmbed(view: DonnieView): EmbedBuilder {
     .setFooter({ text: `${view.gameName}#${view.tagLine} · Ranked Solo/Duo` })
 }
 
-/** Milestones are newest-first on the card, and capped so the field cannot overflow. */
-const MILESTONE_DISPLAY_LIMIT = 6
-
-export interface ProfileView {
-  readonly gameName: string
-  readonly tagLine: string
-  /** What they chose with `/card`: a title they earned, and their own words. */
-  readonly title?: string | null
-  readonly quote?: string | null
-  readonly games: number
-  readonly wins: number
-  readonly losses: number
-  readonly avgScore: number
-  readonly mvps: number
-  readonly signatureChamp: { readonly champion: string; readonly games: number; readonly avgScore: number } | null
-  readonly signatureMinGames: number
-  readonly badges: readonly { readonly label: string; readonly emoji: string; readonly count: number }[]
-  readonly milestones: readonly string[]
-  readonly ranks: readonly {
-    readonly queue: string
-    readonly rank: string
-    readonly lp: number
-    /** Their highest rank in this queue since linking, when above today's. */
-    readonly peak?: string
-  }[]
-  /** Most-played champions, most first. */
-  readonly champions?: readonly PoolEntry[]
-  /** The role they play most, in Riot's words (UTILITY). */
-  readonly mainRole?: string | null
-  /**
-   * Small champion icons beside the signature: the next two most played, or
-   * with no signature yet, the three most played. Already drawn.
-   */
-  readonly alsoPlays?: readonly string[]
-  /** Their strongest scoring categories over recent games. */
-  readonly strengths?: readonly { readonly area: Area; readonly value: number }[]
-  readonly strengthGames?: number
+export interface ProfileView extends PlayerCard {
   readonly opggUrl?: string
+  /** Where the site draws it. Null when it cannot, and the words go on their own. */
+  readonly pictureUrl: string | null
 }
 
-const championLabel = (champion: string): string => (champion === 'MonkeyKing' ? 'Wukong' : champion)
-
-export function profilePoolLines(view: ProfileView): string[] {
-  return (view.champions ?? []).map(
-    (entry) =>
-      `**${championLabel(entry.champion)}** · ${entry.games} game${entry.games === 1 ? '' : 's'} · ` +
-      `${entry.wins}W ${entry.losses}L · ${kdaRatio(entry.kills, entry.deaths, entry.assists)} KDA · ` +
-      `${fmtScore(entry.avgScore)} avg`,
-  )
-}
-
-export function profileStrengthLine(view: ProfileView): string | null {
-  if (!view.strengths || view.strengths.length === 0) return null
-  return view.strengths
-    .map((strength) => `${AREA_LABELS[strength.area]} **${fmtScore(strength.value)}**`)
-    .join(' · ')
-}
-
-export const profileRankLine = (rank: ProfileView['ranks'][number]): string =>
-  `${rank.queue} — **${rank.rank}** · ${rank.lp} LP${rank.peak ? ` · peak ${rank.peak}` : ''}`
-
-/** One player's own card. Nothing on it compares them to another player. */
-export function signatureChampLine(view: ProfileView): string {
-  const champ = view.signatureChamp
-  return champ
-    ? `**${champ.champion}** · ${fmtScore(champ.avgScore)} avg. performance score across ${champ.games} games`
-    : `Play ${view.signatureMinGames} games on one champion to unlock a signature champ.`
-}
-
-/** "Also plays <icon> Hecarim · <icon> Rell", or null with nothing to show. */
-export function alsoPlaysLine(view: ProfileView): string | null {
-  if (!view.alsoPlays || view.alsoPlays.length === 0) return null
-  return `${view.signatureChamp ? 'Also plays' : 'Most played'} ${view.alsoPlays.join(' · ')}`
-}
-
-export function profileBadgeLines(view: ProfileView): string[] {
-  return [...view.badges]
-    .sort((a, b) => b.count - a.count)
-    .slice(0, 3)
-    .map((badge) => `${badge.emoji} ${badge.label} ×${badge.count}`)
-}
-
-/** Their chosen title and quote, under the name on `/profile`. */
-export function profileStyleLines(view: ProfileView): string[] {
+/** The profile in words, for when there is no picture. */
+export function profileLines(view: ProfileView): string[] {
+  const owned = view.collection.filter((entry) => entry.count > 0)
   return [
-    ...(view.title ? [`**${view.title}**`] : []),
+    ...(view.title ? [`**${MOMENTS[view.title].title}**`] : []),
     ...(view.quote ? [`> *“${escapeMarkdown(view.quote)}”*`] : []),
+    ...(view.rank ? [view.rank] : []),
+    `**Collection** · ${owned.length} of ${view.collection.length}`,
+    owned.length === 0
+      ? '-# Do something special in a game to earn a card.'
+      : owned.map(({ kind, count }) => `${MOMENTS[kind].title}${count > 1 ? ` ×${count}` : ''}`).join(' · '),
+    ...(view.quests.length > 0 ? ['**Quests**'] : []),
+    ...view.quests.map((quest) => `${quest.label} · ${quest.have}/${quest.need}`),
   ]
 }
 
+/** What the picture shows, for someone who cannot see it. */
+export const profileDescription = (view: ProfileView): string =>
+  [
+    `${view.gameName}’s player card`,
+    view.title && MOMENTS[view.title].title,
+    view.quote && `“${view.quote}”`,
+    view.rank,
+    `${view.collection.filter((entry) => entry.count > 0).length} of ${view.collection.length} moments collected`,
+    ...view.quests.map((quest) => `${quest.label}: ${quest.have} of ${quest.need}`),
+  ].filter(Boolean).join('. ')
+
 export function profileEmbed(view: ProfileView): EmbedBuilder {
-
-  const badges =
-    view.badges.length === 0
-      ? 'No badges yet.'
-      : profileBadgeLines(view).join('\n')
-
-  const embed = new EmbedBuilder()
+  return new EmbedBuilder()
     .setTitle(`${view.gameName}#${view.tagLine}`)
-    .setDescription(
-      [
-        ...profileStyleLines(view),
-        `${view.games} tracked game${view.games === 1 ? '' : 's'} · ${view.wins}W ${view.losses}L` +
-          (roleLabel(view.mainRole) ? ` · Main role ${roleLabel(view.mainRole)}` : ''),
-        `**Signature champ**\n${signatureChampLine(view)}` +
-          (alsoPlaysLine(view) ? `\n${alsoPlaysLine(view)}` : ''),
-      ].join('\n\n'),
-    )
-    .setColor(0x818cf8)
-    .addFields(
-      { name: 'Average performance score', value: view.avgScore.toFixed(1), inline: true },
-      { name: 'MVPs', value: String(view.mvps), inline: true },
-    )
-
-  if (view.ranks.length > 0) {
-    embed.addFields({
-      name: 'Rank',
-      value: view.ranks.map(profileRankLine).join('\n'),
-      inline: false,
-    })
-  }
-
-  const pool = profilePoolLines(view)
-  if (pool.length > 0) embed.addFields({ name: 'Champion pool', value: pool.join('\n'), inline: false })
-
-  const strengths = profileStrengthLine(view)
-  if (strengths) {
-    embed.addFields({
-      name: `Strongest areas · last ${view.strengthGames ?? view.games} games`,
-      value: strengths,
-      inline: false,
-    })
-  }
-
-  embed.addFields({ name: 'Most-earned badges', value: badges, inline: false })
-
-  if (view.milestones.length > 0) {
-    // First win on a champion fires once per champion, so this list grows without
-    // bound. Discord rejects a field over 1024 characters, so show the newest few.
-    const newest = [...view.milestones].slice(-MILESTONE_DISPLAY_LIMIT).reverse()
-    const hidden = view.milestones.length - newest.length
-
-    embed.addFields({
-      name: 'Milestones',
-      value: [...newest, hidden > 0 ? `…and ${hidden} more` : null]
-        .filter((line) => line !== null)
-        .join('\n'),
-      inline: false,
-    })
-  }
-
-  return embed.setFooter({ text: 'Performance scores, averaged over tracked games' })
+    .setDescription(profileLines(view).join('\n'))
+    .setColor(COLORS.gold)
 }
 
 export interface SessionPlayerView {

@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest'
 import {
   DIVISIONS,
   MILESTONE_LADDERS,
-  SIGNATURE_MIN_GAMES,
   TIERS,
   announcesRecord,
   beatsRecord,
@@ -20,8 +19,6 @@ import {
   multiKillOf,
   rankLabel,
   rankValue,
-  signatureChamp,
-  topMilestones,
   type RecordKey,
 } from '../src/features/alertRules.ts'
 
@@ -266,87 +263,6 @@ describe('milestones', () => {
   })
 })
 
-describe('what a profile lists', () => {
-  it('keeps only the top rung of each family', () => {
-    const rows = [
-      { key: 'GAMES_PLAYED' as const, detail: '10' },
-      { key: 'GAMES_PLAYED' as const, detail: '100' },
-      { key: 'GAMES_PLAYED' as const, detail: '25' },
-      { key: 'MVP_COUNT' as const, detail: '5' },
-    ]
-
-    expect(topMilestones(rows)).toEqual([
-      { key: 'GAMES_PLAYED', detail: '100' },
-      { key: 'MVP_COUNT', detail: '5' },
-    ])
-  })
-
-  it('falls back to an earned MVP rung when the stored milestone exceeds the current total', () => {
-    const rows = [
-      { key: 'MVP_COUNT' as const, detail: '1' },
-      { key: 'MVP_COUNT' as const, detail: '5' },
-    ]
-    expect(topMilestones(rows, 4)).toEqual([rows[0]])
-    expect(topMilestones(rows, 5)).toEqual([rows[1]])
-    expect(topMilestones(rows, 0)).toEqual([])
-  })
-
-  it('is capped at one line per family however long the history', () => {
-    const rows = MILESTONE_LADDERS.GAMES_PLAYED.map((rung) => ({
-      key: 'GAMES_PLAYED' as const,
-      detail: String(rung),
-    }))
-
-    expect(topMilestones(rows)).toHaveLength(1)
-  })
-
-  it('leaves retired milestones off the card without dropping the rows', () => {
-    // FIRST_WIN_ON_CHAMPION rows are real history and stay in the database.
-    const rows = [
-      { key: 'FIRST_WIN_ON_CHAMPION' as unknown as 'GAMES_PLAYED', detail: 'Lillia' },
-      { key: 'MVP_COUNT' as const, detail: '1' },
-    ]
-
-    expect(topMilestones(rows)).toEqual([{ key: 'MVP_COUNT', detail: '1' }])
-  })
-
-  it('orders the families the same way every time', () => {
-    const rows = [
-      { key: 'CHAMPION_POOL' as const, detail: '5' },
-      { key: 'MVP_COUNT' as const, detail: '1' },
-      { key: 'GAMES_PLAYED' as const, detail: '10' },
-    ]
-
-    expect(topMilestones(rows).map((row) => row.key)).toEqual([
-      'GAMES_PLAYED',
-      'MVP_COUNT',
-      'CHAMPION_POOL',
-    ])
-  })
-})
-
-describe('signature champ', () => {
-  it('needs enough games on the champion', () => {
-    expect(
-      signatureChamp([{ champion: 'Jinx', games: SIGNATURE_MIN_GAMES - 1, avgScore: 9 }]),
-    ).toBeNull()
-  })
-
-  it('picks the best average among champions that qualify', () => {
-    const pick = signatureChamp([
-      { champion: 'Jinx', games: 9, avgScore: 6.2 },
-      { champion: 'Lillia', games: 5, avgScore: 7.8 },
-      { champion: 'Rengar', games: 2, avgScore: 9.9 },
-    ])
-
-    expect(pick?.champion).toBe('Lillia')
-  })
-
-  it('is null for a player with no games', () => {
-    expect(signatureChamp([])).toBeNull()
-  })
-})
-
 describe('next milestone', () => {
   it('names the rung after this one', () => {
     expect(nextMilestoneLabel({ key: 'CHAMPION_POOL', detail: '5' })).toBe('Won on 10 champions')
@@ -361,15 +277,15 @@ describe('next milestone', () => {
 describe('the next rung on every ladder', () => {
   it('puts the nearest milestone first', () => {
     expect(nextRungs({ games: 54, mvps: 4, championsWonOn: 11 })).toEqual([
-      { label: '5 MVPs', have: 4, need: 5 },
-      { label: 'Won on 20 champions', have: 11, need: 20 },
-      { label: '100 ranked games', have: 54, need: 100 },
+      { label: 'Get 5 MVPs', have: 4, need: 5 },
+      { label: 'Win on 20 champions', have: 11, need: 20 },
+      { label: 'Play 100 ranked games', have: 54, need: 100 },
     ])
   })
 
   it('leaves out a ladder that is finished', () => {
     const rungs = nextRungs({ games: 1_000, mvps: 100, championsWonOn: 74 })
-    expect(rungs.map((rung) => rung.label)).toEqual(['Won on 75 champions'])
+    expect(rungs.map((rung) => rung.label)).toEqual(['Win on 75 champions'])
   })
 })
 

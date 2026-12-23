@@ -42,7 +42,7 @@ export const SAMPLE: Board = {
       champions: [{ name: 'Ahri', games: 31 }, { name: 'Orianna', games: 14 }, { name: 'Viktor', games: 9 }],
       best: { score: '8.9', champion: 'Ahri', playedAt: '2026-12-14T20:00:00Z' },
       badges: [{ emoji: '🔥', label: 'Big Damage', count: 11 }, { emoji: '💰', label: 'Clean Farm', count: 6 }],
-      next: [{ label: 'Won on 10 champions', have: 8, need: 10 }, { label: '100 ranked games', have: 62, need: 100 }],
+      next: [{ label: 'Win on 10 champions', have: 8, need: 10 }, { label: 'Play 100 ranked games', have: 62, need: 100 }],
       opggUrl: null,
     },
     {
@@ -51,7 +51,7 @@ export const SAMPLE: Board = {
       champions: [{ name: 'Vi', games: 22 }, { name: 'Sejuani', games: 12 }, { name: 'LeeSin', games: 7 }],
       best: { score: '9.4', champion: 'Vi', playedAt: '2026-12-10T20:00:00Z' },
       badges: [{ emoji: '🎯', label: 'Objective Control', count: 13 }, { emoji: '🛡', label: 'Frontline', count: 4 }],
-      next: [{ label: '50 ranked games', have: 48, need: 50 }, { label: '25 MVPs', have: 11, need: 25 }],
+      next: [{ label: 'Play 50 ranked games', have: 48, need: 50 }, { label: 'Get 25 MVPs', have: 11, need: 25 }],
       opggUrl: null,
     },
     {
@@ -60,7 +60,7 @@ export const SAMPLE: Board = {
       champions: [{ name: 'Thresh', games: 25 }, { name: 'Nautilus', games: 9 }, { name: 'Lulu', games: 5 }],
       best: { score: '8.6', champion: 'Thresh', playedAt: '2026-12-11T20:00:00Z' },
       badges: [{ emoji: '👁', label: 'Vision Control', count: 18 }, { emoji: '🤝', label: 'In the Fight', count: 7 }],
-      next: [{ label: '50 ranked games', have: 41, need: 50 }, { label: '5 MVPs', have: 4, need: 5 }],
+      next: [{ label: 'Play 50 ranked games', have: 41, need: 50 }, { label: 'Get 5 MVPs', have: 4, need: 5 }],
       opggUrl: null,
     },
     {
@@ -69,7 +69,7 @@ export const SAMPLE: Board = {
       champions: [{ name: 'Jinx', games: 19 }, { name: 'Caitlyn', games: 11 }, { name: 'Jhin', games: 4 }],
       best: { score: '8.8', champion: 'Jinx', playedAt: '2026-12-08T20:00:00Z' },
       badges: [{ emoji: '💰', label: 'Clean Farm', count: 9 }, { emoji: '🔥', label: 'Big Damage', count: 7 }],
-      next: [{ label: '50 ranked games', have: 36, need: 50 }, { label: '10 MVPs', have: 6, need: 10 }],
+      next: [{ label: 'Play 50 ranked games', have: 36, need: 50 }, { label: 'Get 10 MVPs', have: 6, need: 10 }],
       opggUrl: null,
     },
   ],

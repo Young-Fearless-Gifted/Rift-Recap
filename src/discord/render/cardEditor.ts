@@ -1,9 +1,9 @@
 /**
- * The `/card` menu and the drop: the two messages about cards.
+ * The messages about cards: the `/card` menu, a card drop and `/profile`.
  *
- * The drop carries a picture, the only one the bot posts. It is the card
- * itself, drawn by the site, so the one in the channel and the one in the
- * binder are the same card. Everything else stays Discord's own components.
+ * The last two carry a picture, the only ones that do. The site draws it, so a
+ * card in the channel and the same card on the page look alike. Everything else
+ * stays Discord's own components.
  */
 import {
   ActionRowBuilder,
@@ -17,7 +17,8 @@ import {
   escapeMarkdown,
 } from 'discord.js'
 import { MOMENTS } from '../../features/momentRules.ts'
-import { momentAlert, type CardEditorView, type MomentView } from '../embeds.ts'
+import { momentAlert, profileDescription, type CardEditorView, type MomentView, type ProfileView } from '../embeds.ts'
+import { opggRow } from './container.ts'
 import { COLORS } from './tokens.ts'
 
 export const CARD_IDS = { title: 'card:title', champion: 'card:champion', quote: 'card:quote' } as const
@@ -85,3 +86,15 @@ export const momentContainer = (view: MomentView, pictureUrl: string): Container
           .setDescription(`${MOMENTS[view.kind].title}: ${view.line}. Card No. ${view.number}.`),
       ),
     )
+
+/** A profile, as the card itself with its collection and quests beside it. */
+export function profilePictureContainer(view: ProfileView, pictureUrl: string): ContainerBuilder {
+  const container = new ContainerBuilder()
+    .setAccentColor(COLORS.gold)
+    .addMediaGalleryComponents(
+      new MediaGalleryBuilder().addItems(
+        new MediaGalleryItemBuilder().setURL(pictureUrl).setDescription(profileDescription(view)),
+      ),
+    )
+  return view.opggUrl ? container.addActionRowComponents(opggRow(view.opggUrl)) : container
+}

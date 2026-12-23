@@ -191,6 +191,13 @@ export const playerAnchor = (gameName: string, tagLine: string): string =>
 /** The picture of one moment card, drawn by the site. It does not give the private page away. */
 export const momentPictureUrl = (base: string, id: string): string => new URL(`/card/${id}`, base).toString()
 
+/**
+ * The picture for `/profile`. Its address holds the page's private link, so only
+ * the bot ever reads it: the picture goes to Discord as a file.
+ */
+export const profilePictureUrl = (base: string, webToken: string, puuid: string): string =>
+  new URL(`/s/${webToken}/profile/${encodeURIComponent(puuid)}`, base).toString()
+
 /** A server's private page, opened at one part of it. */
 export function boardPageUrl(base: string, webToken: string, anchor?: string): string {
   const url = new URL(`/s/${webToken}`, base)

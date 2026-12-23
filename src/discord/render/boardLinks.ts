@@ -32,7 +32,7 @@ const linkTo = (page: BoardPage, to: BoardTarget): { readonly url: string; reado
   const [anchor, label] =
     typeof to === 'string'
       ? [to, LABELS[to]]
-      : [playerAnchor(to.gameName, to.tagLine), 'See this player card']
+      : [playerAnchor(to.gameName, to.tagLine), 'See the full card']
   return { url: boardPageUrl(page.base, page.webToken, anchor), label }
 }
 

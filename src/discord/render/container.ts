@@ -53,25 +53,19 @@ import {
   awardsWindow,
   lineupHeading,
   objectivesLine,
-  alsoPlaysLine,
   DONNIE_QUOTES,
   DONNIE_TITLE,
   donnieBarLines,
   donnieBestLines,
   donnieGameLines,
   donnieRoadLines,
-  profileBadgeLines,
-  profilePoolLines,
-  profileRankLine,
-  profileStrengthLine,
-  profileStyleLines,
+  profileLines,
   rateScoringLines,
   rateStats,
   sessionLinksLine,
   sessionPlayerLine,
   sessionRecapHeading,
   sessionRecapTime,
-  signatureChampLine,
   spotlightLines,
   squadHeading,
   squadRowLines,
@@ -349,96 +343,12 @@ export async function squadTableContainer(view: {
   return header().addTextDisplayComponents(text(view.rows.map(headline).join('\n\n')))
 }
 
-/**
- * One player's profile as a container.
- *
- * The signature champion gets the portrait, because it is the one champion
- * this card is actually about.
- */
-export async function profileContainer(view: ProfileView): Promise<ContainerBuilder> {
-  const version = await dataDragonVersion()
-
+/** The profile in words. `profilePictureContainer` is the one people normally see. */
+export function profileContainer(view: ProfileView): ContainerBuilder {
   const container = new ContainerBuilder()
     .setAccentColor(COLORS.gold)
-    .addTextDisplayComponents(
-      text([`## ${view.gameName}#${view.tagLine}`, ...profileStyleLines(view)].join('\n')),
-      text(
-        `-# ${view.games} tracked game${view.games === 1 ? '' : 's'} · ` +
-          `${winLoss(view.wins, view.losses)} · ${winRate(view.wins, view.losses)}` +
-          (roleLabel(view.mainRole) ? ` · Main role ${roleLabel(view.mainRole)}` : ''),
-      ),
-    )
-    .addSeparatorComponents(divider())
-
-  if (view.signatureChamp) {
-    const champ = view.signatureChamp
-    container.addSectionComponents(
-      new SectionBuilder()
-        .addTextDisplayComponents(
-          text('**Signature champ**'),
-          text(
-            signatureChampLine(view) +
-              (alsoPlaysLine(view) ? `\n-# ${alsoPlaysLine(view)}` : ''),
-          ),
-        )
-        .setThumbnailAccessory(
-          new ThumbnailBuilder({
-            media: { url: championIconUrlAt(version, champ.champion) },
-            description: champ.champion,
-          }),
-        ),
-    )
-  } else {
-    container.addTextDisplayComponents(
-      text(
-        `-# ${signatureChampLine(view)}` +
-          (alsoPlaysLine(view) ? `\n-# ${alsoPlaysLine(view)}` : ''),
-      ),
-    )
-  }
-
-  const pool = profilePoolLines(view)
-  if (pool.length > 0) {
-    container.addTextDisplayComponents(text(`**Champion pool**\n${pool.join('\n')}`))
-  }
-
-  const strengths = profileStrengthLine(view)
-  container
-    .addSeparatorComponents(divider())
-    .addTextDisplayComponents(
-      text(
-        `**${score(view.avgScore)}** avg. performance score` +
-          `   ·   👑 **${view.mvps}** MVP${view.mvps === 1 ? '' : 's'}` +
-          (strengths
-            ? `\n**Strongest areas** ${strengths}\n-# Averaged over the last ${view.strengthGames ?? view.games} games`
-            : ''),
-      ),
-    )
-
-  if (view.ranks.length > 0) {
-    container.addSeparatorComponents(divider()).addTextDisplayComponents(
-      text('**Rank**'),
-      text(view.ranks.map(profileRankLine).join('\n')),
-    )
-  }
-
-  if (view.badges.length > 0) {
-    container.addSeparatorComponents(divider()).addTextDisplayComponents(
-      text('**Most-earned badges**'),
-      text(profileBadgeLines(view).join('\n')),
-    )
-  }
-
-  if (view.milestones.length > 0) {
-    container.addSeparatorComponents(divider()).addTextDisplayComponents(
-      text('**Milestones**'),
-      // Not 🎯 — that is the Objective Control badge, listed directly above.
-      text(view.milestones.map((m) => `🏅 ${m}`).join('\n')),
-    )
-  }
-
-  if (view.opggUrl) container.addActionRowComponents(opggRow(view.opggUrl))
-  return container
+    .addTextDisplayComponents(text([`## ${view.gameName}#${view.tagLine}`, ...profileLines(view)].join('\n')))
+  return view.opggUrl ? container.addActionRowComponents(opggRow(view.opggUrl)) : container
 }
 
 /* ------------------------------------------------ the rest of the commands */

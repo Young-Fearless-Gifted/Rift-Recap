@@ -361,8 +361,14 @@ export function nextMilestoneLabel(hit: MilestoneHit): string | null {
   return next === undefined ? null : milestoneLabel({ key: hit.key, detail: String(next) })
 }
 
+const QUESTS: Record<MilestoneKey, (rung: number) => string> = {
+  GAMES_PLAYED: (rung) => `Play ${rung} ranked games`,
+  MVP_COUNT: (rung) => (rung === 1 ? 'Get your first MVP' : `Get ${rung} MVPs`),
+  CHAMPION_POOL: (rung) => `Win on ${rung} champions`,
+}
+
 export interface NextRung {
-  /** The milestone waiting there, e.g. "100 ranked games". */
+  /** The milestone waiting there, as something to go and do: "Play 100 ranked games". */
   readonly label: string
   readonly have: number
   readonly need: number
@@ -372,7 +378,7 @@ export interface NextRung {
 export function nextRungs(counts: MilestoneCounts): NextRung[] {
   const next = (key: MilestoneKey, have: number): NextRung[] => {
     const need = MILESTONE_LADDERS[key].find((rung) => rung > have)
-    return need === undefined ? [] : [{ label: milestoneLabel({ key, detail: String(need) }), have, need }]
+    return need === undefined ? [] : [{ label: QUESTS[key](need), have, need }]
   }
 
   return [
@@ -395,55 +401,4 @@ export function milestoneLabel(hit: MilestoneHit): string {
     case 'CHAMPION_POOL':
       return `Won on ${rung} champions`
   }
-}
-
-/**
- * What `/profile` lists: the top rung of each family, nothing below it.
- *
- * This is the cap. Rows for rungs already passed stay in the database as
- * history — they are what the channel announced at the time — but the card
- * only ever shows one line per family.
- */
-export function topMilestones<T extends MilestoneHit>(
-  rows: readonly T[],
-  currentMvpCount = Infinity,
-): T[] {
-  const best = new Map<MilestoneKey, T>()
-
-  for (const row of rows) {
-    // A key outside the current ladders is a retired milestone. Keep the row,
-    // leave it off the card.
-    if (!(row.key in MILESTONE_LADDERS)) continue
-    // Rescoring can change the current total. Keep previously announced rows in history.
-    if (row.key === 'MVP_COUNT' && Number(row.detail) > currentMvpCount) continue
-
-    const held = best.get(row.key)
-    if (!held || Number(row.detail) > Number(held.detail)) best.set(row.key, row)
-  }
-
-  const order: readonly MilestoneKey[] = ['GAMES_PLAYED', 'MVP_COUNT', 'CHAMPION_POOL']
-  return order.flatMap((key) => {
-    const row = best.get(key)
-    return row ? [row] : []
-  })
-}
-
-/* -------------------------------------------------------- signature champ */
-
-/** A champion needs this many games before it can be someone's signature. */
-export const SIGNATURE_MIN_GAMES = 5
-
-export interface ChampionRun {
-  readonly champion: string
-  readonly games: number
-  readonly avgScore: number
-}
-
-/** Best average score on a champion with enough games, or null. */
-export function signatureChamp(runs: readonly ChampionRun[]): ChampionRun | null {
-  return (
-    [...runs]
-      .filter((run) => run.games >= SIGNATURE_MIN_GAMES)
-      .sort((a, b) => b.avgScore - a.avgScore || b.games - a.games)[0] ?? null
-  )
 }

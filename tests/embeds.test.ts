@@ -11,7 +11,6 @@ import {
   awardsWindow,
   duoAllGamesLine,
   sessionLinksLine,
-  alsoPlaysLine,
   squadRowLines,
 } from '../src/discord/embeds.ts'
 
@@ -248,17 +247,5 @@ describe('second and third champions', () => {
       '-# 13W 11L · Mid · Solo Platinum II',
       '-# Most played Ekko · <:Graves_c104:1> Graves · Corki',
     ])
-  })
-
-  it('sit beside the signature on /profile, or stand in for it', () => {
-    const base = {
-      gameName: 'fumu', tagLine: 'aeri', games: 22, wins: 11, losses: 11, avgScore: 5.5, mvps: 4,
-      signatureMinGames: 5, badges: [], milestones: [], ranks: [],
-      alsoPlays: ['Hecarim', 'Rell'],
-    }
-    expect(alsoPlaysLine({ ...base, signatureChamp: { champion: 'Sona', games: 6, avgScore: 6.9 } }))
-      .toBe('Also plays Hecarim · Rell')
-    expect(alsoPlaysLine({ ...base, signatureChamp: null })).toBe('Most played Hecarim · Rell')
-    expect(alsoPlaysLine({ ...base, signatureChamp: null, alsoPlays: [] })).toBeNull()
   })
 })

@@ -126,12 +126,12 @@ describe('with no page to link to', () => {
   })
 })
 
-/** So a command added later cannot forget it. `/webpage` answers with the link itself. */
+/** So a command added later cannot forget it. `/webpage` answers with the link itself, and `/profile` with a button. */
 describe('every command', () => {
   it.each(readdirSync('src/discord/commands').filter((file) => !['index.ts', 'webpage.ts'].includes(file)))(
     '%s ends with a link to the page',
     (file) => {
-      expect(readFileSync(`src/discord/commands/${file}`, 'utf8')).toMatch(/await withBoardLin[ek]\(/)
+      expect(readFileSync(`src/discord/commands/${file}`, 'utf8')).toMatch(/await withBoard(Line|Link|Button)\(/)
     },
   )
 })

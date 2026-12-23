@@ -28,7 +28,12 @@ export type Post =
       readonly embed: EmbedBuilder
       readonly components?: readonly ActionRowBuilder<ButtonBuilder>[]
     }
-  | { readonly kind: 'container'; readonly container: ContainerBuilder }
+  | {
+      readonly kind: 'container'
+      readonly container: ContainerBuilder
+      /** Pictures the container shows as `attachment://name`. */
+      readonly files?: readonly { readonly name: string; readonly attachment: Buffer }[]
+    }
 
 export interface PostOptions {
   /** Reply to this message in the same channel. A deleted one is ignored, not an error. */
@@ -68,6 +73,7 @@ export async function post(
           })
         : await channel.send({
             components: [payload.container],
+            files: [...(payload.files ?? [])],
             flags: MessageFlags.IsComponentsV2,
             ...reply,
           })
@@ -93,6 +99,7 @@ export const postEmbed = (channelId: string, embed: EmbedBuilder): Promise<strin
 export function replyOptions(payload: Post): {
   embeds?: EmbedBuilder[]
   components?: Array<ContainerBuilder | ActionRowBuilder<ButtonBuilder>>
+  files?: { name: string; attachment: Buffer }[]
   flags?: MessageFlags.IsComponentsV2
 } {
   switch (payload.kind) {
@@ -104,6 +111,7 @@ export function replyOptions(payload: Post): {
     case 'container':
       return {
         components: [payload.container],
+        ...(payload.files ? { files: [...payload.files] } : {}),
         flags: MessageFlags.IsComponentsV2,
       }
   }

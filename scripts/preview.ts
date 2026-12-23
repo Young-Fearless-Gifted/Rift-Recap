@@ -20,8 +20,9 @@ import { env } from '../src/env.ts'
 import { logger } from '../src/logger.ts'
 import { BADGES } from '../src/matches/badges.ts'
 import { AWARD_EMOJI, AWARD_LABELS } from '../src/features/awardRules.ts'
-import { RECORD_LABELS } from '../src/features/alertRules.ts'
+import { RECORD_LABELS, nextRungs } from '../src/features/alertRules.ts'
 import { roadToGold } from '../src/features/goldRules.ts'
+import { MOMENT_KEYS } from '../src/features/momentRules.ts'
 import {
   donnieEmbed,
   momentAlert,
@@ -183,12 +184,11 @@ const alertViews = (): Record<string, HighlightView> => ({
   },
 })
 
-/** Second and third most played, as the small icons `/squad` and `/profile` draw. */
-const [bibiAlso, fumuAlso, oddAlso, fumuProfileAlso] = await Promise.all([
+/** Second and third most played, as the small icons `/squad` draws. */
+const [bibiAlso, fumuAlso, oddAlso] = await Promise.all([
   championTags(['Graves', 'Corki']),
   championTags(['Rengar', 'Hecarim']),
   championTags(['Vladimir', 'Azir']),
-  championTags(['Hecarim', 'Rell']),
 ])
 
 const squadTableView = (): { rows: readonly SquadRowView[] } => ({
@@ -202,38 +202,16 @@ const squadTableView = (): { rows: readonly SquadRowView[] } => ({
 const profileView = (): ProfileView => ({
   gameName: 'fumu',
   tagLine: 'aeri',
-  games: 22,
-  wins: 11,
-  losses: 11,
-  avgScore: 5.5,
-  mvps: 4,
-  signatureChamp: { champion: 'Sona', games: 6, avgScore: 6.9 },
-  signatureMinGames: 5,
-  mainRole: 'UTILITY',
-  alsoPlays: fumuProfileAlso,
-  badges: [
-    { label: BADGES.VISION_KING.label, emoji: BADGES.VISION_KING.emoji, count: 7 },
-    { label: 'Frontline', emoji: '🛡', count: 2 },
-    { label: BADGES.FARM_LORD.label, emoji: BADGES.FARM_LORD.emoji, count: 1 },
-    { label: 'In the Fight', emoji: '🤝', count: 1 },
-    { label: 'Objective Control', emoji: '🎯', count: 1 },
-  ],
-  milestones: ['10 ranked games', 'First MVP', 'Won on 5 champions'],
-  ranks: [
-    { queue: 'Ranked Solo/Duo', rank: 'Platinum II', lp: 69, peak: 'Platinum I' },
-    { queue: 'Ranked 5s', rank: 'Gold I', lp: 75 },
-    { queue: 'Ranked Flex', rank: 'Gold II', lp: 22 },
-  ],
-  champions: [
-    { champion: 'Sona', games: 6, wins: 4, losses: 2, kills: 9, deaths: 18, assists: 96, avgScore: 6.9 },
-    { champion: 'Hecarim', games: 5, wins: 2, losses: 3, kills: 31, deaths: 22, assists: 38, avgScore: 5.1 },
-    { champion: 'Rell', games: 4, wins: 2, losses: 2, kills: 3, deaths: 21, assists: 52, avgScore: 5.4 },
-    { champion: 'Lulu', games: 4, wins: 2, losses: 2, kills: 4, deaths: 15, assists: 48, avgScore: 5.2 },
-    { champion: 'Nami', games: 3, wins: 1, losses: 2, kills: 2, deaths: 11, assists: 33, avgScore: 4.8 },
-  ],
-  strengths: [{ area: 'vision', value: 7.3 }, { area: 'utility', value: 6.5 }],
-  strengthGames: 20,
+  title: 'UNTOUCHABLE',
+  champion: 'Riven',
+  quote: 'one more game',
+  rank: 'Platinum IV · 29 LP',
+  collection: MOMENT_KEYS.map((kind) => ({
+    kind, count: { HISTORY: 4, UNTOUCHABLE: 2, EVERYWHERE: 2, LOCKED_IN: 1 }[kind as string] ?? 0,
+  })),
+  quests: nextRungs({ games: 54, mvps: 4, championsWonOn: 11 }),
   opggUrl: opggProfileUrl('fumu', 'aeri'),
+  pictureUrl: null,
 })
 
 /** A real Sona build, drawn as icons when `npm run emoji:sync` has run. */
@@ -450,7 +428,7 @@ for (const [name, view] of Object.entries(alertViews())) {
 await json('squad-report.container', withButton(await squadReportContainer(squad), 'games'))
 await json('session-recap.container', withButton(await sessionRecapContainer(recapView()), 'games'))
 await json('squad-table.container', linked(await squadTableContainer(squadTableView()), 'cards'))
-await json('profile.container', linked(await profileContainer(profileView()), profileView()))
+await json('profile.container', linked(profileContainer(profileView()), profileView()))
 for (const [name, view] of Object.entries(alertViews())) {
   const card = await highlightContainer(view)
   await json(`${name}.container`, view.accent === COLORS.record ? withButton(card, 'records') : card.toJSON())
@@ -499,7 +477,7 @@ if (shouldPost) {
     kind: 'container',
     container: await squadTableContainer(squadTableView()),
   })
-  await post(BOT_TEST_CHANNEL, { kind: 'container', container: await profileContainer(profileView()) })
+  await post(BOT_TEST_CHANNEL, { kind: 'container', container: profileContainer(profileView()) })
   await post(BOT_TEST_CHANNEL, { kind: 'container', container: await rateContainer(rateView()) })
   await post(BOT_TEST_CHANNEL, { kind: 'container', container: duoBoardContainer(duoBoardView()) })
   await post(BOT_TEST_CHANNEL, {

@@ -31,6 +31,7 @@ const {
 const { addBoardButton } = await import('../src/discord/render/boardLinks.ts')
 const { cardEditorContainer } = await import('../src/discord/render/cardEditor.ts')
 const { MOMENT_KEYS } = await import('../src/features/momentRules.ts')
+const { nextRungs } = await import('../src/features/alertRules.ts')
 const { parseStackPageButton, stackPagerRow } = await import(
   '../src/discord/render/stackPager.ts'
 )
@@ -118,7 +119,7 @@ describe('the 40-component budget', () => {
         })),
       }),
       cardEditorContainer({
-        gameName: 'player0', tagLine: 'na1', title: 'THIEF', champion: 'Ahri', quote: 'flow.', titles: MOMENT_KEYS,
+        gameName: 'player0', tagLine: 'na1', title: 'THIEF', champion: 'Ahri', quote: 'one more game', titles: MOMENT_KEYS,
         champions: Array.from({ length: 24 }, (_, n) => `Champion${n}`),
       }),
       await donnieContainer({
@@ -167,23 +168,11 @@ describe('the 40-component budget', () => {
           emoji: '🏅', label: `Award ${n}`, subject: `player${n}`, value: '8.8/10', champion: 'Ahri',
         })),
       }),
-      await profileContainer({
-        gameName: 'player0', tagLine: 'na1', games: 120, wins: 60, losses: 60,
-        avgScore: 6.2, mvps: 14, signatureMinGames: 5,
-        signatureChamp: { champion: 'Ahri', games: 30, avgScore: 7.1 },
-        ranks: [
-          { queue: 'Ranked Solo/Duo', rank: 'Gold II', lp: 44 },
-          { queue: 'Ranked Flex', rank: 'Silver I', lp: 12 },
-          { queue: 'Ranked 5s', rank: 'Bronze III', lp: 80 },
-        ],
-        badges: Array.from({ length: 8 }, (_, n) => ({ emoji: '🎯', label: `Badge ${n}`, count: n })),
-        milestones: ['100 ranked games', '10 MVPs', 'Won on 20 champions'],
-        champions: ['Ahri', 'Sona', 'Lux', 'Ekko', 'Rell'].map((champion) => ({
-          champion, games: 10, wins: 5, losses: 5, kills: 40, deaths: 30, assists: 60, avgScore: 6,
-        })),
-        strengths: [{ area: 'vision', value: 7.1 }, { area: 'utility', value: 6.4 }],
-        strengthGames: 20,
-        opggUrl: 'https://op.gg/lol/summoners/na/player0-na1',
+      profileContainer({
+        gameName: 'player0', tagLine: 'na1', title: 'UNTOUCHABLE', champion: 'Ahri', quote: 'one more game',
+        rank: 'Gold II · 44 LP', collection: MOMENT_KEYS.map((kind) => ({ kind, count: 2 })),
+        quests: nextRungs({ games: 54, mvps: 4, championsWonOn: 11 }),
+        opggUrl: 'https://op.gg/lol/summoners/na/player0-na1', pictureUrl: null,
       }),
       await rateContainer({
         gameName: 'player0', tagLine: 'na1', champion: 'Sona', role: 'UTILITY', win: true,
