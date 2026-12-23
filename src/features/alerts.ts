@@ -11,10 +11,10 @@ import { logger } from '../logger.ts'
 import type { MatchSummary } from '../riot/schemas.ts'
 import { isFreshEnoughToPost, isRankedQueue } from '../matches/squad.ts'
 import type { HighlightView } from '../discord/embeds.ts'
-import { withBoardButton } from '../discord/boardLink.ts'
+import { pageOf, withBoardButton } from '../discord/boardLink.ts'
 import { post } from '../discord/poster.ts'
-import { renderHighlight } from '../discord/render/index.ts'
-import { COLORS } from '../discord/render/tokens.ts'
+import { renderHighlight, renderMoment } from '../discord/render/index.ts'
+import { COLORS, momentPictureUrl } from '../discord/render/tokens.ts'
 import {
   announcesRecord,
   formatRecordValue,
@@ -25,6 +25,8 @@ import {
 import { multiKillHighlights, rankUpHighlights, type Highlight } from './highlights.ts'
 import { checkRecords } from './records.ts'
 import { checkMilestones } from './milestones.ts'
+import { momentLine, type MomentKey } from './momentRules.ts'
+import { checkMoments, countUpTo, firstRecordOf, type EarnedMoment } from './moments.ts'
 import { QUEUE_LABELS, refreshRank, type Promotion } from './rank.ts'
 
 export interface AlertOptions {
@@ -106,17 +108,25 @@ export async function runAlerts(
   for (const [guildId, guildPuuids] of byGuild) {
     const alerts: HighlightView[] = []
 
+    // Written whether or not we post, so the database is right either way.
+    const broken = await checkRecords(guildId, matchId, options)
+    const reached = await checkMilestones(guildId, matchId)
+    // The first game to set a record in a new server beat nobody, so it is not history.
+    const records = firstRecordOf(broken.filter((record) => record.previous !== null))
+    const moments = await checkMoments(guildId, matchId, match, records)
+    // A card already says what it is for, so the same thing is not announced twice.
+    const cardFor = (puuid: string, ...kinds: MomentKey[]): EarnedMoment | undefined =>
+      moments.find((moment) => moment.puuid === puuid && kinds.includes(moment.kind))
+
     const highlights: Highlight[] = [
-      ...(await multiKillHighlights(match, guildPuuids)),
+      ...(await multiKillHighlights(match, guildPuuids)).filter(
+        (highlight) => !cardFor(highlight.puuid, 'PENTAKILL', 'FOUR_DOWN'),
+      ),
       ...(await rankUpHighlights(
         promotions.filter((promotion) => guildPuuids.includes(promotion.puuid)),
       )),
     ]
     alerts.push(...highlights.map(highlightView))
-
-    // Written whether or not we post, so the database is right either way.
-    const broken = await checkRecords(guildId, matchId, options)
-    const reached = await checkMilestones(guildId, matchId)
 
     const names = await prisma.player.findMany({
       where: { puuid: { in: [...guildPuuids] } },
@@ -129,6 +139,8 @@ export async function runAlerts(
     )
 
     for (const record of broken.filter(announcesRecord)) {
+      if (cardFor(record.puuid, 'HISTORY')?.record === record.key) continue
+
       const value = formatRecordValue(record.key, record.value)
       const previous = record.previous === null
         ? ''
@@ -157,11 +169,11 @@ export async function runAlerts(
       })
     }
 
-    if (alerts.length === 0) continue
+    if (alerts.length + moments.length === 0) continue
 
     if (!options.post || !fresh) {
       logger.debug(
-        { matchId, guildId, alerts: alerts.length, fresh },
+        { matchId, guildId, alerts: alerts.length, cards: moments.length, fresh },
         'alerts recorded but not posted',
       )
       continue
@@ -179,12 +191,29 @@ export async function runAlerts(
     const replyTo =
       report?.reportChannelId === guild.reportChannelId ? report.reportMessageId : null
 
+    const page = moments.length > 0 ? await pageOf(guildId) : null
+    for (const moment of moments) {
+      const player = match.info.participants.find((participant) => participant.puuid === moment.puuid)
+      if (!player) continue
+      const drop = await renderMoment({
+        ...moment,
+        ...player,
+        gameName: nameOf.get(moment.puuid) ?? 'Someone',
+        champion: player.championName,
+        line: momentLine(moment),
+        times: await countUpTo(guildId, moment.puuid, moment.kind, moment.number),
+        queueId: match.info.queueId,
+        pictureUrl: page && momentPictureUrl(page.base, moment.id),
+      })
+      await post(guild.reportChannelId, await withBoardButton(guildId, 'binder', drop), { replyTo })
+    }
+
     for (const alert of alerts) {
       const card = await renderHighlight(alert)
       // A new record is a number to beat, and the page is where they all hang.
       const linked = alert.accent === COLORS.record ? await withBoardButton(guildId, 'records', card) : card
       await post(guild.reportChannelId, linked, { replyTo })
     }
-    logger.info({ matchId, guildId, alerts: alerts.length }, 'alerts posted')
+    logger.info({ matchId, guildId, alerts: alerts.length, cards: moments.length }, 'alerts posted')
   }
 }

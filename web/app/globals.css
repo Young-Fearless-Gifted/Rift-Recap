@@ -101,7 +101,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .band-cards { --paper: var(--white); padding-top: 1.5rem; }
 .band-records, .band-games { --paper: var(--black); --ink: var(--white); --quiet: #b4b4be; }
 .band-week { --paper: var(--cyan); --quiet: var(--black); }
-.band-duos { --paper: var(--crimson); --ink: var(--white); --quiet: #f3cdd3; }
+.band-duos, .band-binder { --paper: var(--crimson); --ink: var(--white); --quiet: #f3cdd3; }
 
 /* player cards */
 .deck { display: flex; flex-wrap: wrap; justify-content: center; gap: 2.25rem 2rem; }
@@ -161,6 +161,38 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .rung progress::-webkit-progress-bar { background: var(--white); }
 .rung progress::-webkit-progress-value { background: var(--cyan); }
 .rung progress::-moz-progress-bar { background: var(--cyan); }
+
+/* What someone chose for their own card, and the name of a moment card. */
+.ribbon {
+  position: relative; margin: -1.15rem .45rem 0; padding: .25rem .4rem .35rem; border: 2px solid var(--black); border-radius: var(--wobble);
+  color: var(--black); font: 400 .95rem/1.1 var(--display), sans-serif; text-align: center; text-transform: uppercase;
+}
+.front .ribbon + h3 { margin-top: .45rem; }
+.quote { margin-top: .3rem; padding-inline: .3rem; font-weight: 500; font-style: italic; overflow-wrap: anywhere; }
+
+/* the binder */
+.owners { display: flex; flex-wrap: wrap; gap: .5rem; margin-bottom: 1.75rem; }
+.owners button { padding: .2rem .85rem .3rem; border: 2px solid currentColor; border-radius: var(--wobble); background: none; font-weight: 500; }
+.owners button[aria-pressed='true'] { background: var(--yellow); border-color: var(--yellow); color: var(--black); font-weight: 700; }
+.binder { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(11rem, 44%), 1fr)); gap: 1.75rem 1.1rem; }
+.moment {
+  position: relative; display: flex; flex-direction: column; padding: .5rem .5rem .7rem; border: 3px solid var(--black); border-radius: 14px;
+  background: var(--white); color: var(--black); --quiet: var(--grey); font-size: .9375rem; line-height: 1.3; transition: translate .2s, rotate .2s;
+}
+.moment:nth-child(3n + 1) { rotate: -.8deg; }
+.moment:nth-child(3n) { rotate: .9deg; }
+.moment:hover { rotate: 0deg; translate: 0 -4px; }
+.moment:hover .foil { opacity: .75; }
+.moment p { padding-inline: .3rem; overflow-wrap: anywhere; }
+.moment .quiet { margin-top: .1rem; font-size: .8125rem; }
+.moment .ribbon { margin: -1.05rem .1rem .45rem; padding-inline: .15rem; font-size: .7rem; }
+.moment .art { flex: none; aspect-ratio: 1 / 1.05; border-radius: 8px; }
+.moment.gold { background: linear-gradient(160deg, #fff7a8, var(--white) 45%, #ffe34d); }
+.number-tag { position: absolute; top: .4rem; right: .4rem; padding: 0 .45rem; border-radius: 5px; background: var(--black); color: var(--white); font-size: .75rem; font-weight: 700; }
+.times { position: absolute; z-index: 1; top: -.7rem; left: -.7rem; display: grid; place-items: center; width: 2.4rem; height: 2.4rem; border: 2px solid var(--black); border-radius: 50%; background: var(--yellow); font-weight: 700; rotate: -8deg; }
+.moment.gap { justify-content: center; gap: .3rem; min-height: 12rem; border: 2px dashed #d9a3aa; background: none; color: var(--white); text-align: center; }
+.moment.gap h3 { font: 400 .9375rem/1.1 var(--display), sans-serif; text-transform: uppercase; }
+.binder + .button { margin-top: 2rem; }
 
 /* records */
 .wall { display: grid; grid-template-columns: repeat(12, 1fr); gap: .9rem; }

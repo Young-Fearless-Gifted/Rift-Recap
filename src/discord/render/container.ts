@@ -64,6 +64,7 @@ import {
   profilePoolLines,
   profileRankLine,
   profileStrengthLine,
+  profileStyleLines,
   rateScoringLines,
   rateStats,
   sessionLinksLine,
@@ -360,7 +361,7 @@ export async function profileContainer(view: ProfileView): Promise<ContainerBuil
   const container = new ContainerBuilder()
     .setAccentColor(COLORS.gold)
     .addTextDisplayComponents(
-      text(`## ${view.gameName}#${view.tagLine}`),
+      text([`## ${view.gameName}#${view.tagLine}`, ...profileStyleLines(view)].join('\n')),
       text(
         `-# ${view.games} tracked game${view.games === 1 ? '' : 's'} · ` +
           `${winLoss(view.wins, view.losses)} · ${winRate(view.wins, view.losses)}` +
@@ -818,7 +819,7 @@ export async function donnieContainer(view: DonnieView): Promise<ContainerBuilde
 export async function highlightContainer(view: HighlightView): Promise<ContainerBuilder> {
   const container = new ContainerBuilder()
     .setAccentColor(view.accent ?? COLORS.gold)
-    .addTextDisplayComponents(text(`## ${view.emoji} ${view.heading}`))
+    .addTextDisplayComponents(text(`## ${[view.emoji, view.heading].filter(Boolean).join(' ')}`))
 
   const detail = text(view.detail)
 

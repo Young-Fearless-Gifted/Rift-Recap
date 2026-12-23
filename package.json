@@ -26,6 +26,7 @@
     "backup:restore": "tsx --env-file-if-exists=.env scripts/backup.ts restore",
     "preview": "tsx --env-file=.env scripts/preview.ts",
     "milestones:backfill": "tsx --env-file=.env scripts/backfillMilestones.ts",
+    "moments:backfill": "tsx --env-file=.env scripts/backfillMoments.ts",
     "roles:baselines": "tsx --env-file=.env scripts/roleBaselines.ts",
     "emoji:sync": "tsx --env-file-if-exists=.env scripts/syncEmoji.ts"
   },

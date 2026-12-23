@@ -1,4 +1,5 @@
 import type { ChatInputCommandInteraction, RESTPostAPIApplicationCommandsJSONBody } from 'discord.js'
+import { card } from './card.ts'
 import { donnie } from './donnie.ts'
 import { duo } from './duo.ts'
 import { leaderboard } from './leaderboard.ts'
@@ -35,6 +36,7 @@ export const commands: readonly Command[] = [
   leaderboard,
   spotlight,
   recap,
+  card,
   donnie,
   webpage,
 ]

@@ -116,6 +116,10 @@ export const matchSummary = z.object({
         totalDamageShieldedOnTeammates: optionalStat,
         timeCCingOthers: optionalStat,
 
+        /** For moment cards. Riot reshuffles `challenges`, so a missing one costs a card, not the game. */
+        objectivesStolen: optionalStat,
+        challenges: z.object({ soloKills: optionalStat }).optional().catch(undefined),
+
         dragonKills: z.number(),
         baronKills: z.number(),
         turretTakedowns: z.number(),

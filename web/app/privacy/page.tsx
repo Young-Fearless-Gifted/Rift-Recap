@@ -13,12 +13,13 @@ export default function Privacy() {
         <li>Your Discord user ID and the ID of each server you linked in.</li>
         <li>Your Riot ID, Riot’s account identifier for it, and your ranked tier over time.</li>
         <li>Your finished ranked games from shortly before you linked onward, normal games you played on the same team as another linked player, and the scores, badges, records and milestones worked out from them.</li>
+        <li>What you choose with <code>/card</code>: a title, a champion and a quote.</li>
         <li>For each server: its ID, its name if the web page is used, the channel chosen for reports, and which reports were posted.</li>
       </ul>
       <p>Riot’s record of a game includes all ten players. The other players’ stats are kept with the game and used only to compare performances. They are never named or shown.</p>
       <p>The bot does not read your messages, and this site sets no cookies and runs no analytics. Champion pictures load from Riot’s image servers, which see your IP address as any website does.</p>
       <h2>Who can see it</h2>
-      <p>Members of the servers where you linked, through the bot’s posts and commands. If someone who manages the server turns on its web page, the bot’s messages there link to it, and anyone who has that private link can see the same information. It is not sold or shared with anyone else. The database is hosted by Supabase.</p>
+      <p>Members of the servers where you linked, through the bot’s posts and commands. If someone who manages the server turns on its web page, the bot’s messages there link to it, and anyone who has that private link can see the same information. A moment card posted in the channel is a picture at a random address, which works for anyone who has it. It is not sold or shared with anyone else. The database is hosted by Supabase.</p>
       <h2>Stopping and deleting</h2>
       <p><code>/unlink</code> stops new games from being tracked in that server and takes you off its web page. Games already stored are kept until you ask for them to be deleted, and can stay in private backups for about 30 days after that. To ask, open an issue on <a href="https://github.com/Young-Fearless-Gifted/Rift-Recap/issues">GitHub</a> or message whoever runs the bot in your server.</p>
       <h2>Changes</h2>

@@ -19,6 +19,7 @@ export const BACKUP_TABLES = [
   'rank_snapshots',
   'records',
   'milestones',
+  'moments',
   'sessions',
   'session_matches',
 ] as const
@@ -46,6 +47,9 @@ export async function takeBackup(client: Client): Promise<string> {
     const lines: string[] = []
     const rows: Record<string, number> = {}
     for (const table of BACKUP_TABLES) {
+      // The code can be a migration ahead of the database. That must not cost a day's backup.
+      const { rows: found } = await client.query('SELECT to_regclass($1) AS oid', [`public."${table}"`])
+      if (found[0]?.oid === null) continue
       const result = await client.query(`SELECT row_to_json(t)::text AS line FROM "${table}" t`)
       rows[table] = result.rows.length
       for (const { line } of result.rows as { line: string }[]) lines.push(`${table}\t${line}`)
@@ -74,7 +78,8 @@ export function readBackup(text: string): { header: BackupHeader; rows: Readonly
     rows.get(line.slice(0, tab))?.push(line.slice(tab + 1))
   }
   for (const table of BACKUP_TABLES) {
-    const [found, expected] = [rows.get(table)?.length ?? 0, header.rows[table]]
+    // A backup from before a table existed has nothing for it, which is not damage.
+    const [found, expected] = [rows.get(table)?.length ?? 0, header.rows[table] ?? 0]
     if (found !== expected) throw new Error(`The backup is damaged: ${found} of ${expected} rows in ${table}.`)
   }
   return { header, rows }

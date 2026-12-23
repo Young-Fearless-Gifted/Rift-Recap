@@ -19,6 +19,7 @@ import { prisma } from '../db.ts'
 import { logger } from '../logger.ts'
 import { runAlerts } from '../features/alerts.ts'
 import { checkMilestones } from '../features/milestones.ts'
+import { checkMoments, recordsHeldBy } from '../features/moments.ts'
 import { checkRecords } from '../features/records.ts'
 import { refreshRank } from '../features/rank.ts'
 import { matchSummary } from '../riot/schemas.ts'
@@ -33,6 +34,8 @@ export interface BackfillResult {
   readonly scored: number
   readonly records: number
   readonly milestones: number
+  /** Moment cards in their binder. */
+  readonly cards: number
   readonly rankFound: boolean
 }
 
@@ -90,9 +93,18 @@ export async function backfillPlayer(guildId: string, puuid: string): Promise<Ba
     milestones += (await checkMilestones(guildId, matchId)).length
   }
 
+  // 4. Their cards, once every record is settled: which old game made history
+  //    is only known at the end.
+  for (const { matchId } of appearances) {
+    const row = await prisma.match.findUnique({ where: { matchId }, select: { raw: true } })
+    const parsed = row ? matchSummary.safeParse(row.raw) : null
+    if (parsed?.success) await checkMoments(guildId, matchId, parsed.data, await recordsHeldBy(guildId, matchId))
+  }
+  const cards = await prisma.moment.count({ where: { guildId, puuid } })
+
   logger.info(
     { guildId, puuid, stored, scored, records, milestones, rankFound },
     'player backfilled on link',
   )
-  return { stored, scored, records, milestones, rankFound }
+  return { stored, scored, records, milestones, cards, rankFound }
 }

@@ -19,7 +19,7 @@ import {
 } from './render/boardLinks.ts'
 
 /** This server's page, or null when it is off. A link is an extra, so it never throws. */
-async function pageOf(guildId: string): Promise<BoardPage | null> {
+export async function pageOf(guildId: string): Promise<BoardPage | null> {
   const base = env.WEB_BASE_URL
   if (!base) return null
 

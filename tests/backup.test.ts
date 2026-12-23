@@ -38,6 +38,13 @@ describe('a backup', () => {
     expect(readBackup(backup({ matches: 1 }, `matches\t${row}`)).rows.get('matches')).toEqual([row])
   })
 
+  it('still opens when it is older than a table', () => {
+    const [header = '', ...lines] = backup({}).split('\n')
+    const older = JSON.parse(header) as { rows: Record<string, number> }
+    delete older.rows['moments']
+    expect(readBackup([JSON.stringify(older), ...lines].join('\n')).rows.get('moments')).toEqual([])
+  })
+
   it('is refused when it is cut short or is something else', () => {
     expect(() => readBackup(backup({ matches: 2 }, 'matches\t{}'))).toThrow('damaged')
     expect(() => readBackup('{"hello":1}')).toThrow('not a Rift Recap backup')

@@ -1,9 +1,10 @@
-import { EmbedBuilder } from 'discord.js'
+import { EmbedBuilder, escapeMarkdown } from 'discord.js'
 import { BADGES, MVP, type BadgeKey } from '../matches/badges.ts'
 import { RANKED_QUEUE_IDS } from '../matches/squad.ts'
 import type { ScoreBreakdown } from '../matches/scoreLeague.ts'
 import type { WeeklySquadLeader } from '../features/duoRules.ts'
 import type { RoadToGold } from '../features/goldRules.ts'
+import { MOMENTS, type MomentKey } from '../features/momentRules.ts'
 import { AREA_LABELS, type Area, type PoolEntry } from '../features/profileRules.ts'
 import {
   COLORS,
@@ -548,7 +549,7 @@ export interface HighlightView {
 /** A single celebratory moment, posted on its own right after the game. */
 export function highlightAlert(view: HighlightView): EmbedBuilder {
   return new EmbedBuilder()
-    .setTitle(`${view.emoji} ${view.heading}`)
+    .setTitle([view.emoji, view.heading].filter(Boolean).join(' '))
     .setDescription(view.detail)
     .setColor(view.accent ?? 0xfbbf24)
 }
@@ -584,6 +585,55 @@ export function recordsEmbed(view: RecordsView): EmbedBuilder {
       })),
     )
     .setFooter({ text: 'Current holders · performance scores are per game' })
+}
+
+/** What `/card` offers and what is chosen now. */
+export interface CardEditorView {
+  readonly gameName: string
+  readonly tagLine: string
+  readonly title: MomentKey | null
+  readonly champion: string | null
+  readonly quote: string | null
+  readonly titles: readonly MomentKey[]
+  readonly champions: readonly string[]
+}
+
+/** A moment card on its way to the channel. */
+export interface MomentView {
+  readonly gameName: string
+  readonly champion: string
+  readonly kind: MomentKey
+  /** "8 solo kills" */
+  readonly line: string
+  readonly number: number
+  /** Which one of this kind it is for them: 2 on a second Thief. */
+  readonly times: number
+  readonly kills: number
+  readonly deaths: number
+  readonly assists: number
+  readonly queueId: number
+  /** Where the site draws the card. Null when it cannot, and the words go on their own. */
+  readonly pictureUrl: string | null
+}
+
+const ORDINALS = new Intl.PluralRules('en', { type: 'ordinal' })
+const ORDINAL_ENDINGS: Partial<Record<Intl.LDMLPluralRule, string>> = { one: 'st', two: 'nd', few: 'rd' }
+const ordinal = (n: number): string => `${n}${ORDINAL_ENDINGS[ORDINALS.select(n)] ?? 'th'}`
+
+/** The card in words, for the picture's description and for when there is no picture. */
+export function momentAlert(view: MomentView): HighlightView {
+  const { title, color } = MOMENTS[view.kind]
+  const champion = view.champion === 'MonkeyKing' ? 'Wukong' : view.champion
+  return {
+    emoji: '',
+    heading: title.toUpperCase(),
+    detail:
+      `**${view.gameName}** · ${view.line}\n` +
+      `${champion} · **${kda(view.kills, view.deaths, view.assists)}** · ${queueName(view.queueId)}\n` +
+      `-# Card No. ${view.number}${view.times > 1 ? ` · their ${ordinal(view.times)} ${title}` : ''}`,
+    accent: Number.parseInt(color.slice(1), 16),
+    champion: view.champion,
+  }
 }
 
 export interface DonnieView {
@@ -703,6 +753,9 @@ const MILESTONE_DISPLAY_LIMIT = 6
 export interface ProfileView {
   readonly gameName: string
   readonly tagLine: string
+  /** What they chose with `/card`: a title they earned, and their own words. */
+  readonly title?: string | null
+  readonly quote?: string | null
   readonly games: number
   readonly wins: number
   readonly losses: number
@@ -776,6 +829,14 @@ export function profileBadgeLines(view: ProfileView): string[] {
     .map((badge) => `${badge.emoji} ${badge.label} ×${badge.count}`)
 }
 
+/** Their chosen title and quote, under the name on `/profile`. */
+export function profileStyleLines(view: ProfileView): string[] {
+  return [
+    ...(view.title ? [`**${view.title}**`] : []),
+    ...(view.quote ? [`> *“${escapeMarkdown(view.quote)}”*`] : []),
+  ]
+}
+
 export function profileEmbed(view: ProfileView): EmbedBuilder {
 
   const badges =
@@ -787,6 +848,7 @@ export function profileEmbed(view: ProfileView): EmbedBuilder {
     .setTitle(`${view.gameName}#${view.tagLine}`)
     .setDescription(
       [
+        ...profileStyleLines(view),
         `${view.games} tracked game${view.games === 1 ? '' : 's'} · ${view.wins}W ${view.losses}L` +
           (roleLabel(view.mainRole) ? ` · Main role ${roleLabel(view.mainRole)}` : ''),
         `**Signature champ**\n${signatureChampLine(view)}` +

@@ -23,12 +23,15 @@ import {
   squadAppearances,
   weeklySquadLeaders,
 } from '../../src/features/duo.ts'
+import { MOMENTS, MOMENT_KEYS, isGold, momentLine } from '../../src/features/momentRules.ts'
+import { PLAIN_CARD, cardStyles, countUpTo } from '../../src/features/moments.ts'
 import { currentRecords } from '../../src/features/records.ts'
 import { cardDetailsOf, seasonStats, weeklySpotlight } from '../../src/features/season.ts'
 import {
   SQUAD_LEADER_LABELS,
   discordUrl,
   gameContribution,
+  kda,
   opggProfileUrl,
   playerAnchor,
   queueName,
@@ -38,6 +41,22 @@ import {
 } from '../../src/discord/render/tokens.ts'
 import { BADGES, type BadgeKey } from '../../src/matches/badges.ts'
 import { isRankedQueue } from '../../src/matches/squad.ts'
+
+export interface MomentCard {
+  readonly id: string
+  readonly number: number
+  readonly title: string
+  readonly color: string
+  readonly gold: boolean
+  /** "8 solo kills" */
+  readonly line: string
+  readonly player: string
+  readonly champion: string
+  readonly detail: string
+  readonly playedAt: string
+  /** Which one of this kind it is for them: 2 on a second Thief. */
+  readonly times: number
+}
 
 /** Dates are ISO strings; the page shows them on the reader's calendar. */
 export interface Board {
@@ -62,6 +81,9 @@ export interface Board {
     readonly champion: string | null
     readonly playedAt: string | null
   }[]
+  /** Moment cards, newest first, then the kinds nobody here has earned yet. */
+  readonly moments: readonly MomentCard[]
+  readonly unearned: readonly { readonly title: string; readonly how: string }[]
   /** Every record there is. One that nobody holds yet has no player. */
   readonly records: readonly {
     readonly label: string
@@ -77,7 +99,10 @@ export interface Board {
     readonly anchor: string
     readonly name: string
     readonly tag: string
+    /** The one they chose for their card, or the one they play most. */
     readonly champion: string | null
+    readonly title: { readonly label: string; readonly color: string } | null
+    readonly quote: string | null
     readonly role: string | null
     readonly rank: string | null
     readonly games: number
@@ -128,13 +153,70 @@ export async function boardForToken(token: string): Promise<Board | null> {
   return guild ? boardFor(guild) : null
 }
 
+/** Moment cards of players still linked in the server, newest first. */
+async function momentCards(where: { readonly guildId: string } | { readonly id: string }): Promise<MomentCard[]> {
+  const rows = await prisma.moment.findMany({
+    where,
+    orderBy: { number: 'asc' },
+    select: {
+      id: true, number: true, kind: true, value: true, record: true, puuid: true, guildId: true,
+      player: { select: { gameName: true, memberships: { select: { guildId: true } } } },
+      match: { select: { queueId: true, startedAt: true, performances: { select: {
+        puuid: true, champion: true, kills: true, deaths: true, assists: true,
+      } } } },
+    },
+  })
+
+  const counts = new Map<string, number>()
+  const cards = rows.flatMap((row): MomentCard[] => {
+    const game = row.match.performances.find((performance) => performance.puuid === row.puuid)
+    const linked = row.player.memberships.some((membership) => membership.guildId === row.guildId)
+    if (!game || !linked) return []
+    const key = `${row.puuid}|${row.kind}`
+    counts.set(key, (counts.get(key) ?? 0) + 1)
+    return [{
+      id: row.id,
+      number: row.number,
+      title: MOMENTS[row.kind].title,
+      color: MOMENTS[row.kind].color,
+      gold: isGold(row.kind),
+      line: momentLine(row),
+      player: row.player.gameName,
+      champion: game.champion,
+      detail: `${kda(game.kills, game.deaths, game.assists)} · ${queueName(row.match.queueId)}`,
+      playedAt: row.match.startedAt.toISOString(),
+      times: counts.get(key) ?? 1,
+    }]
+  })
+  return cards.reverse()
+}
+
+const CARD_ID = /^[\da-f]{8}(-[\da-f]{4}){3}-[\da-f]{12}$/
+
+/** One card for its picture, with its owner's quote. Null once the page is off or they have left. */
+export async function momentById(id: string): Promise<(MomentCard & { readonly quote: string | null }) | null> {
+  if (!CARD_ID.test(id)) return null
+  const moment = await prisma.moment.findUnique({
+    where: { id },
+    select: { guildId: true, puuid: true, kind: true, number: true, guild: { select: { webToken: true } } },
+  })
+  if (!moment?.guild.webToken) return null
+  const { guildId, puuid, kind, number } = moment
+  const [[card], styles, times] = await Promise.all([
+    momentCards({ id }),
+    cardStyles(guildId, puuid),
+    countUpTo(guildId, puuid, kind, number),
+  ])
+  return card ? { ...card, times, quote: styles.get(puuid)?.quote ?? null } : null
+}
+
 export async function boardFor(guild: {
   readonly id: string
   readonly name: string | null
   readonly reportChannelId: string | null
 }): Promise<Board> {
   const guildId = guild.id
-  const [members, leaders, spotlight, held, season, details, appearances] = await Promise.all([
+  const [members, leaders, spotlight, held, season, details, appearances, styles, earned] = await Promise.all([
     prisma.guildMember.findMany({
       where: { guildId },
       select: { player: { select: { puuid: true, gameName: true, tagLine: true } } },
@@ -145,6 +227,8 @@ export async function boardFor(guild: {
     seasonStats(guildId),
     cardDetailsOf(guildId),
     squadAppearances(guildId, undefined, 'all'),
+    cardStyles(guildId),
+    momentCards({ guildId }),
   ])
   const playerOf = new Map(members.map(({ player }) => [player.puuid, player]))
   const nameOf = (puuid: string): string => playerOf.get(puuid)?.gameName ?? 'Unknown'
@@ -180,6 +264,10 @@ export async function boardFor(guild: {
       champion: leader.match?.champion ?? leader.champion ?? null,
       playedAt: leader.match?.startedAt?.toISOString() ?? null,
     })),
+    moments: earned,
+    unearned: MOMENT_KEYS.filter((kind) => !earned.some((card) => card.title === MOMENTS[kind].title)).map(
+      (kind) => ({ title: MOMENTS[kind].title, how: MOMENTS[kind].how }),
+    ),
     records: RECORD_ORDER.map((key) => {
       const record = recordOf.get(key)
       const career = CAREER_RECORDS.includes(key)
@@ -201,11 +289,14 @@ export async function boardFor(guild: {
       .map((row) => {
         const tag = playerOf.get(row.puuid)?.tagLine ?? ''
         const more = details.get(row.puuid)
+        const style = styles.get(row.puuid) ?? PLAIN_CARD
         return {
           anchor: playerAnchor(row.gameName, tag),
           name: row.gameName,
           tag,
-          champion: row.topChampion,
+          champion: style.champion ?? row.topChampion,
+          title: style.title && { label: MOMENTS[style.title].title, color: MOMENTS[style.title].color },
+          quote: style.quote,
           role: roleLabel(row.mainRole),
           rank: row.soloRank,
           games: row.games,

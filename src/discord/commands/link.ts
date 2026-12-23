@@ -108,11 +108,15 @@ export const link: Command = {
       parts.push(`**${caught.milestones}** milestone${caught.milestones === 1 ? '' : 's'} backdated`)
     }
 
+    if (caught.cards > 0) {
+      parts.push(`**${caught.cards}** moment card${caught.cards === 1 ? '' : 's'} in your binder`)
+    }
+
     const reply =
       `Linked to **${account.gameName}#${account.tagLine}**.\n` +
       `${parts.join(' · ')}.\n` +
       '-# Nothing was posted to the channel — history stays quiet. ' +
-      'Try `/profile` or `/records`.\n' +
+      'Try `/profile`, or make your card yours with `/card`.\n' +
       `-# ${RIOT_DISCLAIMER}`
     // They have a card of their own on the page once there is a game to put on it.
     await interaction.editReply(

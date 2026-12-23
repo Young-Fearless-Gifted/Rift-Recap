@@ -29,6 +29,8 @@ const {
   rateContainer,
 } = await import('../src/discord/render/container.ts')
 const { addBoardButton } = await import('../src/discord/render/boardLinks.ts')
+const { cardEditorContainer } = await import('../src/discord/render/cardEditor.ts')
+const { MOMENT_KEYS } = await import('../src/features/momentRules.ts')
 const { parseStackPageButton, stackPagerRow } = await import(
   '../src/discord/render/stackPager.ts'
 )
@@ -114,6 +116,10 @@ describe('the 40-component budget', () => {
         rows: Array.from({ length: 10 }, (_, n) => ({
           label: `Record ${n}`, gameName: `player${n}`, value: '123', setAt: new Date(),
         })),
+      }),
+      cardEditorContainer({
+        gameName: 'player0', tagLine: 'na1', title: 'THIEF', champion: 'Ahri', quote: 'flow.', titles: MOMENT_KEYS,
+        champions: Array.from({ length: 24 }, (_, n) => `Champion${n}`),
       }),
       await donnieContainer({
         gameName: 'player0', tagLine: 'na1',

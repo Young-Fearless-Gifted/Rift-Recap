@@ -144,6 +144,11 @@ The bot and the page point at each other. While a server's page is on, every com
 ends with a small link to the matching part of it: `/profile` opens that player's card,
 `/records` opens the records. Squad reports, recaps, weekly awards and new-record alerts
 carry a button instead.
+
+A game with something special in it earns a moment card. The bot drops it in the channel and
+the page keeps them all in the binder. `/card` puts an earned title, a champion and a quote
+on a player's own card.
+
 The page links back to those reports in Discord and shows the command behind each section.
 
 It is live at <https://rift-recap-gray.vercel.app>, as the Vercel project `rift-recap` with
@@ -188,6 +193,7 @@ has what is needed to change that.
 | `npm run db:studio` | Browse the database |
 | `npm run commands:register` | Push slash command definitions to Discord |
 | `npm run rescore` | Recompute every performance score after a formula change |
+| `npm run moments:backfill` | Hand out the cards old games earned, posting nothing |
 | `npm run backup` | Save the whole database to `~/Rift-Recap-Backups`, keeping the newest 30 |
 | `npm run backup:restore -- <file>` | Put a backup into the empty, migrated database in `RESTORE_DATABASE_URL` |
 

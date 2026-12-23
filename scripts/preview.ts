@@ -24,6 +24,7 @@ import { RECORD_LABELS } from '../src/features/alertRules.ts'
 import { roadToGold } from '../src/features/goldRules.ts'
 import {
   donnieEmbed,
+  momentAlert,
   highlightAlert,
   profileEmbed,
   duoDetailEmbed,
@@ -34,7 +35,9 @@ import {
   squadReport,
   squadTableEmbed,
   weeklyAwardsEmbed,
+  type CardEditorView,
   type DonnieView,
+  type MomentView,
   type DuoBoardView,
   type DuoDetailView,
   type HighlightView,
@@ -65,6 +68,7 @@ import {
   stackContainer,
   weeklyAwardsContainer,
 } from '../src/discord/render/container.ts'
+import { cardEditorContainer, momentContainer } from '../src/discord/render/cardEditor.ts'
 import { addBoardButton, addBoardLine, type BoardTarget } from '../src/discord/render/boardLinks.ts'
 import { COLORS, opggProfileUrl } from '../src/discord/render/tokens.ts'
 import { describeBuild } from '../src/discord/render/build.ts'
@@ -373,6 +377,15 @@ const leaderboardView = (): LeaderboardView => ({
   ],
 })
 
+const momentView = (): MomentView => ({
+  gameName: 'Sample Bot', champion: 'Vayne', kind: 'UNTOUCHABLE', line: 'Won without dying', number: 29, times: 2,
+  kills: 11, deaths: 0, assists: 7, queueId: 420, pictureUrl: 'https://rift-recap.example/card/sample',
+})
+const cardEditorView = (): CardEditorView => ({
+  gameName: 'Sample Bot', tagLine: 'DEMO', title: 'MENACE', champion: 'Yasuo', quote: 'mid gap',
+  titles: ['UNTOUCHABLE', 'MENACE'], champions: ['Yasuo', 'Ashe', 'Malzahar'],
+})
+
 const donnieChampions = ['Ashe', 'Ashe', 'Yasuo', 'Malzahar', 'Yasuo'] as const
 const donnieTags = await championTags(donnieChampions)
 const donnieView = (): DonnieView => ({
@@ -453,6 +466,9 @@ const leaderboard = await leaderboardContainer(leaderboardView())
 await json('leaderboard.container', linked(await leaderboardContainer(leaderboardView()), 'week'))
 await json('spotlight.container', linked(spotlightContainer(spotlight, spotlightPortrait), 'week'))
 await json('records.container', linked(recordsContainer(recordsView()), 'records'))
+await json('moment.container', withButton(momentContainer(momentView(), 'https://rift-recap.example/card/sample'), 'binder'))
+await json('moment.embed', highlightAlert(momentAlert(momentView())).toJSON())
+await json('card.container', linked(cardEditorContainer(cardEditorView()), cardEditorView()))
 await json('donnie.container', linked(await donnieContainer(donnieView()), donnieView()))
 await json('donnie.embed', donnieEmbed(donnieView()).toJSON())
 await json('squad-table.embed', squadTableEmbed(squadTableView()).toJSON())

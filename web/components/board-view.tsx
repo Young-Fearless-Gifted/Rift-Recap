@@ -2,6 +2,7 @@ import type { ReactNode } from 'react'
 import type { Board } from '../lib/board.ts'
 import { championName, loadingUrl, portraitUrl, splashUrl, tileUrl } from '../lib/ddragon.ts'
 import { AwardsClock } from './awards-clock.tsx'
+import { Binder } from './binder.tsx'
 import { Command } from './command.tsx'
 import { Day } from './day.tsx'
 import { PlayerCard } from './player-card.tsx'
@@ -67,6 +68,7 @@ function CardFront({ player }: { player: Player }) {
         {player.champion && <img src={loadingUrl(player.champion)} alt={championName(player.champion)} loading="lazy" />}
         <span className="foil" aria-hidden />
       </div>
+      {player.title && <p className="ribbon" style={{ background: player.title.color }}>{player.title.label}</p>}
       {player.role && <span className={`role role-${player.role.toLowerCase()}`}>{player.role}</span>}
       {player.records.length > 0 && (
         <span className="star">
@@ -76,6 +78,7 @@ function CardFront({ player }: { player: Player }) {
       )}
       <h3>{player.name}</h3>
       <p className="quiet">#{player.tag}{player.rank && ` · ${player.rank}`}</p>
+      {player.quote && <p className="quote">“{player.quote}”</p>}
       <dl className="stats">
         {stats.map((stat) => <div key={stat.label}><dt>{stat.label}</dt><dd>{stat.value}</dd></div>)}
       </dl>
@@ -153,7 +156,7 @@ function DuoPair({ duo }: { duo: Board['duos'][number] }) {
 }
 
 export function BoardView({ board, patch }: { board: Board; patch: string }) {
-  const { spotlight, leaders, records, players, duos, games } = board
+  const { spotlight, leaders, records, players, duos, games, moments, unearned } = board
   const singles = records.filter((record) => !record.career)
   const totals = records.filter((record) => record.career)
 
@@ -179,6 +182,15 @@ export function BoardView({ board, patch }: { board: Board; patch: string }) {
             />
           ))}
         </ul>
+      </Band>
+
+      <Band
+        id="binder"
+        title="The binder"
+        command="/card"
+        note="Do something special in a game and it becomes a card. Titles you’ve earned can go on your own."
+      >
+        <Binder cards={moments} unearned={unearned} />
       </Band>
 
       <Band

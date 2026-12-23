@@ -182,11 +182,14 @@ export const discordUrl = (guildId: string, channelId: string, messageId?: strin
   ['https://discord.com/channels', guildId, channelId, messageId].filter(Boolean).join('/')
 
 /** The parts of a server's web page a card can open at. They are its element ids. */
-export type BoardSection = 'cards' | 'records' | 'week' | 'duos' | 'games'
+export type BoardSection = 'cards' | 'binder' | 'records' | 'week' | 'duos' | 'games'
 
 /** One player's card on that page. The bot links to it and the page answers to it. */
 export const playerAnchor = (gameName: string, tagLine: string): string =>
   `card-${gameName}-${tagLine}`.toLowerCase().replace(/\s+/g, '-')
+
+/** The picture of one moment card, drawn by the site. It does not give the private page away. */
+export const momentPictureUrl = (base: string, id: string): string => new URL(`/card/${id}`, base).toString()
 
 /** A server's private page, opened at one part of it. */
 export function boardPageUrl(base: string, webToken: string, anchor?: string): string {

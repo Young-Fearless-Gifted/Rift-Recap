@@ -13,6 +13,7 @@ const LINES = [
   'I wait for your ranked game to end, then I tell the whole channel who did what.',
   'Two or more of you in one game? That gets a report.',
   'Break a server record and I’ll announce it. Then everyone has a number to beat.',
+  'Do something special and I’ll turn it into a card.',
   'I never call out a bad game. I only do hype.',
 ]
 

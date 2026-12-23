@@ -13,6 +13,7 @@ import { boardPageUrl, playerAnchor, type BoardSection } from './tokens.ts'
 
 const LABELS: Record<BoardSection, string> = {
   cards: 'See the player cards',
+  binder: 'See the binder',
   records: 'See the records to beat',
   week: 'See this week’s board',
   duos: 'See the duos',

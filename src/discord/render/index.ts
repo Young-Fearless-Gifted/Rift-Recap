@@ -12,6 +12,7 @@ import { stackPagerRow } from './stackPager.ts'
 import { logger } from '../../logger.ts'
 import type { Post } from '../poster.ts'
 import {
+  momentAlert,
   donnieEmbed,
   duoBoardEmbed,
   duoDetailEmbed,
@@ -26,7 +27,9 @@ import {
   squadTableEmbed,
   stackEmbed,
   weeklyAwardsEmbed,
+  type CardEditorView,
   type DonnieView,
+  type MomentView,
   type DuoBoardView,
   type DuoDetailView,
   type HighlightView,
@@ -58,6 +61,7 @@ import {
   weeklyAwardsContainer,
   opggRow,
 } from './container.ts'
+import { cardEditorContainer, momentContainer } from './cardEditor.ts'
 import { championIconUrl } from './champions.ts'
 
 const embedPost = (embed: ReturnType<typeof squadReport>): Post => ({ kind: 'embed', embed })
@@ -239,6 +243,33 @@ function sync(
   if (env.REPORT_STYLE === 'embed') return Promise.resolve(fallback())
 
   return orEmbed(surface, async () => ({ kind: 'container', container: container() }), fallback)
+}
+
+/** The `/card` menu. An embed cannot hold menus as well, so there is no simpler version of it. */
+export const renderCardEditor = async (view: CardEditorView): Promise<Post> => ({
+  kind: 'container',
+  container: cardEditorContainer(view),
+})
+
+/** A card landing in the channel: the picture when the site can draw it, the words when it cannot. */
+export async function renderMoment(view: MomentView): Promise<Post> {
+  const { pictureUrl } = view
+  const inWords = (): Promise<Post> => renderHighlight(momentAlert(view))
+  if (!pictureUrl || env.REPORT_STYLE === 'embed' || !(await isPicture(pictureUrl))) return inWords()
+  return { kind: 'container', container: momentContainer(view, pictureUrl) }
+}
+
+/** Ask for the picture before Discord does, so a card never posts with a hole where it should be. */
+async function isPicture(url: string): Promise<boolean> {
+  try {
+    const response = await fetch(url, { signal: AbortSignal.timeout(10_000) })
+    await response.body?.cancel()
+    if (response.ok && response.headers.get('content-type')?.startsWith('image/')) return true
+    logger.warn({ status: response.status }, 'card picture unavailable; posting it in words')
+  } catch (error) {
+    logger.warn({ error }, 'card picture unavailable; posting it in words')
+  }
+  return false
 }
 
 /** A pentakill, rank-up, record or milestone alert. */

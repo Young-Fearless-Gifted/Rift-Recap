@@ -72,6 +72,20 @@ enum MilestoneKey {
   FIRST_WIN_ON_CHAMPION
 }
 
+/// What earned a moment card. Every one is something done well, and the order
+/// here is the order they are preferred in when one game earns several.
+enum MomentKey {
+  PENTAKILL
+  HISTORY
+  FOUR_DOWN
+  THIEF
+  UNTOUCHABLE
+  LEAVE_ME_ALONE
+  MENACE
+  EVERYWHERE
+  LOCKED_IN
+}
+
 // ---------------------------------------------------------------- core
 
 /// One Discord server. report_channel_id is set by /setchannel.
@@ -96,6 +110,7 @@ model Guild {
   records    ServerRecord[]
   milestones Milestone[]
   sessions   Session[]
+  moments    Moment[]
 
   @@map("guilds")
 }
@@ -108,10 +123,10 @@ model Player {
   tagLine  String @map("tag_line")
 
   /// When the poller should next check this account. Indexed — it is the poll order.
-  nextPollAt  DateTime  @default(now()) @map("next_poll_at") @db.Timestamptz(6)
+  nextPollAt       DateTime  @default(now()) @map("next_poll_at") @db.Timestamptz(6)
   /// When the most recent match seen ENDED. Decides Active vs Idle cadence; a
   /// game is invisible until it finishes, so the start time would be misleading.
-  lastMatchAt DateTime? @map("last_match_at") @db.Timestamptz(6)
+  lastMatchAt      DateTime? @map("last_match_at") @db.Timestamptz(6)
   /// Every ranked game up to here has been looked at. A poll reads forward from
   /// this point, so time spent offline is caught up on rather than lost. Null
   /// for players linked before the column existed: read from the day they linked.
@@ -124,6 +139,7 @@ model Player {
   rankSnapshots RankSnapshot[]
   records       ServerRecord[]
   milestones    Milestone[]
+  moments       Moment[]
 
   @@index([nextPollAt])
   @@map("players")
@@ -137,6 +153,12 @@ model GuildMember {
   puuid         String
 
   linkedAt DateTime @default(now()) @map("linked_at") @db.Timestamptz(6)
+
+  /// How they made their card their own, with `/card`. Null is the plain card.
+  /// The title has to be one they have earned, which is checked when it is shown.
+  cardTitle    MomentKey? @map("card_title")
+  cardChampion String?    @map("card_champion")
+  cardQuote    String?    @map("card_quote")
 
   guild  Guild  @relation(fields: [guildId], references: [id], onDelete: Cascade)
   player Player @relation(fields: [puuid], references: [puuid], onDelete: Cascade)
@@ -166,6 +188,7 @@ model Match {
   squadGames     SquadGame[]
   sessionMatches SessionMatch[]
   records        ServerRecord[]
+  moments        Moment[]
 
   @@index([startedAt])
   @@map("matches")
@@ -177,7 +200,7 @@ model Performance {
   matchId String @map("match_id")
   puuid   String
 
-  teamId   Int    @map("team_id")
+  teamId   Int     @map("team_id")
   win      Boolean
   champion String
   role     Role?
@@ -194,11 +217,11 @@ model Performance {
   objectiveTakedowns Int @map("objective_takedowns")
 
   /// Derived at scoring time and stored for display.
-  killParticipation Float  @map("kill_participation")
-  damageShare       Float  @map("damage_share")
-  csPerMinute       Float  @map("cs_per_minute")
-  goldPerMinute     Float  @map("gold_per_minute")
-  visionPerMinute   Float  @map("vision_per_minute")
+  killParticipation Float @map("kill_participation")
+  damageShare       Float @map("damage_share")
+  csPerMinute       Float @map("cs_per_minute")
+  goldPerMinute     Float @map("gold_per_minute")
+  visionPerMinute   Float @map("vision_per_minute")
 
   /// TFT placement, 1-8. Null for League.
   placement Int?
@@ -266,7 +289,7 @@ model ServerRecord {
   recordKey RecordKey @map("record_key")
 
   puuid   String
-  matchId String? @map("match_id")
+  matchId String?  @map("match_id")
   value   Float
   setAt   DateTime @default(now()) @map("set_at") @db.Timestamptz(6)
 
@@ -298,6 +321,34 @@ model Milestone {
   @@unique([guildId, puuid, key, detail])
   @@index([guildId, puuid])
   @@map("milestones")
+}
+
+/// A moment card: one game a player did something special in, named after the
+/// best thing in it. At most one per player per game in each server.
+model Moment {
+  /// Random, because the card's picture is served at an address made from it.
+  id      String @id @default(uuid())
+  guildId String @map("guild_id")
+  matchId String @map("match_id")
+  puuid   String
+
+  /// Counts up in each server: "No. 29".
+  number Int
+  kind   MomentKey
+  /// The number on it, e.g. 8 for "8 solo kills".
+  value  Float
+  /// For HISTORY, the server record it set.
+  record RecordKey?
+
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  guild  Guild  @relation(fields: [guildId], references: [id], onDelete: Cascade)
+  match  Match  @relation(fields: [matchId], references: [matchId], onDelete: Cascade)
+  player Player @relation(fields: [puuid], references: [puuid], onDelete: Cascade)
+
+  @@unique([guildId, matchId, puuid])
+  @@unique([guildId, number])
+  @@map("moments")
 }
 
 // ---------------------------------------------------------------- sessions

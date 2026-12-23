@@ -56,6 +56,7 @@ npm run rescore -- --compare # compare stored and current scores without writing
 npm run backup            # save the whole database to ~/Rift-Recap-Backups
 npm run backup:restore -- <file> # put one into RESTORE_DATABASE_URL, which must be empty
 npm run milestones:backfill # write earned milestones silently, after a ladder change
+npm run moments:backfill  # hand out cards old games earned, silently, after a rule change
 npm run roles:baselines   # print ROLE_BASELINES from stored games, to paste into the scorer
 npm run emoji:sync        # upload item/rune/spell/champion icons as app emoji (after a patch)
 ```
@@ -218,7 +219,7 @@ Keep the checkboxes current — tick a milestone only when it runs, not when the
 ## Layout
 
 ```
-prisma/schema.prisma          the 11 tables (M1)
+prisma/schema.prisma          the 12 tables (M1)
 prisma.config.ts              Prisma 7 CLI config: schema path + DATABASE_URL
 src/index.ts                  starts the Discord client + poller
 src/env.ts                    zod-validated environment
@@ -254,6 +255,8 @@ src/features/alertRules.ts    pure rules: rank order, multikills, records, miles
 src/features/highlights.ts    pentakill/quadrakill + rank-up alerts
 src/features/records.ts       server hall of fame, write-before-announce
 src/features/milestones.ts    one-time milestones, write-before-announce
+src/features/momentRules.ts   pure: what earns a moment card, and what a quote may say
+src/features/moments.ts       hand out and number moment cards, read each player's card style
 src/features/rank.ts          rank snapshots + promotion detection
 src/features/duo.ts           duo + Full Squad queries over squad_games
 src/features/duoRules.ts      pure pair/lineup math: crowning, the no-worst-duo cut
@@ -273,6 +276,7 @@ src/discord/emoji.ts          the app's own emoji, read over REST
 src/discord/render/container.ts renderer two: Components V2
 src/discord/render/index.ts   picks a renderer from REPORT_STYLE, falls back to embeds
 src/discord/poster.ts         send an embed to a guild's report channel
+src/discord/render/cardEditor.ts the /card menu and the card drop
 src/discord/boardLink.ts      link a message to the web page, when the page is on
 src/discord/render/boardLinks.ts pure: the small line, the button, labels, the component check
 scripts/registerCommands.ts   push command definitions to Discord
@@ -280,6 +284,7 @@ scripts/rescore.ts            recompute scores after a formula change
 scripts/backup.ts             save or restore a backup, keep the newest 30
 scripts/syncEmoji.ts          upload build icons as app emoji, prune stale ones
 scripts/backfillMilestones.ts write earned milestone rows silently, after a ladder change
+scripts/backfillMoments.ts    hand out cards for every stored game, posting nothing
 scripts/roleBaselines.ts      print ROLE_BASELINES from every stored game
 scripts/testPost.ts           post one stored game's report, to check the Discord path
 scripts/preview.ts            render every surface in both styles, no database
@@ -287,6 +292,9 @@ web/                          the Next.js page: its own package, deployed on its
 web/lib/board.ts              one server's page, from the same queries as the commands
 web/lib/caster.ts             what the jester says: facts off the page, one at a time
 web/components/board-view.tsx the page's sections; their ids are the bot's link targets
+web/components/binder.tsx     every moment card earned, and gaps for the ones nobody has
+web/lib/card-image.tsx        draws one moment card as the picture the bot posts
+web/app/card/[id]/route.ts    serves that picture
 web/public/jester.png         the bot's avatar, cut out
 web/app/s/[token]/page.tsx    a server's private page
 web/app/page.tsx              public front page, sample data only
@@ -476,6 +484,19 @@ so `npm run typecheck` and `npm test` pass as the project fills out.
 - **The awards clock is the players', not the host's.** Railway and Vercel run on UTC,
   where 18:00 is breakfast for this group. `AWARDS_TIME_ZONE` sets whose evening it is, for
   the bot and the page's countdown alike.
+- **A game earns at most one moment card, named after the best thing in it.**
+  `MOMENT_KEYS` is the order of preference. The row is written before the drop posts, its
+  number is never reused, and a card for a multikill or a record replaces that alert. A
+  card can come from a loss or a normal game, and nothing on it says it was a loss. There
+  are no packs, trades or luck: playing is the only way to get one.
+- **The site draws the card, so Discord and the binder show the same one.** The bot fetches
+  the picture first and posts the card in words when it cannot. `/card/<id>` uses the
+  moment's random id, never the page's private link, and goes dark when the page is off.
+- **A card style is checked when it is shown, not only when it is chosen.** A title has to
+  be earned by the account linked now. A quote is up to 60 characters with no links or
+  pings, and a server manager can remove one with `/card remove_quote_of`.
+- **Changing what earns a card means running `npm run moments:backfill` first.** It goes
+  oldest first and knows which old game holds a record. A rescore does neither.
 - **Never delete `.vercelignore`.** Vercel's uploader ignores `.gitignore` and does not skip
   `.env`, so without that allowlist a deploy sends every secret in the repo. Run
   `vercel deploy --dry` first after changing it.
@@ -500,8 +521,8 @@ so `npm run typecheck` and `npm test` pass as the project fills out.
   at runtime that typecheck does not catch.
 - **A surface is drawn by one of two renderers, chosen by `REPORT_STYLE`.** `embed` is
   the fallback and needs no network; `container` (the default) is Components V2, the only
-  layout that puts a champion portrait beside each player. **No surface is ever a rendered
-  image.** A satori PNG renderer existed and was removed on 2026-12-10 at the owner's
+  layout that puts a champion portrait beside each player. **Only a card drop is ever a
+  rendered image**, by the owner's decision on 2026-12-22, because the card is the point of it. A satori PNG renderer existed and was removed on 2026-12-10 at the owner's
   request: every card is a Discord message, so do not bring back satori, a canvas, or an
   attached picture. A V2 message may carry no `content` and no `embeds`, which is why `poster.ts`
   takes a `Post` rather than an embed. Every renderer reads the same view model, so a

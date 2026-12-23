@@ -8,6 +8,8 @@ import {
   topMilestones,
 } from '../../features/alertRules.ts'
 import { milestonesOf } from '../../features/milestones.ts'
+import { MOMENTS } from '../../features/momentRules.ts'
+import { PLAIN_CARD, cardStyles } from '../../features/moments.ts'
 import {
   STRENGTH_GAMES,
   championPool,
@@ -66,7 +68,8 @@ export const profile: Command = {
     await interaction.deferReply()
     const { puuid } = membership
 
-    const [player, performances, milestones, snapshots, recent] = await Promise.all([
+    const [styles, player, performances, milestones, snapshots, recent] = await Promise.all([
+      cardStyles(guildId, puuid),
       prisma.player.findUniqueOrThrow({
         where: { puuid },
         select: { gameName: true, tagLine: true },
@@ -94,6 +97,7 @@ export const profile: Command = {
       }),
     ])
 
+    const style = styles.get(puuid) ?? PLAIN_CARD
     const breakdowns = recent.flatMap((row) => {
       const parsed = matchSummary.safeParse(row.match.raw)
       const scored = parsed.success ? scoreLobby(parsed.data).get(puuid) : undefined
@@ -147,6 +151,8 @@ export const profile: Command = {
     const view = {
       gameName: player.gameName,
       tagLine: player.tagLine,
+      title: style.title && MOMENTS[style.title].title,
+      quote: style.quote,
       games,
       wins,
       losses: games - wins,
