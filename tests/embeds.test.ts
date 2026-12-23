@@ -3,7 +3,6 @@ import {
   featuredStackGameDetails,
   objectivesLine,
   highlightAlert,
-  lineupHeading,
   squadReport,
   stackDurationLabel,
   stackEmbed,
@@ -13,6 +12,7 @@ import {
   sessionLinksLine,
   squadRowLines,
 } from '../src/discord/embeds.ts'
+import { lineupHeading } from '../src/features/duoRules.ts'
 
 const view = (overrides: Partial<SquadReportView> = {}): SquadReportView => ({
   queueId: 440,

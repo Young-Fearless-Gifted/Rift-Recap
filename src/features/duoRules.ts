@@ -56,6 +56,14 @@ export interface DuoRecord {
    * should not change the face of a seventeen-game partnership.
    */
   readonly champions: readonly [string | null, string | null]
+  /** The two champions they bring together most, lined up with `puuids`. */
+  readonly combo: DuoCombo
+}
+
+export interface DuoCombo {
+  readonly champions: readonly [string, string]
+  readonly games: number
+  readonly wins: number
 }
 
 export interface LineupRecord {
@@ -145,6 +153,7 @@ interface PairTally {
   bestAvgScore: number
   /** Champion counts per player, in the same order as `puuids`. */
   champions: [Map<string, number>, Map<string, number>]
+  combos: Map<string, { champions: [string, string]; games: number; wins: number }>
 }
 
 /** The champion played most. Ties go to the name that sorts first, for stability. */
@@ -191,6 +200,7 @@ export function duoRecordsFrom(appearances: readonly SquadAppearance[]): DuoReco
             bestMatchId: null,
             bestAvgScore: 0,
             champions: [new Map<string, number>(), new Map<string, number>()],
+            combos: new Map(),
           } satisfies PairTally)
 
         tally.games += 1
@@ -198,6 +208,11 @@ export function duoRecordsFrom(appearances: readonly SquadAppearance[]): DuoReco
         tally.champions[1].set(b.champion, (tally.champions[1].get(b.champion) ?? 0) + 1)
         // Same team in the same game, so one win flag covers the pair.
         if (a.win) tally.wins += 1
+        const picks = `${a.champion}|${b.champion}`
+        const combo = tally.combos.get(picks) ?? { champions: [a.champion, b.champion], games: 0, wins: 0 }
+        combo.games += 1
+        if (a.win) combo.wins += 1
+        tally.combos.set(picks, combo)
         tally.scoreTotal += pairAvg
         if (tally.bestMatchId === null || pairAvg > tally.bestAvgScore) {
           tally.bestMatchId = matchId
@@ -218,6 +233,9 @@ export function duoRecordsFrom(appearances: readonly SquadAppearance[]): DuoReco
     bestMatchId: tally.bestMatchId,
     bestAvgScore: tally.bestAvgScore,
     champions: [favourite(tally.champions[0]), favourite(tally.champions[1])],
+    combo: [...tally.combos.values()].sort(
+      (a, b) => b.games - a.games || b.wins - a.wins || a.champions.join().localeCompare(b.champions.join()),
+    )[0]!,
   }))
 }
 
@@ -645,4 +663,16 @@ export function weeklySquadLeadersFrom(appearances: readonly SquadAppearance[]):
     if (best) leaders.push(best)
   }
   return leaders
+}
+
+/** What a lineup is called. Only one that earned it is called the best. */
+export function lineupHeading(
+  crowned: boolean,
+  page = 0,
+  totalLineups = 1,
+  isMostPlayed = false,
+): string {
+  if (crowned) return 'Best Five'
+  if (page === 0 || isMostPlayed) return 'Most-Played Lineup'
+  return totalLineups > 1 ? `Lineup ${page + 1} of ${totalLineups}` : 'Five-Stack Lineup'
 }

@@ -5,14 +5,22 @@
  * call Riot. The arithmetic lives in `duoRules.ts` so it can be tested.
  */
 import { prisma } from '../db.ts'
+import type { StackView } from '../discord/embeds.ts'
 import { discordUrl } from '../discord/render/tokens.ts'
 import { RANKED_GAME } from '../matches/squad.ts'
 import { matchSummary } from '../riot/schemas.ts'
 import { WEEK_MS } from './season.ts'
 import {
+  MIN_LINEUP_GAMES,
+  crownedDuo,
+  duoBetween,
   duoRecordsFrom,
+  featuredLineupGame,
+  mostPlayedLineup,
+  stackMilestonesFor,
   stackSummaryFrom,
   weeklySquadLeadersFrom,
+  type DuoCombo,
   type DuoRecord,
   type SquadAppearance,
   type StackSummary,
@@ -190,5 +198,99 @@ export async function matchTeamObjectives(
     barons: team.objectives.baron.kills,
     heralds: team.objectives.riftHerald.kills,
     towers: team.objectives.tower.kills,
+  }
+}
+
+/** One page of `/stack`: a five, their record, and their best game together. */
+export async function stackView(guildId: string, requestedPage = 0): Promise<StackView> {
+  const appearances = await squadAppearances(guildId)
+  const summary = stackSummaryFrom(appearances)
+  const totalLineups = summary.lineups.length
+  const page = totalLineups === 0 ? 0 : Math.max(0, Math.min(requestedPage, totalLineups - 1))
+  const lineup = summary.lineups[page] ?? null
+  const mostPlayedKey = mostPlayedLineup(summary.lineups)?.puuids.join('|') ?? null
+
+  const roster = lineup?.puuids ?? []
+  const names = await playerNames(roster)
+  const named = (puuid: string): string => names.get(puuid) ?? 'Unknown'
+
+  const game = lineup ? featuredLineupGame(appearances, roster) : null
+  const objectives =
+    game && game.teamId !== undefined
+      ? await matchTeamObjectives(game.matchId, game.teamId)
+      : null
+  const mvpRow = game?.players.find((row) => row.isMvp)
+
+  return {
+    games: summary.games,
+    wins: summary.wins,
+    losses: summary.losses,
+    avgScore: summary.avgScore,
+    page,
+    totalLineups,
+    bestFive: lineup
+      ? {
+          names: lineup.puuids.map(named),
+          games: lineup.games,
+          wins: lineup.wins,
+          losses: lineup.losses,
+          avgScore: lineup.avgScore,
+          hours: lineup.hours,
+          bestRun: lineup.bestRun,
+          lastPlayedAt: lineup.lastPlayedAt,
+          milestones: stackMilestonesFor(lineup),
+          featuredGame: game
+            ? {
+                win: game.win,
+                avgScore: game.avgScore,
+                startedAt: game.startedAt,
+                durationS: game.durationS,
+                queueId: game.queueId,
+                mvpName: mvpRow ? named(mvpRow.puuid) : undefined,
+                objectives: objectives ?? undefined,
+                players: game.players.map((row) => ({
+                  gameName: named(row.puuid),
+                  champion: row.champion,
+                  role: row.role ?? null,
+                  isMvp: row.isMvp ?? false,
+                })),
+              }
+            : undefined,
+          crowned: summary.crowned && page === 0,
+          isMostPlayed: mostPlayedKey !== null && lineup.puuids.join('|') === mostPlayedKey,
+        }
+      : null,
+    minGamesToCrown: MIN_LINEUP_GAMES,
+    totals: summary.totals,
+    bestRun: summary.bestRun,
+  }
+}
+
+/** Two players' record together, for the `/duo` picture. */
+export interface DuoCard {
+  readonly names: readonly [string, string]
+  readonly games: number
+  readonly wins: number
+  readonly losses: number
+  readonly combo: DuoCombo
+  /** Whether they hold the server's crown. */
+  readonly crowned: boolean
+}
+
+/** The crowned duo, or the pair asked for. Null when there is none, or when either has left. */
+export async function duoCard(guildId: string, pair?: readonly [string, string]): Promise<DuoCard | null> {
+  const records = await duoRecords(guildId)
+  const crowned = crownedDuo(records)
+  const duo = pair ? duoBetween(records, ...pair) : crowned
+  if (!duo) return null
+
+  const names = await playerNames(duo.puuids)
+  return {
+    names: [names.get(duo.puuids[0]) ?? 'Unknown', names.get(duo.puuids[1]) ?? 'Unknown'],
+    games: duo.games,
+    wins: duo.wins,
+    losses: duo.losses,
+    combo: duo.combo,
+    crowned: duo === crowned,
   }
 }

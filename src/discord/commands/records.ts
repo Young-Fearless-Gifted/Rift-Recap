@@ -6,9 +6,10 @@ import {
   formatRecordValue,
 } from '../../features/alertRules.ts'
 import { currentRecords } from '../../features/records.ts'
-import { withBoardLink } from '../boardLink.ts'
+import { pageOf, withBoardLink } from '../boardLink.ts'
 import { replyOptions } from '../poster.ts'
-import { renderRecords } from '../render/index.ts'
+import { renderRecords, withPicture } from '../render/index.ts'
+import { recordsPicture } from '../render/pictures.ts'
 import type { Command } from './index.ts'
 
 /** Postgres only — reads the records table the match pipeline writes. */
@@ -53,6 +54,7 @@ export const records: Command = {
       }),
     }
 
-    await interaction.editReply(replyOptions(await withBoardLink(guildId, 'records', await renderRecords(view))))
+    const reply = await withPicture(recordsPicture(await pageOf(guildId), view), () => renderRecords(view))
+    await interaction.editReply(replyOptions(await withBoardLink(guildId, 'records', reply)))
   },
 }

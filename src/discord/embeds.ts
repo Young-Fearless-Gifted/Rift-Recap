@@ -2,7 +2,7 @@ import { EmbedBuilder, escapeMarkdown } from 'discord.js'
 import { BADGES, MVP, type BadgeKey } from '../matches/badges.ts'
 import { RANKED_QUEUE_IDS } from '../matches/squad.ts'
 import type { ScoreBreakdown } from '../matches/scoreLeague.ts'
-import type { WeeklySquadLeader } from '../features/duoRules.ts'
+import { lineupHeading, type WeeklySquadLeader } from '../features/duoRules.ts'
 import type { DonnieCard } from '../features/donnie.ts'
 import {
   DONNIE_QUOTES,
@@ -450,17 +450,6 @@ export interface StackView {
   readonly mvps?: readonly { readonly gameName: string; readonly mvps: number }[]
 }
 
-export function lineupHeading(
-  crowned: boolean,
-  page = 0,
-  totalLineups = 1,
-  isMostPlayed = false,
-): string {
-  if (crowned) return 'Best Five'
-  if (page === 0 || isMostPlayed) return 'Most-Played Lineup'
-  return totalLineups > 1 ? `Lineup ${page + 1} of ${totalLineups}` : 'Five-Stack Lineup'
-}
-
 export function stackFooterLine(
   view: Pick<StackView, 'games' | 'wins' | 'losses' | 'totals'>,
 ): string {
@@ -649,8 +638,6 @@ export interface DonnieView extends Omit<DonnieCard, 'games'> {
   /** Newest first, each with the champion's name and its small icon when there is one. */
   readonly games: readonly (SoloGame & { readonly championTag: string })[]
   readonly opggUrl?: string
-  /** Where the site draws it. Null when it cannot, and the words go on their own. */
-  readonly pictureUrl: string | null
 }
 
 export const DONNIE_TITLE = 'DONNIE’S ROAD TO GOLD'
@@ -737,8 +724,6 @@ export function donnieEmbed(view: DonnieView): EmbedBuilder {
 
 export interface ProfileView extends PlayerCard {
   readonly opggUrl?: string
-  /** Where the site draws it. Null when it cannot, and the words go on their own. */
-  readonly pictureUrl: string | null
 }
 
 /** The profile in words, for when there is no picture. */
@@ -805,6 +790,15 @@ export interface SessionRecapView {
   readonly players: readonly SessionPlayerView[]
   readonly highlight: string | null
   readonly gameLinks?: readonly SessionGameLink[]
+  /** The best game the Carry of the Night had. */
+  readonly carryGame?: {
+    readonly champion: string
+    readonly kills: number
+    readonly deaths: number
+    readonly assists: number
+  } | null
+  /** Moment cards earned that night, best kind first. */
+  readonly cards?: readonly { readonly kind: MomentKey; readonly number: number; readonly gameName: string }[]
 }
 
 export function sessionRecapHeading(view: SessionRecapView): string {

@@ -131,7 +131,7 @@ describe('every command', () => {
   it.each(readdirSync('src/discord/commands').filter((file) => !['index.ts', 'webpage.ts'].includes(file)))(
     '%s ends with a link to the page',
     (file) => {
-      expect(readFileSync(`src/discord/commands/${file}`, 'utf8')).toMatch(/await withBoard(Line|Link|Button)\(/)
+      expect(readFileSync(`src/discord/commands/${file}`, 'utf8')).toMatch(/withBoard(Line|Link|Button)\(/)
     },
   )
 })

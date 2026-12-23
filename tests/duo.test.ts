@@ -34,6 +34,15 @@ function game(
 }
 
 describe('pair champions', () => {
+  it('names the two champions they bring together most, and how that went', () => {
+    const [record] = duoRecordsFrom([
+      ...game('m1', true, { a: 6, b: 7 }, false, { a: 'Sona', b: 'Ekko' }),
+      ...game('m2', false, { a: 6, b: 7 }, false, { a: 'Sona', b: 'Ekko' }),
+      ...game('m3', true, { a: 6, b: 7 }, false, { a: 'Nami', b: 'Ekko' }),
+    ])
+    expect(record?.combo).toEqual({ champions: ['Sona', 'Ekko'], games: 2, wins: 1 })
+  })
+
   it('reports what each one plays most in their shared games', () => {
     const records = duoRecordsFrom([
       ...game('m1', true, { a: 6, b: 7 }, false, { a: 'Sona', b: 'Ahri' }),

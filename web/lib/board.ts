@@ -23,10 +23,8 @@ import {
   squadAppearances,
   weeklySquadLeaders,
 } from '../../src/features/duo.ts'
-import { donnieCard, type DonnieCard } from '../../src/features/donnie.ts'
 import { MOMENTS, MOMENT_KEYS, isGold, momentLine } from '../../src/features/momentRules.ts'
 import { PLAIN_CARD, cardStyles, countUpTo } from '../../src/features/moments.ts'
-import { playerCard, type PlayerCard } from '../../src/features/playerCard.ts'
 import { currentRecords } from '../../src/features/records.ts'
 import { cardDetailsOf, seasonStats, weeklySpotlight } from '../../src/features/season.ts'
 import {
@@ -156,21 +154,9 @@ export async function boardForToken(token: string): Promise<Board | null> {
 }
 
 /** The server this private link belongs to. */
-async function guildIdOf(token: string): Promise<string | null> {
+export async function guildIdOf(token: string): Promise<string | null> {
   if (!TOKEN.test(token)) return null
   return (await prisma.guild.findUnique({ where: { webToken: token }, select: { id: true } }))?.id ?? null
-}
-
-/** What the `/profile` picture shows about one of its players. */
-export async function cardForToken(token: string, puuid: string): Promise<PlayerCard | null> {
-  const guildId = await guildIdOf(token)
-  return guildId ? playerCard(guildId, puuid) : null
-}
-
-/** What the `/donnie` picture shows. */
-export async function donnieForToken(token: string, puuid: string): Promise<DonnieCard | null> {
-  const guildId = await guildIdOf(token)
-  return guildId ? donnieCard(guildId, puuid) : null
 }
 
 /** Moment cards of players still linked in the server, newest first. */
@@ -253,10 +239,7 @@ export async function boardFor(guild: {
   const playerOf = new Map(members.map(({ player }) => [player.puuid, player]))
   const nameOf = (puuid: string): string => playerOf.get(puuid)?.gameName ?? 'Unknown'
 
-  // Someone who has since unlinked is not shown on a page they left.
-  const recordOf = new Map(
-    held.filter((record) => playerOf.has(record.puuid)).map((record) => [record.key, record]),
-  )
+  const recordOf = new Map(held.map((record) => [record.key, record]))
   const duos = duoRecordsFrom(appearances.filter((game) => isRankedQueue(game.queueId ?? 0)))
   const crowned = crownedDuo(duos)
   const games = latestSquadGames(appearances, GAMES_SHOWN)

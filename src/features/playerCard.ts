@@ -24,10 +24,20 @@ export interface PlayerCard extends CardStyle {
   readonly quests: readonly NextRung[]
 }
 
+/** The next milestone on each ladder, nearest first. */
+export async function questsOf(puuid: string): Promise<NextRung[]> {
+  const ranked = { puuid, match: RANKED_GAME }
+  const [games, mvps, wonOn] = await Promise.all([
+    prisma.performance.count({ where: ranked }),
+    prisma.performance.count({ where: { ...ranked, isMvp: true } }),
+    prisma.performance.groupBy({ by: ['champion'], where: { ...ranked, win: true } }),
+  ])
+  return nextRungs({ games, mvps, championsWonOn: wonOn.length })
+}
+
 /** Null for someone who is not linked in this server. */
 export async function playerCard(guildId: string, puuid: string): Promise<PlayerCard | null> {
-  const ranked = { puuid, match: RANKED_GAME }
-  const [member, styles, moments, rank, games, mvps, played, wonOn] = await Promise.all([
+  const [member, styles, moments, rank, played, quests] = await Promise.all([
     prisma.guildMember.findUnique({
       where: { guildId_puuid: { guildId, puuid } },
       select: { player: { select: { gameName: true, tagLine: true } } },
@@ -39,16 +49,14 @@ export async function playerCard(guildId: string, puuid: string): Promise<Player
       orderBy: { capturedAt: 'desc' },
       select: { tier: true, division: true, lp: true },
     }),
-    prisma.performance.count({ where: ranked }),
-    prisma.performance.count({ where: { ...ranked, isMvp: true } }),
     prisma.performance.groupBy({
       by: ['champion'],
-      where: ranked,
+      where: { puuid, match: RANKED_GAME },
       _count: { champion: true },
       orderBy: [{ _count: { champion: 'desc' } }, { champion: 'asc' }],
       take: 1,
     }),
-    prisma.performance.groupBy({ by: ['champion'], where: { ...ranked, win: true } }),
+    questsOf(puuid),
   ])
   if (!member) return null
 
@@ -60,6 +68,6 @@ export async function playerCard(guildId: string, puuid: string): Promise<Player
     champion: style.champion ?? played[0]?.champion ?? null,
     rank: rank && `${rankLabel(rank)} · ${rank.lp} LP`,
     collection: MOMENT_KEYS.map((kind) => ({ kind, count: counts.get(kind) ?? 0 })),
-    quests: nextRungs({ games, mvps, championsWonOn: wonOn.length }),
+    quests,
   }
 }

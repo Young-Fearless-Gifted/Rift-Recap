@@ -71,6 +71,13 @@ export const score = (value: number): string => value.toFixed(1)
 /** "3W 2L" — a record, never a placement. */
 export const winLoss = (wins: number, losses: number): string => `${wins}W ${losses}L`
 
+/**
+ * "11–9", or only the wins when there are fewer of them than losses. Set in big
+ * type, a losing record reads as a callout. Null with no win to show.
+ */
+export const proudRecord = (wins: number, losses: number): string | null =>
+  wins === 0 ? null : wins >= losses ? `${wins}–${losses}` : `${wins} win${wins === 1 ? '' : 's'}`
+
 export const winRate = (wins: number, losses: number): string =>
   wins + losses === 0 ? '—' : `${Math.round((wins / (wins + losses)) * 100)}%`
 
@@ -191,16 +198,18 @@ export const playerAnchor = (gameName: string, tagLine: string): string =>
 /** The picture of one moment card, drawn by the site. It does not give the private page away. */
 export const momentPictureUrl = (base: string, id: string): string => new URL(`/card/${id}`, base).toString()
 
+/** The commands the site draws a picture for. */
+export type PictureKind = 'profile' | 'donnie' | 'rate' | 'duo' | 'stack' | 'records' | 'recap'
+
 /**
- * The picture for `/profile` or `/donnie`. Its address holds the page's private
- * link, so only the bot ever reads it: the picture goes to Discord as a file.
+ * Where a command's picture is drawn. The address holds the page's private link,
+ * so only the bot ever reads it: the picture goes to Discord as a file.
  */
-export const playerPictureUrl = (
-  base: string,
-  webToken: string,
-  kind: 'profile' | 'donnie',
-  puuid: string,
-): string => new URL(`/s/${webToken}/${kind}/${encodeURIComponent(puuid)}`, base).toString()
+export const pictureUrl = (
+  page: { readonly base: string; readonly webToken: string },
+  kind: PictureKind,
+  ...ids: readonly string[]
+): string => new URL(['/s', page.webToken, kind, ...ids.map(encodeURIComponent)].join('/'), page.base).toString()
 
 /** A server's private page, opened at one part of it. */
 export function boardPageUrl(base: string, webToken: string, anchor?: string): string {

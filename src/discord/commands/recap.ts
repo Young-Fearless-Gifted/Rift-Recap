@@ -1,8 +1,9 @@
 import { MessageFlags, SlashCommandBuilder } from 'discord.js'
-import { buildSessionRecapView, latestRecappedSession } from '../../sessions/sessions.ts'
-import { withBoardLink } from '../boardLink.ts'
+import { buildSessionRecapView, latestRecappedSession } from '../../sessions/recap.ts'
+import { pageOf, withBoardLink } from '../boardLink.ts'
 import { replyOptions } from '../poster.ts'
-import { renderSessionRecap } from '../render/index.ts'
+import { renderSessionRecap, withPicture } from '../render/index.ts'
+import { recapPicture } from '../render/pictures.ts'
 import type { Command } from './index.ts'
 
 /** Postgres only — rebuilds the latest recap rather than storing the embed. */
@@ -37,6 +38,8 @@ export const recap: Command = {
       return
     }
 
-    await interaction.editReply(replyOptions(await withBoardLink(guildId, 'games', await renderSessionRecap(view))))
+    const picture = recapPicture(await pageOf(guildId), sessionId, view)
+    const reply = await withPicture(picture, () => renderSessionRecap(view))
+    await interaction.editReply(replyOptions(await withBoardLink(guildId, 'games', reply)))
   },
 }

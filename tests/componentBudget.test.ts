@@ -132,7 +132,7 @@ describe('the 40-component budget', () => {
         road: { rank: 'Silver I', lp: 58, toGo: 42, progress: 0.9, climbed: { lp: 77, since: new Date() } },
         form: soloForm(soloGames),
         games: soloGames.slice(0, 5).map((game) => ({ ...game, championTag: 'Ahri' })),
-        opggUrl: 'https://op.gg/lol/summoners/na/player0-na1', pictureUrl: null,
+        opggUrl: 'https://op.gg/lol/summoners/na/player0-na1',
       }),
       duoBoardContainer({
         minGamesToCrown: 3,
@@ -175,7 +175,7 @@ describe('the 40-component budget', () => {
         gameName: 'player0', tagLine: 'na1', title: 'UNTOUCHABLE', champion: 'Ahri', quote: 'one more game',
         rank: 'Gold II · 44 LP', collection: MOMENT_KEYS.map((kind) => ({ kind, count: 2 })),
         quests: nextRungs({ games: 54, mvps: 4, championsWonOn: 11 }),
-        opggUrl: 'https://op.gg/lol/summoners/na/player0-na1', pictureUrl: null,
+        opggUrl: 'https://op.gg/lol/summoners/na/player0-na1',
       }),
       await rateContainer({
         gameName: 'player0', tagLine: 'na1', champion: 'Sona', role: 'UTILITY', win: true,

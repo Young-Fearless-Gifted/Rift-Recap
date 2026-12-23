@@ -13,14 +13,12 @@ import { logger } from '../../logger.ts'
 import type { Post } from '../poster.ts'
 import {
   momentAlert,
-  donnieDescription,
   donnieEmbed,
   duoBoardEmbed,
   duoDetailEmbed,
   highlightAlert,
   spotlightEmbed,
   leaderboardEmbed,
-  profileDescription,
   profileEmbed,
   rateEmbed,
   recordsEmbed,
@@ -63,7 +61,8 @@ import {
   weeklyAwardsContainer,
   opggRow,
 } from './container.ts'
-import { cardEditorContainer, momentContainer, pictureContainer } from './cardEditor.ts'
+import { cardEditorContainer, momentContainer } from './cardEditor.ts'
+import { pictureContainer, type Picture } from './pictures.ts'
 import { championIconUrl } from './champions.ts'
 
 const embedPost = (embed: ReturnType<typeof squadReport>): Post => ({ kind: 'embed', embed })
@@ -145,37 +144,29 @@ const withOpgg = (embed: ReturnType<typeof profileEmbed>, url: string | undefine
   ...(url ? { components: [opggRow(url)] } : {}),
 })
 
-/** A reply as the picture the site draws, or null when it cannot and the words have to do. */
-async function asPicture(
-  view: { readonly pictureUrl: string | null; readonly opggUrl?: string },
-  description: string,
-): Promise<Post | null> {
-  const picture = env.REPORT_STYLE === 'embed' || !view.pictureUrl ? null : await fetchPicture(view.pictureUrl)
-  return picture && {
+/** The picture when the site can draw it, the words when it cannot. */
+export async function withPicture(picture: Picture | null, words: () => Promise<Post>): Promise<Post> {
+  const drawn = env.REPORT_STYLE === 'embed' || !picture?.url ? null : await fetchPicture(picture.url)
+  if (!picture || !drawn) return words()
+  return {
     kind: 'container',
-    container: pictureContainer('attachment://card.png', description, view.opggUrl),
-    files: [{ name: 'card.png', attachment: picture }],
+    container: pictureContainer('attachment://card.png', picture),
+    files: [{ name: 'card.png', attachment: drawn }],
   }
 }
 
 export async function renderProfile(view: ProfileView): Promise<Post> {
-  const picture = await asPicture(view, profileDescription(view))
-  if (picture) return picture
-
   const fallback = (): Post => withOpgg(profileEmbed(view), view.opggUrl)
-  return env.REPORT_STYLE === 'embed'
-    ? fallback()
-    : orEmbed('profile', async () => ({ kind: 'container', container: profileContainer(view) }), fallback)
+  if (env.REPORT_STYLE === 'embed') return fallback()
+
+  return orEmbed('profile', async () => ({ kind: 'container', container: profileContainer(view) }), fallback)
 }
 
 export async function renderDonnie(view: DonnieView): Promise<Post> {
-  const picture = await asPicture(view, donnieDescription(view))
-  if (picture) return picture
-
   const fallback = (): Post => withOpgg(donnieEmbed(view), view.opggUrl)
-  return env.REPORT_STYLE === 'embed'
-    ? fallback()
-    : orEmbed('donnie', async () => ({ kind: 'container', container: await donnieContainer(view) }), fallback)
+  if (env.REPORT_STYLE === 'embed') return fallback()
+
+  return orEmbed('donnie', async () => ({ kind: 'container', container: await donnieContainer(view) }), fallback)
 }
 
 export async function renderDuoDetail(view: DuoDetailView): Promise<Post> {
@@ -274,10 +265,13 @@ export async function renderMoment(view: MomentView): Promise<Post> {
   return { kind: 'container', container: momentContainer(view, pictureUrl) }
 }
 
+/** Drawing one takes the site a few seconds, and longer when it has been asleep. */
+const PICTURE_TIMEOUT_MS = 20_000
+
 /** A picture the site draws, or null when it cannot. Never worth losing a reply over. */
 async function fetchPicture(url: string): Promise<Buffer | null> {
   try {
-    const response = await fetch(url, { signal: AbortSignal.timeout(10_000) })
+    const response = await fetch(url, { signal: AbortSignal.timeout(PICTURE_TIMEOUT_MS) })
     if (response.ok && response.headers.get('content-type')?.startsWith('image/')) {
       return Buffer.from(await response.arrayBuffer())
     }

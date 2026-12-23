@@ -1,9 +1,8 @@
 /**
- * The messages about cards: the `/card` menu, a card drop, `/profile` and `/donnie`.
+ * The messages about cards: the `/card` menu and a card drop.
  *
- * The last three carry a picture, the only ones that do. The site draws it, so a
- * card in the channel and the same card on the page look alike. Everything else
- * stays Discord's own components.
+ * The drop is a picture the site draws, so a card in the channel and the same
+ * card on the page look alike.
  */
 import {
   ActionRowBuilder,
@@ -18,7 +17,6 @@ import {
 } from 'discord.js'
 import { MOMENTS } from '../../features/momentRules.ts'
 import { momentAlert, type CardEditorView, type MomentView } from '../embeds.ts'
-import { opggRow } from './container.ts'
 import { COLORS } from './tokens.ts'
 
 export const CARD_IDS = { title: 'card:title', champion: 'card:champion', quote: 'card:quote' } as const
@@ -86,15 +84,3 @@ export const momentContainer = (view: MomentView, pictureUrl: string): Container
           .setDescription(`${MOMENTS[view.kind].title}: ${view.line}. Card No. ${view.number}.`),
       ),
     )
-
-/** A reply that is one picture: `/profile` and `/donnie`. */
-export function pictureContainer(pictureUrl: string, description: string, opggUrl?: string): ContainerBuilder {
-  const container = new ContainerBuilder()
-    .setAccentColor(COLORS.gold)
-    .addMediaGalleryComponents(
-      new MediaGalleryBuilder().addItems(
-        new MediaGalleryItemBuilder().setURL(pictureUrl).setDescription(description),
-      ),
-    )
-  return opggUrl ? container.addActionRowComponents(opggRow(opggUrl)) : container
-}

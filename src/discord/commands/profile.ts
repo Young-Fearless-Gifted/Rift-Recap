@@ -3,8 +3,9 @@ import { prisma } from '../../db.ts'
 import { playerCard } from '../../features/playerCard.ts'
 import { pageOf, withBoardButton } from '../boardLink.ts'
 import { replyOptions } from '../poster.ts'
-import { renderProfile } from '../render/index.ts'
-import { opggProfileUrl, playerPictureUrl } from '../render/tokens.ts'
+import { renderProfile, withPicture } from '../render/index.ts'
+import { profilePicture } from '../render/pictures.ts'
+import { opggProfileUrl } from '../render/tokens.ts'
 import type { Command } from './index.ts'
 
 /** Postgres only. Their card, their collection and their quests, as one picture. */
@@ -51,11 +52,8 @@ export const profile: Command = {
       return
     }
 
-    const reply = await renderProfile({
-      ...card,
-      opggUrl: opggProfileUrl(card.gameName, card.tagLine),
-      pictureUrl: page && playerPictureUrl(page.base, page.webToken, 'profile', puuid),
-    })
+    const view = { ...card, opggUrl: opggProfileUrl(card.gameName, card.tagLine) }
+    const reply = await withPicture(profilePicture(page, puuid, view), () => renderProfile(view))
     await interaction.editReply(replyOptions(await withBoardButton(guildId, card, reply)))
   },
 }

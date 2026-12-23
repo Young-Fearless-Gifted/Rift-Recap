@@ -39,6 +39,7 @@ import {
   winLoss,
   winRate,
 } from './tokens.ts'
+import { lineupHeading } from '../../features/duoRules.ts'
 import { DONNIE_QUOTES } from '../../features/goldRules.ts'
 import {
   LEADERBOARD_SCOPE,
@@ -52,7 +53,6 @@ import {
   featuredStackGameDetails,
   featuredStackGameTitle,
   awardsWindow,
-  lineupHeading,
   objectivesLine,
   DONNIE_TITLE,
   donnieBarLines,

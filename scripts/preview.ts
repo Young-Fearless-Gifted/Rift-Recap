@@ -211,7 +211,6 @@ const profileView = (): ProfileView => ({
   })),
   quests: nextRungs({ games: 54, mvps: 4, championsWonOn: 11 }),
   opggUrl: opggProfileUrl('fumu', 'aeri'),
-  pictureUrl: null,
 })
 
 /** A real Sona build, drawn as icons when `npm run emoji:sync` has run. */
@@ -380,7 +379,6 @@ const donnieView = (): DonnieView => ({
   ]),
   form: soloForm([...donnieGames].reverse()),
   games: donnieGames.slice(0, 5).map((game, n) => ({ ...game, championTag: donnieTags[n] ?? game.champion })),
-  pictureUrl: null,
 })
 
 const recordsView = (): RecordsView => ({

@@ -47,10 +47,10 @@ export interface RecordHolder {
   readonly champion: string | null
 }
 
-/** Every record this server has a holder for, for `/records`. */
+/** Every record someone still linked in this server holds. */
 export async function currentRecords(guildId: string): Promise<RecordHolder[]> {
   const rows = await prisma.serverRecord.findMany({
-    where: { guildId },
+    where: { guildId, player: { memberships: { some: { guildId } } } },
     include: { player: { select: { gameName: true } }, match: { select: { startedAt: true } } },
   })
 

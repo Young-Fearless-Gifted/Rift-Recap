@@ -237,6 +237,8 @@ src/features/awardRules.ts    pure award pickers, ladder points, the Sunday gate
 src/features/playerCard.ts    one player's card, collection and quests, for /profile and its picture
 src/features/profileRules.ts  pure: champion pool, main role, what the page's card shows
 src/features/season.ts        /squad totals and /spotlight weekly game
+src/features/lastGame.ts      a player's latest game, for the /rate picture
+src/features/lastGameRules.ts pure: the numbers in a game that beat the most of the lobby
 src/features/goldRules.ts     pure: LP left to Gold, the stairs, wins and streaks, for /donnie
 src/features/donnie.ts        what /donnie shows, for its picture and its words
 src/features/alerts.ts        post-match orchestrator: highlights, records, milestones
@@ -249,7 +251,8 @@ src/features/moments.ts       hand out and number moment cards, read each player
 src/features/rank.ts          rank snapshots + promotion detection
 src/features/duo.ts           duo + Full Squad queries over squad_games
 src/features/duoRules.ts      pure pair/lineup math: crowning, the no-worst-duo cut
-src/sessions/sessions.ts      session grouping, recaps, stale-recap guard
+src/sessions/sessions.ts      session grouping, posting recaps, stale-recap guard
+src/sessions/recap.ts         what one night's recap says, for the post, /recap and its picture
 src/sessions/sessionRules.ts  pure: the session gap, Carry of the Night
 src/discord/client.ts         the Discord client (Guilds intent only)
 src/discord/health.ts         event-loop lag, gateway drops, interaction age
@@ -266,6 +269,7 @@ src/discord/render/container.ts renderer two: Components V2
 src/discord/render/index.ts   picks a renderer from REPORT_STYLE, falls back to embeds
 src/discord/poster.ts         send an embed to a guild's report channel
 src/discord/render/cardEditor.ts the /card menu and the card drop
+src/discord/render/pictures.ts the replies that are a picture: address, alt text, what goes under it
 src/discord/boardLink.ts      link a message to the web page, when the page is on
 src/discord/render/boardLinks.ts pure: the small line, the button, labels, the component check
 scripts/registerCommands.ts   push command definitions to Discord
@@ -282,9 +286,13 @@ web/lib/board.ts              one server's page, from the same queries as the co
 web/lib/caster.ts             what the jester says: facts off the page, one at a time
 web/components/board-view.tsx the page's sections; their ids are the bot's link targets
 web/components/binder.tsx     every moment card earned, and gaps for the ones nobody has
+web/lib/pictures.ts           which picture answers which address
+web/lib/picture-parts.tsx     the card, fonts and colours every picture is made of
 web/lib/card-image.tsx        draws a moment card and the /profile picture
 web/lib/donnie-image.tsx      draws the /donnie picture
-web/app/card/[id]/route.ts    serves that picture
+web/lib/command-images.tsx    draws /rate, /duo, /stack, /records and the session recap
+web/app/card/[id]/route.ts    serves one moment card
+web/app/s/[token]/[picture]/  serves every other picture, to the bot only
 web/public/jester.png         the bot's avatar, cut out
 web/app/s/[token]/page.tsx    a server's private page
 web/app/page.tsx              public front page, sample data only
@@ -407,12 +415,10 @@ so `npm run typecheck` and `npm test` pass as the project fills out.
   Milestones (`games`, `wins`, `streak` ladders plus next milestone). Server-wide totals
   sit in the `All five-stack games` footer. When a server has multiple five-player lineups,
   stateless Previous/Next buttons (`render/stackPager.ts`) browse every variant (crowned
-  Best Five first, then by games played, never by worst record). The featured game's five
-  players are **five sections, each with a thumbnail**, ordered Top to Support, the same
-  layout as the squad report. Not a media gallery: Discord gives no size control over
-  gallery tiles. Not a composed PNG either: the bot posts Discord components only, never
-  a rendered picture. `editReplyOptions` still sends `attachments: []` so paging a reply
-  from before that change drops its old picture.
+  Best Five first, then by games played, never by worst record). The picture is the featured
+  game's five as a hand of cards, Top to Support, and the words version gives each a section
+  with a thumbnail. `editReplyOptions` sends `attachments: []`, so paging takes the last
+  five's picture off before the next one goes on.
 - **The hall of fame holds ten records, of two kinds.** Seven are the best single game
   anyone has had (score, kills, assists, damage, vision, CS/min, objectives); three are
   career totals that only climb (`MOST_GAMES`, `MOST_MVPS`, `LONGEST_WIN_STREAK`).
@@ -487,9 +493,15 @@ so `npm run typecheck` and `npm test` pass as the project fills out.
   moment's random id, never the page's private link, and goes dark when the page is off.
 - **`/profile` is the card, a collection and quests, not a stat page.** The owner cut the
   long version on 2026-12-22: records and best game are on the back of the card on the page,
-  and match history is on OP.GG. The picture's address, `/s/<token>/profile/<puuid>`, holds
-  the page's private link, so the bot downloads it and sends a file. `/donnie` works the same way. Never put that address
-  in a message. With the page off or down, the same card is said in words.
+  and match history is on OP.GG. With the page off or down, the same card is said in words.
+- **A picture's address is a secret.** `pictureUrl` puts the page's private link in it, so the
+  bot downloads the picture and sends a file, and the address never goes in a message. Every
+  picture goes through `withPicture`, which takes the words version too and uses it whenever
+  there is no picture. A new one needs an entry in `PictureKind`, `web/lib/pictures.ts` and
+  `render/pictures.ts`. Drawing takes the site 2 to 6 seconds.
+- **A losing record is never set in large type.** `proudRecord` gives "11–9", or "3 wins" when
+  there are fewer of them than losses. `/rate` shows the two numbers that beat the most of the
+  lobby (`standoutNumbers`), and the recap names everyone but gives nobody else's score.
 - **A card style is checked when it is shown, not only when it is chosen.** A title has to
   be earned by the account linked now. A quote is up to 60 characters with no links or
   pings, and a server manager can remove one with `/card remove_quote_of`.
@@ -519,8 +531,9 @@ so `npm run typecheck` and `npm test` pass as the project fills out.
   at runtime that typecheck does not catch.
 - **A surface is drawn by one of two renderers, chosen by `REPORT_STYLE`.** `embed` is
   the fallback and needs no network; `container` (the default) is Components V2, the only
-  layout that puts a champion portrait beside each player. **Only a card drop,
-  `/profile` and `/donnie` are rendered images**, by the owner's decision on 2026-12-22. The site draws them. A satori PNG renderer existed and was removed on 2026-12-10 at the owner's
+  layout that puts a champion portrait beside each player. **A card drop, `/profile`,
+  `/donnie`, `/rate`, `/duo`, `/stack`, `/records` and the session recap are pictures**, by the
+  owner's decision on 2026-12-22. The site draws them, and everything else stays components. A satori PNG renderer existed and was removed on 2026-12-10 at the owner's
   request: the bot itself draws nothing, so do not bring back satori or a canvas, and do
   not turn another reply into a picture without asking. A V2 message may carry no `content` and no `embeds`, which is why `poster.ts`
   takes a `Post` rather than an embed. Every renderer reads the same view model, so a

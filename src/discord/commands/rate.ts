@@ -1,12 +1,14 @@
 import { MessageFlags, SlashCommandBuilder } from 'discord.js'
 import { prisma } from '../../db.ts'
+import { lastGame } from '../../features/lastGame.ts'
 import { matchSummary } from '../../riot/schemas.ts'
 import { scoreLobby } from '../../matches/scoreLeague.ts'
 import type { BadgeKey } from '../../matches/badges.ts'
-import { withBoardLink } from '../boardLink.ts'
+import { pageOf, withBoardLink } from '../boardLink.ts'
 import { replyOptions } from '../poster.ts'
 import { buildIdsOf, describeBuild } from '../render/build.ts'
-import { renderRate } from '../render/index.ts'
+import { renderRate, withPicture } from '../render/index.ts'
+import { ratePicture } from '../render/pictures.ts'
 import { opggProfileUrl } from '../render/tokens.ts'
 import type { Command } from './index.ts'
 
@@ -96,8 +98,11 @@ export const rate: Command = {
       opggUrl: opggProfileUrl(performance.player.gameName, performance.player.tagLine),
     }
 
-    await interaction.editReply(
-      replyOptions(await withBoardLink(guildId, performance.player, await renderRate(view))),
+    const [page, game] = await Promise.all([pageOf(guildId), lastGame(guildId, membership.puuid)])
+    const reply = await withPicture(
+      game && ratePicture(page, membership.puuid, game, view),
+      () => renderRate(view),
     )
+    await interaction.editReply(replyOptions(await withBoardLink(guildId, performance.player, reply)))
   },
 }

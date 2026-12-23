@@ -1,86 +1,17 @@
 import { MessageFlags, SlashCommandBuilder, type ButtonInteraction } from 'discord.js'
-import {
-  MIN_LINEUP_GAMES,
-  matchTeamObjectives,
-  playerNames,
-  squadAppearances,
-} from '../../features/duo.ts'
-import {
-  featuredLineupGame,
-  mostPlayedLineup,
-  stackMilestonesFor,
-  stackSummaryFrom,
-} from '../../features/duoRules.ts'
-import type { StackView } from '../embeds.ts'
-import { withBoardLink } from '../boardLink.ts'
-import { editReplyOptions, replyOptions } from '../poster.ts'
-import { renderStack } from '../render/index.ts'
+import { stackView } from '../../features/duo.ts'
+import { pageOf, withBoardLink } from '../boardLink.ts'
+import { editReplyOptions, replyOptions, type Post } from '../poster.ts'
+import { renderStack, withPicture } from '../render/index.ts'
+import { stackPicture } from '../render/pictures.ts'
 import { parseStackPageButton } from '../render/stackPager.ts'
 import type { Command } from './index.ts'
 
-/** Build one page of `/stack` from Postgres alone — never calls Riot. */
-export async function buildStackView(guildId: string, requestedPage = 0): Promise<StackView> {
-  const appearances = await squadAppearances(guildId)
-  const summary = stackSummaryFrom(appearances)
-  const totalLineups = summary.lineups.length
-  const page = totalLineups === 0 ? 0 : Math.max(0, Math.min(requestedPage, totalLineups - 1))
-  const lineup = summary.lineups[page] ?? null
-  const mostPlayedKey = mostPlayedLineup(summary.lineups)?.puuids.join('|') ?? null
-
-  const roster = lineup?.puuids ?? []
-  const names = await playerNames(roster)
-  const named = (puuid: string): string => names.get(puuid) ?? 'Unknown'
-
-  const game = lineup ? featuredLineupGame(appearances, roster) : null
-  const objectives =
-    game && game.teamId !== undefined
-      ? await matchTeamObjectives(game.matchId, game.teamId)
-      : null
-  const mvpRow = game?.players.find((row) => row.isMvp)
-
-  return {
-    games: summary.games,
-    wins: summary.wins,
-    losses: summary.losses,
-    avgScore: summary.avgScore,
-    page,
-    totalLineups,
-    bestFive: lineup
-      ? {
-          names: lineup.puuids.map(named),
-          games: lineup.games,
-          wins: lineup.wins,
-          losses: lineup.losses,
-          avgScore: lineup.avgScore,
-          hours: lineup.hours,
-          bestRun: lineup.bestRun,
-          lastPlayedAt: lineup.lastPlayedAt,
-          milestones: stackMilestonesFor(lineup),
-          featuredGame: game
-            ? {
-                win: game.win,
-                avgScore: game.avgScore,
-                startedAt: game.startedAt,
-                durationS: game.durationS,
-                queueId: game.queueId,
-                mvpName: mvpRow ? named(mvpRow.puuid) : undefined,
-                objectives: objectives ?? undefined,
-                players: game.players.map((row) => ({
-                  gameName: named(row.puuid),
-                  champion: row.champion,
-                  role: row.role ?? null,
-                  isMvp: row.isMvp ?? false,
-                })),
-              }
-            : undefined,
-          crowned: summary.crowned && page === 0,
-          isMostPlayed: mostPlayedKey !== null && lineup.puuids.join('|') === mostPlayedKey,
-        }
-      : null,
-    minGamesToCrown: MIN_LINEUP_GAMES,
-    totals: summary.totals,
-    bestRun: summary.bestRun,
-  }
+/** One page of the reply: the picture, or the words with the same buttons. */
+async function stackReply(guildId: string, requestedPage: number): Promise<Post> {
+  const [page, view] = await Promise.all([pageOf(guildId), stackView(guildId, requestedPage)])
+  const reply = await withPicture(stackPicture(page, view), () => renderStack(view))
+  return withBoardLink(guildId, 'games', reply)
 }
 
 /** Postgres only — reads squad_games where every linked player was on one team. */
@@ -101,8 +32,7 @@ export const stack: Command = {
 
     await interaction.deferReply()
 
-    const view = await buildStackView(guildId, 0)
-    await interaction.editReply(replyOptions(await withBoardLink(guildId, 'games', await renderStack(view))))
+    await interaction.editReply(replyOptions(await stackReply(guildId, 0)))
   },
 }
 
@@ -122,6 +52,5 @@ export async function handleStackButton(interaction: ButtonInteraction): Promise
 
   await interaction.deferUpdate()
 
-  const view = await buildStackView(guildId, targetPage)
-  await interaction.editReply(editReplyOptions(await withBoardLink(guildId, 'games', await renderStack(view))))
+  await interaction.editReply(editReplyOptions(await stackReply(guildId, targetPage)))
 }

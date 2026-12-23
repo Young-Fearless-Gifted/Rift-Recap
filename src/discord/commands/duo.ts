@@ -4,14 +4,16 @@ import {
   MIN_DUO_GAMES,
   crownedDuo,
   duoBetween,
+  duoCard,
   duoRecords,
   listedDuos,
   playerNames,
 } from '../../features/duo.ts'
 import type { DuoPairView } from '../embeds.ts'
-import { withBoardLink } from '../boardLink.ts'
+import { pageOf, withBoardLink } from '../boardLink.ts'
 import { replyOptions } from '../poster.ts'
-import { renderDuoBoard, renderDuoDetail } from '../render/index.ts'
+import { renderDuoBoard, renderDuoDetail, withPicture } from '../render/index.ts'
+import { duoPicture } from '../render/pictures.ts'
 import type { Command } from './index.ts'
 
 /** Postgres only — an aggregate over performances joined to squad_games. */
@@ -103,7 +105,13 @@ export const duo: Command = {
           : null,
       }
 
-      await interaction.editReply(replyOptions(await withBoardLink(guildId, 'duos', await renderDuoDetail(detail))))
+      const asked = [mine.puuid, theirs.puuid] as const
+      const [page, card] = await Promise.all([pageOf(guildId), duoCard(guildId, asked)])
+      const reply = await withPicture(
+        card && duoPicture(page, card, { pair: asked }),
+        () => renderDuoDetail(detail),
+      )
+      await interaction.editReply(replyOptions(await withBoardLink(guildId, 'duos', reply)))
       return
     }
 
@@ -135,6 +143,11 @@ export const duo: Command = {
       minGamesToCrown: MIN_DUO_GAMES,
     }
 
-    await interaction.editReply(replyOptions(await withBoardLink(guildId, 'duos', await renderDuoBoard(board))))
+    const [page, card] = await Promise.all([pageOf(guildId), duoCard(guildId)])
+    const reply = await withPicture(
+      card && duoPicture(page, card, { others: board.pairs }),
+      () => renderDuoBoard(board),
+    )
+    await interaction.editReply(replyOptions(await withBoardLink(guildId, 'duos', reply)))
   },
 }

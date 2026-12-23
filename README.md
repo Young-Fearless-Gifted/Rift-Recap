@@ -149,6 +149,9 @@ A game with something special in it earns a moment card. The bot drops it in the
 the page keeps them all in the binder. `/card` puts an earned title, a champion and a quote
 on a player's own card, and `/profile` shows that card with their collection and quests.
 
+`/profile`, `/rate`, `/duo`, `/stack`, `/records`, `/donnie` and the session recap are pictures
+the site draws. While a server's page is off, or the site does not answer, they are text.
+
 The page links back to those reports in Discord and shows the command behind each section.
 
 It is live at <https://rift-recap-gray.vercel.app>, as the Vercel project `rift-recap` with

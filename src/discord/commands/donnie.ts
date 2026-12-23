@@ -5,8 +5,9 @@ import { donnieCard } from '../../features/donnie.ts'
 import { pageOf, withBoardLink } from '../boardLink.ts'
 import { replyOptions } from '../poster.ts'
 import { championTags } from '../render/championEmoji.ts'
-import { renderDonnie } from '../render/index.ts'
-import { opggProfileUrl, playerPictureUrl } from '../render/tokens.ts'
+import { renderDonnie, withPicture } from '../render/index.ts'
+import { donniePicture } from '../render/pictures.ts'
+import { opggProfileUrl } from '../render/tokens.ts'
 import type { Command } from './index.ts'
 
 /**
@@ -53,16 +54,12 @@ export const donnie: Command = {
     }
 
     const tags = await championTags(card.games.map((game) => game.champion))
-    const reply = await renderDonnie({
+    const view = {
       ...card,
       games: card.games.map((game, index) => ({ ...game, championTag: tags[index] ?? game.champion })),
       opggUrl: opggProfileUrl(card.gameName, card.tagLine),
-      // The site draws a climb, so there is no picture until there is a rank and a game.
-      pictureUrl:
-        page && card.road && card.games.length > 0
-          ? playerPictureUrl(page.base, page.webToken, 'donnie', puuid)
-          : null,
-    })
+    }
+    const reply = await withPicture(donniePicture(page, puuid, view), () => renderDonnie(view))
     await interaction.editReply(replyOptions(await withBoardLink(guildId, card, reply)))
   },
 }
