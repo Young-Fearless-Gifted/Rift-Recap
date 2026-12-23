@@ -239,7 +239,7 @@ src/matches/recovery.ts       pure: how far back a poll reads, which games need 
 src/matches/backfill.ts       catch a newly linked player up, posting nothing
 src/matches/performances.ts   score a stored match, write performances rows
 src/matches/processMatch.ts   squad detection, report assembly, posting
-src/matches/squad.ts          pure squad rules: tracked queues, sizes, post freshness
+src/matches/squad.ts          pure squad rules: ranked and normal queues, sizes, freshness
 src/matches/scoreLeague.ts    role-weighted performance score and category breakdown
 src/matches/scoringContext.ts post-game phase scores and champion reference quartiles
 src/matches/scoreTft.ts       placement-based scoring
@@ -359,8 +359,17 @@ so `npm run typecheck` and `npm test` pass as the project fills out.
   rank-up alerts and Biggest Climb silently ignore it. Because the queue is premade-only, a
   five-stack there is the entry requirement rather than an achievement, so its report is
   titled `THE FIVE` instead of `FIVE-STACK`.
-- **An untracked queue leaves no trace.** The poller asks Riot for `type=ranked` only, and
-  `ingest.ts` drops a game whose `queueId` is not in `TRACKED_QUEUE_IDS` before storing it,
+- **Normal games are for the story, ranked games are for the stats.** A normal draft is kept
+  only when two linked members of one server were on the same team. It gets a report, a
+  recap and a line in the page's latest games. Every stat query carries `RANKED_GAME`
+  (`src/matches/squad.ts`), so no record, milestone, MVP count, duo or award comes from
+  one, and a new stat query needs it too. Seven of the nine games this group played together
+  from 2026-12-08 to 2026-12-22 were normals the bot had ignored.
+- **A streak is not read while games are still coming in.** With a loss missing, the wins on
+  either side of it join up: linking once set a streak of seven that was really six.
+  `catchingUp` skips it until the last game is in, and `rescore` works it out afresh.
+- **An untracked queue leaves no trace.** The poller asks Riot for `type=ranked` and for the
+  queues in `NORMAL_QUEUE_IDS`, and `ingest.ts` drops any other game before storing it,
   logging at `debug`. Nineteen Ranked 5s games were invisible this way until 2026-12-04. When a new queue appears, check for it with
   `matches/by-puuid/.../ids?queue=<id>` rather than trusting the logs.
 - **Never run two bot processes.** Both hold a gateway session, Discord delivers every

@@ -10,7 +10,13 @@ import { processMatch } from './processMatch.ts'
 import { runAlerts } from '../features/alerts.ts'
 import { refreshRanksOf } from '../features/rank.ts'
 import { historySince, pendingGames, readAllPages } from './recovery.ts'
-import { TRACKED_QUEUE_IDS, isFreshEnoughToPost } from './squad.ts'
+import {
+  NORMAL_QUEUE_IDS,
+  isFreshEnoughToPost,
+  isNormalQueue,
+  isRankedQueue,
+  playedTogether,
+} from './squad.ts'
 import { REMAKE_THRESHOLD_S } from './scoreLeague.ts'
 import { championBaselines, timelinePhaseScores } from './scoringContext.ts'
 
@@ -22,7 +28,6 @@ import { championBaselines, timelinePhaseScores } from './scoringContext.ts'
  */
 export const BACKFILL_FETCH_COUNT = 20
 
-const TRACKED: readonly number[] = Object.values(TRACKED_QUEUE_IDS)
 const CHAMPION_HISTORY_MS = 90 * 24 * 60 * 60_000
 const CHAMPION_HISTORY_LIMIT = 1_200
 
@@ -81,12 +86,13 @@ export interface PollOptions {
   readonly post?: boolean
 }
 
-/** Ranked-type games in queues the bot does not track, so each is fetched once. */
+/** Games the bot has looked at and does not keep, so each is fetched once. */
 const untrackedIds = new Set<string>()
 
 /**
  * Fetch every ranked game this player has finished since they were last
- * checked, and store any we have not seen.
+ * checked, and every normal one they played with a linked friend, and store
+ * any we have not seen.
  *
  * However long the bot was away, the next poll reads the whole gap. Games
  * older than the freshness window are stored, scored and counted without a
@@ -108,10 +114,7 @@ export async function pollPlayer(puuid: string, options: PollOptions = {}): Prom
   const ids =
     latest !== undefined
       ? await riot.getRankedMatchIds(puuid, { count: latest })
-      : await readAllPages(
-          (start) => riot.getRankedMatchIds(puuid, { start, count: MATCH_IDS_PAGE, since }),
-          MATCH_IDS_PAGE,
-        )
+      : await idsSince(puuid, since)
 
   const known = await prisma.match.findMany({
     where: { matchId: { in: ids } },
@@ -130,7 +133,7 @@ export async function pollPlayer(puuid: string, options: PollOptions = {}): Prom
   const recovered = new Set<string>()
   let complete = true
 
-  for (const { matchId, isStored } of pending) {
+  for (const [index, { matchId, isStored }] of pending.entries()) {
     try {
       const match = isStored ? await storedMatch(matchId) : await fetchMatch(matchId)
       if (!match) continue
@@ -138,8 +141,11 @@ export async function pollPlayer(puuid: string, options: PollOptions = {}): Prom
 
       // A game that was already stored has been announced already, if it was
       // ever going to be. Scoring it for one more player must stay quiet.
-      const { fresh } = await processGame(matchId, match, post && !isStored)
-      if (!fresh) for (const { puuid: played } of match.info.participants) recovered.add(played)
+      const { fresh } = await processGame(matchId, match, {
+        post: post && !isStored,
+        catchingUp: index < pending.length - 1,
+      })
+      if (!fresh && isRankedQueue(match.info.queueId)) for (const { puuid: played } of match.info.participants) recovered.add(played)
     } catch (error) {
       // The key itself was refused, so every other game would fail the same way.
       if (error instanceof RiotApiError && (error.status === 401 || error.status === 403)) throw error
@@ -169,13 +175,47 @@ export async function pollPlayer(puuid: string, options: PollOptions = {}): Prom
 /** More than one poll normally finds, so worth a line in the log. */
 const MANY_GAMES = 2
 
-/** Fetch and store one match. Null when it is from a queue the bot does not track. */
+/**
+ * Every id since then: normal games first, so that once the list is turned
+ * oldest first the ranked ones, which records are read from, stay in order.
+ */
+async function idsSince(puuid: string, since: Date): Promise<string[]> {
+  const normal: string[] = []
+  for (const queueId of Object.values(NORMAL_QUEUE_IDS)) {
+    normal.push(...(await readAllPages(
+      (start) => riot.getQueueMatchIds(puuid, queueId, { start, count: MATCH_IDS_PAGE, since }),
+      MATCH_IDS_PAGE,
+    )))
+  }
+  const ranked = await readAllPages(
+    (start) => riot.getRankedMatchIds(puuid, { start, count: MATCH_IDS_PAGE, since }),
+    MATCH_IDS_PAGE,
+  )
+  return [...normal, ...ranked]
+}
+
+/** Every ranked game, and a normal one that linked friends played on the same team. */
+async function isKept(match: MatchSummary): Promise<boolean> {
+  if (isRankedQueue(match.info.queueId)) return true
+  if (!isNormalQueue(match.info.queueId)) return false
+
+  const { participants } = match.info
+  return playedTogether(
+    participants,
+    await prisma.guildMember.findMany({
+      where: { puuid: { in: participants.map((player) => player.puuid) } },
+      select: { guildId: true, puuid: true },
+    }),
+  )
+}
+
+/** Fetch and store one match. Null when it is not one the bot keeps. */
 async function fetchMatch(matchId: string): Promise<MatchSummary | null> {
   const raw = await riot.getMatch(matchId)
   const match = matchSummary.parse(raw)
 
-  if (!TRACKED.includes(match.info.queueId)) {
-    logger.debug({ matchId, queueId: match.info.queueId }, 'skipping untracked queue')
+  if (!(await isKept(match))) {
+    logger.debug({ matchId, queueId: match.info.queueId }, 'not a game the bot keeps')
     untrackedIds.add(matchId)
     return null
   }
@@ -217,15 +257,15 @@ function gameTimes(match: MatchSummary): { readonly startedAt: Date; readonly en
 async function processGame(
   matchId: string,
   match: MatchSummary,
-  post: boolean,
+  options: { readonly post: boolean; readonly catchingUp: boolean },
 ): Promise<{ readonly fresh: boolean }> {
   const { startedAt, endedAt } = gameTimes(match)
 
   const scored = await recordPerformances(matchId, match)
   if (scored > 0) {
     logger.debug({ matchId, scored }, 'scored linked players')
-    await processMatch(matchId, match, { post })
-    await runAlerts(matchId, match, { post })
+    await processMatch(matchId, match, { post: options.post })
+    await runAlerts(matchId, match, options)
   }
 
   // Everyone linked who played in this game becomes Active, not just whoever

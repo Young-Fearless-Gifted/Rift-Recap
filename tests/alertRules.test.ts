@@ -9,6 +9,7 @@ import {
   careerRecordDate,
   currentWinStreak,
   firstToMost,
+  firstToStreak,
   formatRecordValue,
   isPromotion,
   longestWinStreak,
@@ -377,5 +378,18 @@ describe('who has the most', () => {
     expect(firstToMost(['a', 'b', 'b'])).toEqual({ puuid: 'b', value: 2 })
     expect(firstToMost(['b', 'a', 'b', 'a'])).toEqual({ puuid: 'b', value: 2 })
     expect(firstToMost([])).toBeNull()
+  })
+})
+
+describe('who has the longest win streak', () => {
+  const games = (...played: string[]) => played.map((game) => ({ puuid: game[0]!, win: game[1] === 'W' }))
+
+  it('counts each player on their own, and gives a tie to whoever got there first', () => {
+    expect(firstToStreak(games('aW', 'bW', 'aW', 'bW'))).toEqual({ puuid: 'a', value: 2 })
+    expect(firstToStreak(games('aW', 'aL', 'aW', 'bW', 'bW'))).toEqual({ puuid: 'b', value: 2 })
+  })
+
+  it('has nobody without a win', () => {
+    expect(firstToStreak(games('aL', 'bL'))).toBeNull()
   })
 })

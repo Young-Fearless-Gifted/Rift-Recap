@@ -118,6 +118,7 @@ export function squadLeaderValue(stat: SquadLeaderStat, value: number): string {
 /* -------------------------------------------------------------- the queues */
 
 export const QUEUE_NAMES: Record<number, string> = {
+  400: 'Normal Draft',
   420: 'Ranked Solo/Duo',
   440: 'Ranked Flex',
   710: 'Ranked 5s',

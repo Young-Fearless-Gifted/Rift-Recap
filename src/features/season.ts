@@ -4,6 +4,7 @@
  * Postgres only, and scoped to one server's linked players.
  */
 import { prisma } from '../db.ts'
+import { RANKED_GAME } from '../matches/squad.ts'
 import { rankLabel } from './alertRules.ts'
 import { cardDetails, mainRole, type CardDetails, type CardGame } from './profileRules.ts'
 
@@ -31,7 +32,7 @@ export async function seasonStats(guildId: string): Promise<SeasonStat[]> {
   if (puuids.length === 0) return []
 
   const performances = await prisma.performance.findMany({
-    where: { puuid: { in: puuids }, match: { game: 'LOL' } },
+    where: { puuid: { in: puuids }, match: RANKED_GAME },
     select: {
       puuid: true,
       win: true,
@@ -103,7 +104,7 @@ export async function seasonStats(guildId: string): Promise<SeasonStat[]> {
 /** The back of every linked player's card on the web page, keyed by puuid. */
 export async function cardDetailsOf(guildId: string): Promise<ReadonlyMap<string, CardDetails>> {
   const performances = await prisma.performance.findMany({
-    where: { player: { memberships: { some: { guildId } } }, match: { game: 'LOL' } },
+    where: { player: { memberships: { some: { guildId } } }, match: RANKED_GAME },
     select: {
       puuid: true, champion: true, win: true, kills: true, deaths: true, assists: true,
       score: true, isMvp: true, badge: true, match: { select: { startedAt: true } },
@@ -137,7 +138,7 @@ export async function weeklySpotlight(guildId: string, now = Date.now()) {
     where: {
       player: { memberships: { some: { guildId } } },
       score: { gt: 0 },
-      match: { game: 'LOL', startedAt: { gte: new Date(now - WEEK_MS), lte: new Date(now) } },
+      match: { ...RANKED_GAME, startedAt: { gte: new Date(now - WEEK_MS), lte: new Date(now) } },
     },
     orderBy: [{ score: 'desc' }, { match: { startedAt: 'desc' } }, { puuid: 'asc' }, { matchId: 'asc' }],
     select: {

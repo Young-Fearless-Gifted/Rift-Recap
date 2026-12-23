@@ -3,9 +3,12 @@ import {
   FULL_SQUAD_SIZE,
   MIN_SQUAD_SIZE,
   POST_FRESHNESS_MS,
-  TRACKED_QUEUE_IDS,
+  RANKED_QUEUE_IDS,
   isFreshEnoughToPost,
+  isRankedQueue,
   mvpReason,
+  playedTogether,
+  RANKED_GAME,
 } from '../src/matches/squad.ts'
 import type { ScoredPlayer } from '../src/matches/scoreLeague.ts'
 import { participant } from './factories.ts'
@@ -40,8 +43,18 @@ describe('squad thresholds', () => {
     expect(FULL_SQUAD_SIZE).toBe(5)
   })
 
-  it('tracks only ranked League queues', () => {
-    expect(Object.values(TRACKED_QUEUE_IDS)).toEqual([420, 440, 710])
+  it('counts only ranked queues toward stats', () => {
+    expect(Object.values(RANKED_QUEUE_IDS)).toEqual([420, 440, 710])
+    expect(RANKED_GAME.queueId.in).toEqual([420, 440, 710])
+    expect(isRankedQueue(400)).toBe(false)
+  })
+
+  it('needs two members of the same server on the same team to be together', () => {
+    const lobby = [{ puuid: 'a', teamId: 100 }, { puuid: 'b', teamId: 100 }, { puuid: 'c', teamId: 200 }]
+    const member = (guildId: string, puuid: string) => ({ guildId, puuid })
+    expect(playedTogether(lobby, [member('g', 'a'), member('g', 'b')])).toBe(true)
+    expect(playedTogether(lobby, [member('g', 'a'), member('g', 'c')])).toBe(false)
+    expect(playedTogether(lobby, [member('g', 'a'), member('other', 'b')])).toBe(false)
   })
 })
 

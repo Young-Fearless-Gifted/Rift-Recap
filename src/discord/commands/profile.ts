@@ -18,6 +18,7 @@ import {
 import { rankLabel } from '../../features/alertRules.ts'
 import { QUEUE_LABELS, RANKED_QUEUES } from '../../features/rank.ts'
 import { scoreLobby } from '../../matches/scoreLeague.ts'
+import { RANKED_GAME } from '../../matches/squad.ts'
 import { matchSummary } from '../../riot/schemas.ts'
 import { withBoardLink } from '../boardLink.ts'
 import { replyOptions } from '../poster.ts'
@@ -71,7 +72,7 @@ export const profile: Command = {
         select: { gameName: true, tagLine: true },
       }),
       prisma.performance.findMany({
-        where: { puuid },
+        where: { puuid, match: RANKED_GAME },
         select: {
           win: true, score: true, isMvp: true, badge: true, champion: true,
           kills: true, deaths: true, assists: true, role: true,
@@ -86,7 +87,7 @@ export const profile: Command = {
       // The strongest areas are re-derived from the stored games, so they use
       // the current formula even where a row still holds an older score.
       prisma.performance.findMany({
-        where: { puuid },
+        where: { puuid, match: RANKED_GAME },
         orderBy: { match: { startedAt: 'desc' } },
         take: STRENGTH_GAMES,
         select: { match: { select: { raw: true } } },

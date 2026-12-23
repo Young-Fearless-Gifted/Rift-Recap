@@ -9,7 +9,7 @@
 import { prisma } from '../db.ts'
 import { logger } from '../logger.ts'
 import type { MatchSummary } from '../riot/schemas.ts'
-import { isFreshEnoughToPost } from '../matches/squad.ts'
+import { isFreshEnoughToPost, isRankedQueue } from '../matches/squad.ts'
 import type { HighlightView } from '../discord/embeds.ts'
 import { withBoardButton } from '../discord/boardLink.ts'
 import { post } from '../discord/poster.ts'
@@ -30,6 +30,8 @@ import { QUEUE_LABELS, refreshRank, type Promotion } from './rank.ts'
 export interface AlertOptions {
   /** False during a rescore: write everything, post nothing, call Riot never. */
   readonly post: boolean
+  /** True while older games are still being read in, so the history has holes. */
+  readonly catchingUp?: boolean
   readonly now?: number
 }
 
@@ -80,7 +82,8 @@ export async function runAlerts(
   const fresh = isFreshEnoughToPost(startedAt, now)
 
   let promotions: Promotion[] = []
-  if (options.post && fresh) {
+  // A normal game cannot move a rank, so it is not worth asking Riot about.
+  if (options.post && fresh && isRankedQueue(match.info.queueId)) {
     const linked = [...new Set(memberships.map((membership) => membership.puuid))]
     for (const puuid of linked) {
       try {
@@ -112,7 +115,7 @@ export async function runAlerts(
     alerts.push(...highlights.map(highlightView))
 
     // Written whether or not we post, so the database is right either way.
-    const broken = await checkRecords(guildId, matchId)
+    const broken = await checkRecords(guildId, matchId, options)
     const reached = await checkMilestones(guildId, matchId)
 
     const names = await prisma.player.findMany({

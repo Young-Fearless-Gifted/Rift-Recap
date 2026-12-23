@@ -3,7 +3,7 @@ import { prisma } from '../../db.ts'
 import { env } from '../../env.ts'
 import { currentWinStreak } from '../../features/alertRules.ts'
 import { roadToGold } from '../../features/goldRules.ts'
-import { TRACKED_QUEUE_IDS } from '../../matches/squad.ts'
+import { RANKED_QUEUE_IDS } from '../../matches/squad.ts'
 import { withBoardLink } from '../boardLink.ts'
 import { replyOptions } from '../poster.ts'
 import { championTags } from '../render/championEmoji.ts'
@@ -61,7 +61,7 @@ export const donnie: Command = {
         select: { tier: true, division: true, lp: true, capturedAt: true },
       }),
       prisma.performance.findMany({
-        where: { puuid, match: { queueId: TRACKED_QUEUE_IDS.RANKED_SOLO } },
+        where: { puuid, match: { queueId: RANKED_QUEUE_IDS.RANKED_SOLO } },
         orderBy: { match: { startedAt: 'desc' } },
         take: GAMES_READ,
         select: {

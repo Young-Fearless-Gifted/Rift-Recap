@@ -22,7 +22,7 @@ export {
   FULL_SQUAD_SIZE,
   MIN_SQUAD_SIZE,
   POST_FRESHNESS_MS,
-  TRACKED_QUEUE_IDS,
+  RANKED_QUEUE_IDS,
   isFreshEnoughToPost,
 } from './squad.ts'
 

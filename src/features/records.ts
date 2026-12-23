@@ -9,6 +9,8 @@
  * announces once even if the same match is processed twice.
  */
 import { prisma } from '../db.ts'
+import type { Prisma } from '../generated/client.ts'
+import { RANKED_GAME } from '../matches/squad.ts'
 import {
   CAREER_RECORDS,
   RECORD_LABELS,
@@ -16,6 +18,7 @@ import {
   careerRecordDate,
   currentWinStreak,
   firstToMost,
+  firstToStreak,
   longestWinStreak,
   type RecordKey,
 } from './alertRules.ts'
@@ -61,7 +64,7 @@ export async function currentRecords(guildId: string): Promise<RecordHolder[]> {
 
   const career = rows.filter((row) => CAREER_RECORDS.includes(row.recordKey as RecordKey))
   const history = await prisma.performance.findMany({
-    where: { puuid: { in: career.map((row) => row.puuid) } },
+    where: { puuid: { in: career.map((row) => row.puuid) }, match: RANKED_GAME },
     orderBy: { match: { startedAt: 'asc' } },
     select: { puuid: true, win: true, isMvp: true, match: { select: { startedAt: true } } },
   })
@@ -99,13 +102,17 @@ interface Candidate {
  * Only this server's members are considered: a record belongs to the server,
  * so a stranger in the lobby can never set one.
  */
-async function candidatesFor(guildId: string, matchId: string): Promise<Candidate[]> {
+async function candidatesFor(
+  guildId: string,
+  matchId: string,
+  catchingUp: boolean,
+): Promise<Candidate[]> {
   const members = await prisma.guildMember.findMany({ where: { guildId }, select: { puuid: true } })
   const puuids = members.map((member) => member.puuid)
   if (puuids.length === 0) return []
 
   const performances = await prisma.performance.findMany({
-    where: { matchId, puuid: { in: puuids } },
+    where: { matchId, puuid: { in: puuids }, match: RANKED_GAME },
     select: {
       puuid: true,
       score: true,
@@ -139,7 +146,7 @@ async function candidatesFor(guildId: string, matchId: string): Promise<Candidat
     // that only climb: a player who keeps playing keeps the games record
     // moving, which is the point of having it.
     const history = await prisma.performance.findMany({
-      where: { puuid: performance.puuid },
+      where: { puuid: performance.puuid, match: RANKED_GAME },
       orderBy: { match: { startedAt: 'asc' } },
       select: { matchId: true, win: true, isMvp: true },
     })
@@ -149,8 +156,12 @@ async function candidatesFor(guildId: string, matchId: string): Promise<Candidat
     const results = history.map((row) => row.win)
     const isLatest = history.at(-1)?.matchId === matchId
 
+    // With games still to come, a loss that is not in yet joins the wins on
+    // either side of it: linking once set a streak of seven that was a six.
+    const streak = isLatest ? currentWinStreak(results) : longestWinStreak(results)
+
     const career: readonly (readonly [RecordKey, number])[] = [
-      ['LONGEST_WIN_STREAK', isLatest ? currentWinStreak(results) : longestWinStreak(results)],
+      ['LONGEST_WIN_STREAK', catchingUp ? 0 : streak],
       ['MOST_MVPS', history.filter((row) => row.isMvp).length],
       ['MOST_GAMES', history.length],
     ]
@@ -169,8 +180,12 @@ async function candidatesFor(guildId: string, matchId: string): Promise<Candidat
  * record. A record is only taken on a strictly better number, so re-processing
  * a match is a no-op.
  */
-export async function checkRecords(guildId: string, matchId: string): Promise<BrokenRecord[]> {
-  const candidates = await candidatesFor(guildId, matchId)
+export async function checkRecords(
+  guildId: string,
+  matchId: string,
+  options: { readonly catchingUp?: boolean } = {},
+): Promise<BrokenRecord[]> {
+  const candidates = await candidatesFor(guildId, matchId, options.catchingUp ?? false)
   const broken: BrokenRecord[] = []
 
   // Best candidate per key first, so one match cannot announce the same record twice.
@@ -219,12 +234,16 @@ export async function checkRecords(guildId: string, matchId: string): Promise<Br
   return broken
 }
 
-/** Refresh the two current records whose values can decrease when scores change. */
+/** Work out again the records that can come down: two from scores, and the win streak. */
 export async function rebuildScoreRecords(): Promise<void> {
   const guilds = await prisma.guild.findMany({ select: { id: true } })
   for (const guild of guilds) {
     await prisma.$transaction(async (tx) => {
-      const where = { player: { memberships: { some: { guildId: guild.id } } }, match: { game: 'LOL' as const } }
+      const where = { player: { memberships: { some: { guildId: guild.id } } }, match: RANKED_GAME }
+      // Two friends can reach the same number in the same game. The better game takes it.
+      const inOrder = [
+        { match: { startedAt: 'asc' } }, { matchId: 'asc' }, { score: 'desc' }, { puuid: 'asc' },
+      ] satisfies Prisma.PerformanceOrderByWithRelationInput[]
       const highScore = await tx.performance.findFirst({
         where: { ...where, score: { gt: 0 } },
         orderBy: [{ score: 'desc' }, { match: { startedAt: 'asc' } }, { puuid: 'asc' }, { matchId: 'asc' }],
@@ -232,10 +251,16 @@ export async function rebuildScoreRecords(): Promise<void> {
       })
       const mvpGames = await tx.performance.findMany({
         where: { ...where, isMvp: true },
-        orderBy: [{ match: { startedAt: 'asc' } }, { matchId: 'asc' }, { puuid: 'asc' }],
+        orderBy: inOrder,
         select: { puuid: true },
       })
       const mostMvps = firstToMost(mvpGames.map((game) => game.puuid))
+      const results = await tx.performance.findMany({
+        where,
+        orderBy: inOrder,
+        select: { puuid: true, win: true },
+      })
+      const streak = firstToStreak(results)
 
       const candidates: readonly { key: RecordKey; result: Omit<Candidate, 'key'> | null }[] = [
         { key: 'HIGHEST_SCORE', result: highScore
@@ -244,6 +269,7 @@ export async function rebuildScoreRecords(): Promise<void> {
         { key: 'MOST_MVPS', result: mostMvps
           ? { ...mostMvps, matchId: null }
           : null },
+        { key: 'LONGEST_WIN_STREAK', result: streak ? { ...streak, matchId: null } : null },
       ]
       for (const { key, result } of candidates) {
         const identifier = { guildId: guild.id, recordKey: key }

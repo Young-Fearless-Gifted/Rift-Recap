@@ -6,6 +6,7 @@
  * to back that up even if two processes race.
  */
 import { prisma } from '../db.ts'
+import { RANKED_GAME } from '../matches/squad.ts'
 import {
   MILESTONE_LABELS,
   milestonesReached,
@@ -33,7 +34,7 @@ export async function checkMilestones(
   if (puuids.length === 0) return []
 
   const performances = await prisma.performance.findMany({
-    where: { matchId, puuid: { in: puuids } },
+    where: { matchId, puuid: { in: puuids }, match: RANKED_GAME },
     select: { puuid: true },
   })
 
@@ -41,14 +42,14 @@ export async function checkMilestones(
 
   for (const performance of performances) {
     const [games, mvps, championsWonOn] = await Promise.all([
-      prisma.performance.count({ where: { puuid: performance.puuid } }),
-      prisma.performance.count({ where: { puuid: performance.puuid, isMvp: true } }),
+      prisma.performance.count({ where: { puuid: performance.puuid, match: RANKED_GAME } }),
+      prisma.performance.count({ where: { puuid: performance.puuid, isMvp: true, match: RANKED_GAME } }),
       // Champions won on at least once. groupBy, not count — the rung is how
       // many distinct champions, not how many winning games.
       prisma.performance
         .groupBy({
           by: ['champion'],
-          where: { puuid: performance.puuid, win: true },
+          where: { puuid: performance.puuid, win: true, match: RANKED_GAME },
         })
         .then((rows) => rows.length),
     ])

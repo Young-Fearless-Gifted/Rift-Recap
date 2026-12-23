@@ -7,6 +7,7 @@
  */
 import { prisma } from '../db.ts'
 import { logger } from '../logger.ts'
+import { RANKED_GAME } from '../matches/squad.ts'
 import { longestWinStreak } from './alertRules.ts'
 import { withBoardButton } from '../discord/boardLink.ts'
 import { post } from '../discord/poster.ts'
@@ -56,7 +57,7 @@ export async function weeklyAwards(guildId: string, now: number = Date.now()): P
   const nameOf = (puuid: string): string => names.get(puuid) ?? 'Someone'
 
   const thisWeek = await prisma.performance.findMany({
-    where: { puuid: { in: puuids }, match: { startedAt: { gte: since, lte: until } } },
+    where: { puuid: { in: puuids }, match: { ...RANKED_GAME, startedAt: { gte: since, lte: until } } },
     orderBy: { match: { startedAt: 'asc' } },
     select: { puuid: true, score: true, isMvp: true, win: true, champion: true },
   })
@@ -163,7 +164,7 @@ export async function weeklyAwards(guildId: string, now: number = Date.now()): P
   const previousWeek = await prisma.performance.findMany({
     where: {
       puuid: { in: puuids },
-      match: { startedAt: { gte: previousSince, lt: since } },
+      match: { ...RANKED_GAME, startedAt: { gte: previousSince, lt: since } },
     },
     select: { puuid: true, score: true },
   })
@@ -196,7 +197,7 @@ export async function weeklyAwards(guildId: string, now: number = Date.now()): P
 
   // Duo of the Week: the best pair record inside the window.
   const squadGames = await prisma.squadGame.findMany({
-    where: { guildId, match: { startedAt: { gte: since, lte: until } } },
+    where: { guildId, match: { ...RANKED_GAME, startedAt: { gte: since, lte: until } } },
     select: { matchId: true, teamId: true, isFullSquad: true },
   })
   if (squadGames.length > 0) {

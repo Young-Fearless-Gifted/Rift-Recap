@@ -180,6 +180,20 @@ export function firstToMost(puuids: readonly string[]): { readonly puuid: string
   return most
 }
 
+/** Who holds the longest win streak, first to reach it on a tie. Takes everyone's games, oldest first. */
+export function firstToStreak(
+  games: readonly { readonly puuid: string; readonly win: boolean }[],
+): { readonly puuid: string; readonly value: number } | null {
+  const runs = new Map<string, number>()
+  let longest: { puuid: string; value: number } | null = null
+  for (const { puuid, win } of games) {
+    const value = win ? (runs.get(puuid) ?? 0) + 1 : 0
+    runs.set(puuid, value)
+    if (value > 0 && beatsRecord(longest, { value })) longest = { puuid, value }
+  }
+  return longest
+}
+
 /**
  * How far a running total has to climb before it is announced again.
  *

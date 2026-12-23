@@ -12,7 +12,7 @@ export default function Privacy() {
       <ul>
         <li>Your Discord user ID and the ID of each server you linked in.</li>
         <li>Your Riot ID, Riot’s account identifier for it, and your ranked tier over time.</li>
-        <li>Your finished ranked games from shortly before you linked onward, and the scores, badges, records and milestones worked out from them.</li>
+        <li>Your finished ranked games from shortly before you linked onward, normal games you played on the same team as another linked player, and the scores, badges, records and milestones worked out from them.</li>
         <li>For each server: its ID, its name if the web page is used, the channel chosen for reports, and which reports were posted.</li>
       </ul>
       <p>Riot’s record of a game includes all ten players. The other players’ stats are kept with the game and used only to compare performances. They are never named or shown.</p>

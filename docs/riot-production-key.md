@@ -36,7 +36,8 @@ Riot gives no number for "small".
 ### Description to paste
 
 > Rift Recap is a Discord bot for groups of friends who play ranked League of Legends
-> together. After a ranked game ends, it posts a recap in the channel the server chose: the
+> together. After a ranked game ends, or a normal game two or more linked friends played as a
+> team, it posts a recap in the channel the server chose: the
 > result, each linked player's stats, and badges for what they did well. It also keeps
 > server records, duo records and weekly awards.
 >

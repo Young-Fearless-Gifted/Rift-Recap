@@ -21,7 +21,11 @@ const world = vi.hoisted(() => ({
   player: { historyCheckedAt: null as Date | null, createdAt: new Date(0), lastMatchAt: null },
   fetched: [] as string[],
   listed: [] as { start?: number; count: number; since?: Date }[],
+  /** Normal draft games, and who of my friends is linked. */
+  normalIds: [] as string[],
+  memberships: [] as { guildId: string; puuid: string }[],
   processed: [] as { matchId: string; post: boolean }[],
+  catchingUp: [] as boolean[],
   ranked: [] as string[][],
 }))
 const rows = world.rows as Map<string, Row>
@@ -37,6 +41,7 @@ vi.mock('../src/riot/riot.ts', () => ({
       const inWindow = world.riotIds.filter((id) => (world.startedAt.get(id) ?? 0) >= from)
       return inWindow.slice(query.start ?? 0, (query.start ?? 0) + query.count)
     },
+    getQueueMatchIds: async () => world.normalIds,
     getMatch: async (matchId: string) => {
       world.fetched.push(matchId)
       const fail = world.failing.get(matchId)
@@ -69,6 +74,7 @@ vi.mock('../src/db.ts', () => ({
       findUniqueOrThrow: async ({ where }: { where: { matchId: string } }) => rows.get(where.matchId),
     },
     performance: { findMany: async () => [] },
+    guildMember: { findMany: async () => world.memberships },
   },
 }))
 vi.mock('../src/matches/performances.ts', () => ({
@@ -82,15 +88,24 @@ vi.mock('../src/matches/processMatch.ts', () => ({
     world.processed.push({ matchId, post })
   },
 }))
-vi.mock('../src/features/alerts.ts', () => ({ runAlerts: async () => undefined }))
+vi.mock('../src/features/alerts.ts', () => ({
+  runAlerts: async (_: string, __: unknown, { catchingUp }: { catchingUp: boolean }) => {
+    world.catchingUp.push(catchingUp)
+  },
+}))
 vi.mock('../src/features/rank.ts', () => ({
   refreshRanksOf: async (puuids: string[]) => { world.ranked.push(puuids) },
 }))
 
 const { pollPlayer } = await import('../src/matches/ingest.ts')
 
-function rawGame(matchId: string, queueId = matchId.startsWith('other') ? 1700 : 420) {
-  const match = matchOf([participant({ puuid: ME })])
+const QUEUES: Record<string, number> = { other: 1700, normal: 400 }
+
+function rawGame(matchId: string, queueId = QUEUES[matchId.replace(/\d+$/, '')] ?? 420) {
+  const match = matchOf([
+    participant({ puuid: ME, teamId: 100 }), participant({ puuid: 'friend', teamId: 100 }),
+    participant({ puuid: 'rival', teamId: 200 }),
+  ])
   const start = world.startedAt.get(matchId) ?? now
   return {
     ...match,
@@ -110,9 +125,11 @@ function played(count: number, hoursAgo: number, prefix = 'g'): string[] {
 beforeEach(() => {
   rows.clear()
   world.riotIds = []
+  world.normalIds = []
+  world.memberships = []
   world.startedAt.clear()
   world.failing.clear()
-  for (const list of [world.fetched, world.listed, world.processed, world.ranked]) list.length = 0
+  for (const list of [world.fetched, world.listed, world.processed, world.catchingUp, world.ranked]) list.length = 0
   Object.assign(world.player, {
     historyCheckedAt: null, createdAt: new Date(now - 30 * 24 * HOUR), lastMatchAt: null,
   })
@@ -132,7 +149,7 @@ describe('polling after time offline', () => {
     expect(world.listed.map((query) => query.start)).toEqual([0, 100])
   })
 
-  it('costs one request when there is nothing new', async () => {
+  it('fetches no game when there is nothing new', async () => {
     played(16, 5)
     await pollPlayer(ME)
     world.fetched.length = world.listed.length = 0
@@ -200,4 +217,42 @@ it('fetches a game from an untracked queue once', async () => {
   await pollPlayer(ME)
   await pollPlayer(ME)
   expect(world.fetched).toEqual(['other1'])
+})
+
+describe('normal games', () => {
+  const linked = (...puuids: string[]) => puuids.map((puuid) => ({ guildId: 'g', puuid }))
+
+  it('keeps and reports one played with a linked friend', async () => {
+    world.normalIds = ['normal1']
+    world.startedAt.set('normal1', now - HOUR)
+    world.memberships = linked(ME, 'friend')
+    expect((await pollPlayer(ME)).newMatchIds).toEqual(['normal1'])
+    expect(world.processed).toEqual([{ matchId: 'normal1', post: true }])
+  })
+
+  it('does not keep one played alone, or against a friend, and does not fetch it again', async () => {
+    for (const memberships of [linked(ME), linked(ME, 'rival')]) {
+      const id = `normal${memberships.length}`
+      world.normalIds = [id]
+      world.memberships = memberships
+      await pollPlayer(ME)
+      await pollPlayer(ME)
+      expect(rows.has(id)).toBe(false)
+      expect(world.fetched.filter((fetched) => fetched === id)).toHaveLength(1)
+    }
+  })
+
+  it('never asks Riot for ranks after an old one', async () => {
+    world.normalIds = ['normal5']
+    world.startedAt.set('normal5', now - 20 * HOUR)
+    world.memberships = linked(ME, 'friend')
+    await pollPlayer(ME)
+    expect(world.ranked).toEqual([])
+  })
+})
+
+it('says the history has holes until the last game of a catch-up is in', async () => {
+  played(3, 48)
+  await pollPlayer(ME)
+  expect(world.catchingUp).toEqual([true, true, false])
 })

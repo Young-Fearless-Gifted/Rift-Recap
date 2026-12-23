@@ -1,6 +1,6 @@
 import { EmbedBuilder } from 'discord.js'
 import { BADGES, MVP, type BadgeKey } from '../matches/badges.ts'
-import { TRACKED_QUEUE_IDS } from '../matches/squad.ts'
+import { RANKED_QUEUE_IDS } from '../matches/squad.ts'
 import type { ScoreBreakdown } from '../matches/scoreLeague.ts'
 import type { WeeklySquadLeader } from '../features/duoRules.ts'
 import type { RoadToGold } from '../features/goldRules.ts'
@@ -165,7 +165,7 @@ export function squadHeading(isFullSquad: boolean, queueId: number): string {
   if (!isFullSquad) return '⚔️ SQUAD'
   // Ranked 5s is premade-only, so a five-stack there is the queue's entry
   // requirement rather than something the squad pulled off.
-  return queueId === TRACKED_QUEUE_IDS.RANKED_5S ? '⚔️ THE FIVE' : '⚔️ FIVE-STACK'
+  return queueId === RANKED_QUEUE_IDS.RANKED_5S ? '⚔️ THE FIVE' : '⚔️ FIVE-STACK'
 }
 
 const award = (member: SquadMemberView): string => {

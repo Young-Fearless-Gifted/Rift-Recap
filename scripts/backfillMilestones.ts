@@ -14,6 +14,7 @@
 import { prisma } from '../src/db.ts'
 import { logger } from '../src/logger.ts'
 import { milestonesReached } from '../src/features/alertRules.ts'
+import { RANKED_GAME } from '../src/matches/squad.ts'
 
 const members = await prisma.guildMember.findMany({ select: { guildId: true, puuid: true } })
 logger.info({ members: members.length }, 'backfilling milestones')
@@ -22,10 +23,10 @@ let written = 0
 
 for (const member of members) {
   const [games, mvps, championsWonOn] = await Promise.all([
-    prisma.performance.count({ where: { puuid: member.puuid } }),
-    prisma.performance.count({ where: { puuid: member.puuid, isMvp: true } }),
+    prisma.performance.count({ where: { puuid: member.puuid, match: RANKED_GAME } }),
+    prisma.performance.count({ where: { puuid: member.puuid, isMvp: true, match: RANKED_GAME } }),
     prisma.performance
-      .groupBy({ by: ['champion'], where: { puuid: member.puuid, win: true } })
+      .groupBy({ by: ['champion'], where: { puuid: member.puuid, win: true, match: RANKED_GAME } })
       .then((rows) => rows.length),
   ])
 

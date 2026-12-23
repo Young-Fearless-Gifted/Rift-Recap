@@ -6,6 +6,12 @@ import type { RateLimiter } from './rateLimiter.ts'
 /** The most match ids Riot will return in one request. */
 export const MATCH_IDS_PAGE = 100
 
+export interface MatchIdQuery {
+  readonly start?: number
+  readonly count: number
+  readonly since?: Date
+}
+
 /** A non-2xx response from Riot, with a hint about the usual cause. */
 export class RiotApiError extends Error {
   constructor(
@@ -82,10 +88,23 @@ export class RiotClient {
    */
   async getRankedMatchIds(
     puuid: string,
-    query: { readonly start?: number; readonly count: number; readonly since?: Date },
+    query: MatchIdQuery,
+  ): Promise<string[]> {
+    return this.matchIds(puuid, { type: 'ranked' }, query)
+  }
+
+  /** Match ids from one queue, newest first. For the normal queues `type=ranked` leaves out. */
+  async getQueueMatchIds(puuid: string, queueId: number, query: MatchIdQuery): Promise<string[]> {
+    return this.matchIds(puuid, { queue: String(queueId) }, query)
+  }
+
+  private async matchIds(
+    puuid: string,
+    filter: Readonly<Record<string, string>>,
+    query: MatchIdQuery,
   ): Promise<string[]> {
     const params = new URLSearchParams({
-      type: 'ranked',
+      ...filter,
       start: String(query.start ?? 0),
       count: String(query.count),
     })

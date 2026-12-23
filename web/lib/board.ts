@@ -37,6 +37,7 @@ import {
   squadLeaderValue,
 } from '../../src/discord/render/tokens.ts'
 import { BADGES, type BadgeKey } from '../../src/matches/badges.ts'
+import { isRankedQueue } from '../../src/matches/squad.ts'
 
 /** Dates are ISO strings; the page shows them on the reader's calendar. */
 export interface Board {
@@ -143,7 +144,7 @@ export async function boardFor(guild: {
     currentRecords(guildId),
     seasonStats(guildId),
     cardDetailsOf(guildId),
-    squadAppearances(guildId),
+    squadAppearances(guildId, undefined, 'all'),
   ])
   const playerOf = new Map(members.map(({ player }) => [player.puuid, player]))
   const nameOf = (puuid: string): string => playerOf.get(puuid)?.gameName ?? 'Unknown'
@@ -152,7 +153,7 @@ export async function boardFor(guild: {
   const recordOf = new Map(
     held.filter((record) => playerOf.has(record.puuid)).map((record) => [record.key, record]),
   )
-  const duos = duoRecordsFrom(appearances)
+  const duos = duoRecordsFrom(appearances.filter((game) => isRankedQueue(game.queueId ?? 0)))
   const crowned = crownedDuo(duos)
   const games = latestSquadGames(appearances, GAMES_SHOWN)
   const reports = await reportUrls(guildId, [

@@ -6,6 +6,7 @@
  */
 import { prisma } from '../db.ts'
 import { discordUrl } from '../discord/render/tokens.ts'
+import { RANKED_GAME } from '../matches/squad.ts'
 import { matchSummary } from '../riot/schemas.ts'
 import { WEEK_MS } from './season.ts'
 import {
@@ -35,11 +36,16 @@ export * from './duoRules.ts'
 export async function squadAppearances(
   guildId: string,
   window?: { readonly since: Date; readonly until: Date },
+  /** Stats are read from ranked games. `all` adds normal ones, for listing what was played. */
+  queues: 'ranked' | 'all' = 'ranked',
 ): Promise<SquadAppearance[]> {
   const squadGames = await prisma.squadGame.findMany({
     where: {
       guildId,
-      ...(window ? { match: { startedAt: { gte: window.since, lte: window.until } } } : {}),
+      match: {
+        ...(queues === 'ranked' ? RANKED_GAME : {}),
+        ...(window ? { startedAt: { gte: window.since, lte: window.until } } : {}),
+      },
     },
     select: {
       matchId: true, teamId: true, isFullSquad: true,

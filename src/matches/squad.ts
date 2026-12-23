@@ -5,8 +5,8 @@
 import type { MatchParticipant } from '../riot/schemas.ts'
 import { objectiveTakedowns, type ScoredPlayer } from './scoreLeague.ts'
 
-/** Queues the bot tracks. Everything else is skipped. */
-export const TRACKED_QUEUE_IDS = {
+/** Ranked queues. Every game in these is kept, and only these count toward stats. */
+export const RANKED_QUEUE_IDS = {
   RANKED_SOLO: 420,
   RANKED_FLEX: 440,
   /**
@@ -16,6 +16,37 @@ export const TRACKED_QUEUE_IDS = {
    */
   RANKED_5S: 710,
 } as const
+
+/**
+ * Normal queues, kept only when friends played them together. They get a
+ * report, a recap and a place in the list of latest games, and nothing else:
+ * no record, milestone, MVP count, duo or award comes from one.
+ */
+export const NORMAL_QUEUE_IDS = { NORMAL_DRAFT: 400 } as const
+
+const RANKED: readonly number[] = Object.values(RANKED_QUEUE_IDS)
+const NORMAL: readonly number[] = Object.values(NORMAL_QUEUE_IDS)
+
+export const isRankedQueue = (queueId: number): boolean => RANKED.includes(queueId)
+export const isNormalQueue = (queueId: number): boolean => NORMAL.includes(queueId)
+
+/** The `match` filter every stat needs. Leave it off only to list or report games. */
+export const RANKED_GAME = { game: 'LOL' as const, queueId: { in: [...RANKED] } }
+
+/** Whether two or more linked members of one server were on the same team. */
+export function playedTogether(
+  participants: readonly { readonly puuid: string; readonly teamId: number }[],
+  memberships: readonly { readonly guildId: string; readonly puuid: string }[],
+): boolean {
+  const teamOf = new Map(participants.map((player) => [player.puuid, player.teamId]))
+  const sizes = new Map<string, number>()
+  for (const { guildId, puuid } of memberships) {
+    if (!teamOf.has(puuid)) continue
+    const side = `${guildId}|${teamOf.get(puuid)}`
+    sizes.set(side, (sizes.get(side) ?? 0) + 1)
+  }
+  return [...sizes.values()].some((size) => size >= MIN_SQUAD_SIZE)
+}
 
 /** A squad is 2+ linked members of one server on the same team. */
 export const MIN_SQUAD_SIZE = 2
