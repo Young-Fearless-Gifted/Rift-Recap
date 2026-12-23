@@ -107,28 +107,33 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .deck { display: flex; flex-wrap: wrap; justify-content: center; gap: 2.25rem 2rem; }
 /* Four cards sit two by two, not three and a leftover. */
 .deck:has(> :nth-child(4):last-child) { max-width: 40rem; margin-inline: auto; }
-.slot { width: 17.5rem; perspective: 1100px; rotate: -1.4deg; transition: rotate .25s, translate .25s; scroll-margin: 2rem; }
+.slot { width: 17.5rem; rotate: -1.4deg; transition: rotate .25s, translate .25s; scroll-margin: 2rem; }
 .slot:nth-child(3n + 2) { rotate: .9deg; }
 .slot:nth-child(3n) { rotate: -.6deg; }
 .slot:hover, .slot:focus-within, .slot:target { rotate: 0deg; translate: 0 -5px; }
-.card {
-  display: grid; height: 100%; cursor: pointer; transform-style: preserve-3d; transition: transform .55s cubic-bezier(.3, 1.3, .5, 1);
-  transform: rotateX(var(--lean-x, 0deg)) rotateY(calc(var(--lean-y, 0deg) + var(--turn, 0deg)));
-}
-.card.turned { --turn: 180deg; }
+/*
+ * Each side turns on its own, and they trade places at the halfway point, when
+ * both are edge-on. Letting the browser hide the side facing away looks simpler,
+ * but Safari and Firefox both ended up showing cards back to front.
+ */
+.card { display: grid; height: 100%; cursor: pointer; }
 .side {
-  grid-area: 1 / 1; display: flex; flex-direction: column; position: relative; padding: .6rem .6rem .75rem; backface-visibility: hidden;
+  grid-area: 1 / 1; display: flex; flex-direction: column; position: relative; padding: .6rem .6rem .75rem;
+  transform: perspective(1100px) rotateX(var(--lean-x, 0deg)) rotateY(calc(var(--lean-y, 0deg) + var(--turn, 0deg)));
+  transition: transform .5s ease-in-out, visibility 0s .25s;
   border: 3px solid var(--black); border-radius: 16px; background: var(--white); box-shadow: 0 10px 22px rgb(0 0 0 / .22);
 }
-.back { transform: rotateY(180deg); padding: 1.1rem 1.1rem .75rem; gap: .7rem; font-size: .9375rem; line-height: 1.4; }
+.back { --turn: -180deg; visibility: hidden; padding: 1.1rem 1.1rem .75rem; gap: .7rem; font-size: .9375rem; line-height: 1.4; }
+.turned .front { --turn: 180deg; visibility: hidden; }
+.turned .back { --turn: 0deg; visibility: visible; }
 .slot:target .side { box-shadow: 0 0 0 5px var(--cyan), 0 10px 22px rgb(0 0 0 / .22); }
-.art { position: relative; flex: 1; aspect-ratio: 4 / 4.6; overflow: hidden; border: 2px solid var(--black); border-radius: 9px; background: var(--crimson); }
+.art { position: relative; isolation: isolate; flex: 1; aspect-ratio: 4 / 4.6; overflow: hidden; border: 2px solid var(--black); border-radius: 9px; background: var(--crimson); }
 .art img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: 50% 12%; }
 .foil {
-  position: absolute; inset: 0; opacity: .3; mix-blend-mode: color-dodge; transition: opacity .3s;
+  position: absolute; inset: 0; opacity: .18; mix-blend-mode: screen; transition: opacity .3s;
   background: linear-gradient(115deg, transparent 25%, rgb(0 162 232 / .6) 38%, rgb(255 242 0 / .5) 47%, rgb(237 28 36 / .5) 56%, transparent 72%) var(--shine, 30%) 50% / 260% 100%;
 }
-.slot:hover .foil { opacity: .95; }
+.slot:hover .foil { opacity: .75; }
 .card h3 { margin-top: .7rem; padding-inline: .3rem; font-size: 1.3rem; }
 .back h3 { margin: 0; padding: 0; }
 .front > .quiet { padding-inline: .3rem; }
