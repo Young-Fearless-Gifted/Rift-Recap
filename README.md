@@ -1,15 +1,58 @@
 # Rift Recap
 
-A Discord bot that watches your friend group's ranked League of Legends and TFT games and
-talks about how everyone played, like an esports caster. It posts a squad report after each
-game, instant highlight alerts, and a recap after each session, and keeps duo stats, server
-records and milestones.
+A Discord bot that watches a friend group's ranked League of Legends games and talks about
+how everyone played, like an esports caster. It finds finished games on its own, scores each
+player, posts a report, and keeps records, milestones and weekly awards.
 
-> **Status:** in development. The scaffold is in place; see the build plan in
-> [CLAUDE.md](CLAUDE.md) for what works and what is still a stub.
->
-> **Current scope is League of Legends.** TFT support is designed for but not being built
-> yet — it comes once the League path works end to end.
+**[Project page and demo](https://jacens.dev/riftrecap/)** ·
+**[Live site (sample data)](https://rift-recap-gray.vercel.app)** ·
+**[One-minute video](docs/demo/rift-recap-demo-60s.mp4)**
+
+<img src="docs/demo/squad-report.png" alt="A squad report in Discord: the result, the MVP, and each player's champion, stats and badge" width="520">
+
+It has been running on Railway since December 2026 for a small private group of friends.
+
+**Built with** TypeScript on Node, [discord.js](https://discord.js.org/) v14, Postgres with
+[Prisma](https://www.prisma.io/) 7, Next.js, Zod and [Vitest](https://vitest.dev/).
+
+## How it works
+
+```mermaid
+flowchart LR
+  Riot[Riot Games API] --> Limiter[Rate limiter]
+  Limiter --> Poller[Poller]
+  Poller --> Scoring[Scoring and badges]
+  Scoring --> DB[(Postgres)]
+  Scoring --> Posts[Reports and alerts]
+  Posts --> Discord[Discord]
+  DB --> Commands[Slash commands]
+  Commands --> Discord
+  DB --> Web[Next.js site]
+```
+
+Slash commands read only Postgres, so they never wait on Riot. The exception is `/link`,
+which looks up the player and loads their recent games.
+
+## The interesting problems
+
+- **Staying inside Riot's rate limits.** A personal key allows 20 requests a second and 100
+  every two minutes, counted separately per region. A
+  [sliding-window limiter](src/riot/rateLimiter.ts) queues callers so two can never take the
+  same slot, and a 429 pauses only the region that sent it.
+- **Deciding who to check next.** A [min-heap](src/poller/minHeap.ts) orders players by when
+  they are due. Someone who just finished a game is checked every 2 minutes, everyone else
+  every 20.
+- **Not losing games during an outage.** Each player carries the point their history has been
+  read up to, and it moves only after a poll where nothing failed. The next poll
+  [reads the whole gap](src/matches/recovery.ts), and old games are saved without being posted.
+- **Not posting twice.** Records, milestones and recaps are written to the database before
+  they are announced. A crash can cost one post, but never repeats one.
+- **Scoring roles fairly.** Supports always lead on vision and trail on farm. The
+  [performance score](src/matches/scoreLeague.ts) compares a player with their whole lobby,
+  then adjusts for what is normal in their role.
+
+The rules are kept in pure functions, and the limiter takes a fake clock, so the 350 tests
+run in about a second with no database or network.
 
 ---
 
@@ -65,8 +108,6 @@ Connections to Supabase are always encrypted and checked against its certificate
 `DATABASE_URL` needs no SSL settings.
 
 ### 4. Set up the database
-
-Once M1 has landed the schema:
 
 ```bash
 npm run db:deploy
@@ -211,13 +252,6 @@ has what is needed to change that.
   own, so the generated client matches `schema.prisma`.
 
 ---
-
-## Stack
-
-TypeScript on Node, [discord.js](https://discord.js.org/) v14, Postgres via
-[Prisma](https://www.prisma.io/) 7 with the `pg` driver adapter, [Vitest](https://vitest.dev/)
-for tests. The Riot API client, its sliding-window rate limiter and the min-heap poll
-scheduler are written by hand rather than pulled from packages.
 
 ## A note on scope
 
