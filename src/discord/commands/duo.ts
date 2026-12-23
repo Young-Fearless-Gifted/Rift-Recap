@@ -3,7 +3,6 @@ import { prisma } from '../../db.ts'
 import {
   MIN_DUO_GAMES,
   crownedDuo,
-  duoBetween,
   duoCard,
   duoRecords,
   listedDuos,
@@ -62,53 +61,33 @@ export const duo: Command = {
         return
       }
 
-      const pair = duoBetween(records, mine.puuid, theirs.puuid)
-      if (!pair) {
+      const asked = [mine.puuid, theirs.puuid] as const
+      const [page, card] = await Promise.all([pageOf(guildId), duoCard(guildId, asked)])
+      if (!card) {
         await interaction.editReply(
           `No ranked games together yet. Queue up with ${target.username} and this fills in.`,
         )
         return
       }
 
-      const [names, bestMatch] = await Promise.all([
-        playerNames(pair.puuids),
-        pair.bestMatchId
-          ? prisma.match.findUnique({
-              where: { matchId: pair.bestMatchId },
-              select: {
-                queueId: true,
-                startedAt: true,
-                performances: {
-                  where: { puuid: { in: [...pair.puuids] } },
-                  select: { puuid: true, champion: true },
-                },
-              },
-            })
-          : null,
-      ])
-      const bestChampions = new Map(bestMatch?.performances.map((row) => [row.puuid, row.champion]))
+      const { best } = card
       const detail = {
-        nameA: names.get(pair.puuids[0]) ?? 'Unknown',
-        nameB: names.get(pair.puuids[1]) ?? 'Unknown',
-        games: pair.games,
-        wins: pair.wins,
-        losses: pair.losses,
-        avgScore: pair.avgScore,
-        bestGame: bestMatch
-          ? {
-              queueId: bestMatch.queueId,
-              startedAt: bestMatch.startedAt,
-              avgScore: pair.bestAvgScore,
-              championA: bestChampions.get(pair.puuids[0]),
-              championB: bestChampions.get(pair.puuids[1]),
-            }
-          : null,
+        nameA: card.names[0],
+        nameB: card.names[1],
+        games: card.games,
+        wins: card.wins,
+        losses: card.losses,
+        avgScore: card.avgScore,
+        bestGame: best && {
+          queueId: best.queueId,
+          startedAt: best.startedAt,
+          avgScore: best.avgScore,
+          championA: best.players[0]?.champion,
+          championB: best.players[1]?.champion,
+        },
       }
-
-      const asked = [mine.puuid, theirs.puuid] as const
-      const [page, card] = await Promise.all([pageOf(guildId), duoCard(guildId, asked)])
       const reply = await withPicture(
-        card && duoPicture(page, card, { pair: asked }),
+        duoPicture(page, card, { pair: asked }),
         () => renderDuoDetail(detail),
       )
       await interaction.editReply(replyOptions(await withBoardLink(guildId, 'duos', reply)))

@@ -6,7 +6,7 @@
  */
 import { prisma } from '../db.ts'
 import type { StackView } from '../discord/embeds.ts'
-import { discordUrl } from '../discord/render/tokens.ts'
+import { discordUrl, kda } from '../discord/render/tokens.ts'
 import { RANKED_GAME } from '../matches/squad.ts'
 import { matchSummary } from '../riot/schemas.ts'
 import { WEEK_MS } from './season.ts'
@@ -253,6 +253,7 @@ export async function stackView(guildId: string, requestedPage = 0): Promise<Sta
                   champion: row.champion,
                   role: row.role ?? null,
                   isMvp: row.isMvp ?? false,
+                  kda: kda(row.kills ?? 0, row.deaths ?? 0, row.assists ?? 0),
                 })),
               }
             : undefined,
@@ -266,31 +267,64 @@ export async function stackView(guildId: string, requestedPage = 0): Promise<Sta
   }
 }
 
-/** Two players' record together, for the `/duo` picture. */
+/** Two players' record together, for `/duo`. */
 export interface DuoCard {
   readonly names: readonly [string, string]
   readonly games: number
   readonly wins: number
   readonly losses: number
+  readonly avgScore: number
   readonly combo: DuoCombo
+  /** Their best game together, lined up with `names`. */
+  readonly best: {
+    readonly queueId: number
+    readonly startedAt: Date
+    readonly avgScore: number
+    readonly players: readonly { readonly champion: string; readonly kda: string }[]
+  } | null
   /** Whether they hold the server's crown. */
   readonly crowned: boolean
 }
 
-/** The crowned duo, or the pair asked for. Null when there is none, or when either has left. */
+/** The crowned duo, or the pair asked for. Null when there is none, or they have not played together. */
 export async function duoCard(guildId: string, pair?: readonly [string, string]): Promise<DuoCard | null> {
   const records = await duoRecords(guildId)
   const crowned = crownedDuo(records)
   const duo = pair ? duoBetween(records, ...pair) : crowned
   if (!duo) return null
 
-  const names = await playerNames(duo.puuids)
+  const [names, match] = await Promise.all([
+    playerNames(duo.puuids),
+    duo.bestMatchId
+      ? prisma.match.findUnique({
+          where: { matchId: duo.bestMatchId },
+          select: {
+            queueId: true,
+            startedAt: true,
+            performances: {
+              where: { puuid: { in: [...duo.puuids] } },
+              select: { puuid: true, champion: true, kills: true, deaths: true, assists: true },
+            },
+          },
+        })
+      : null,
+  ])
   return {
     names: [names.get(duo.puuids[0]) ?? 'Unknown', names.get(duo.puuids[1]) ?? 'Unknown'],
     games: duo.games,
     wins: duo.wins,
     losses: duo.losses,
+    avgScore: duo.avgScore,
     combo: duo.combo,
+    best: match && {
+      queueId: match.queueId,
+      startedAt: match.startedAt,
+      avgScore: duo.bestAvgScore,
+      players: duo.puuids.flatMap((puuid) => {
+        const game = match.performances.find((performance) => performance.puuid === puuid)
+        return game ? [{ champion: game.champion, kda: kda(game.kills, game.deaths, game.assists) }] : []
+      }),
+    },
     crowned: duo === crowned,
   }
 }

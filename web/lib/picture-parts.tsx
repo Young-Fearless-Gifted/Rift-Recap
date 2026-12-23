@@ -53,6 +53,8 @@ export interface CardProps {
   readonly champion: string | null
   readonly name: string
   readonly sub?: string | null
+  /** Their KDA in the game the card is about. */
+  readonly kda?: string | null
   readonly quote?: string | null
   readonly ribbon?: { readonly text: string; readonly color: string } | null
   readonly width: number
@@ -65,7 +67,7 @@ export interface CardProps {
 }
 
 /** A player's card, the same one the page shows. */
-export function Card({ champion, name, sub, quote, ribbon, width, art, tilt, drop = 0, overlap = 0 }: CardProps) {
+export function Card({ champion, name, kda, sub, quote, ribbon, width, art, tilt, drop = 0, overlap = 0 }: CardProps) {
   // Everything on it scales with its width; 372 is a card on its own.
   const at = (size: number): number => Math.round((size * width) / 372)
   const [border, padding] = [Math.max(5, at(6)), at(14)]
@@ -79,6 +81,7 @@ export function Card({ champion, name, sub, quote, ribbon, width, art, tilt, dro
         <div style={{ display: 'flex', justifyContent: 'center', margin: `${-at(28)}px ${at(8)}px 0`, padding: `${at(7)}px 0 ${at(10)}px`, background: ribbon.color, border: `4px solid ${INK}`, borderRadius: at(14), fontFamily: DISPLAY, fontSize: fit(ribbon.text, inside - at(56), Math.max(20, at(30))), whiteSpace: 'nowrap' }}>{ribbon.text}</div>
       )}
       <div style={{ display: 'flex', padding: `${at(10)}px ${at(8)}px 0`, fontFamily: DISPLAY, fontSize: fit(name, inside - at(16), at(40)), lineHeight: 1.15, whiteSpace: 'nowrap' }}>{name}</div>
+      {kda && <div style={{ display: 'flex', padding: `${at(2)}px ${at(8)}px 0`, fontSize: Math.max(25, at(32)), fontWeight: 700, whiteSpace: 'nowrap' }}>{kda}</div>}
       {sub && <div style={{ display: 'flex', padding: `${at(3)}px ${at(8)}px 0`, fontSize: Math.max(20, at(25)), fontWeight: 700, color: '#5b5b63', whiteSpace: 'nowrap' }}>{sub}</div>}
       {quote && <div style={{ display: 'flex', margin: `${at(10)}px ${at(8)}px ${at(4)}px`, paddingLeft: 12, borderLeft: `5px solid ${BLUE}`, fontSize: at(25), lineHeight: 1.2, fontWeight: 500 }}>{quote}</div>}
     </div>

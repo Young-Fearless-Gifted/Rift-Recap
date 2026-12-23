@@ -16,10 +16,8 @@ vi.mock('../src/logger.ts', () => ({
 const {
   MAX_COMPONENTS,
   countComponents,
-  squadTableContainer,
   squadReportContainer,
   sessionRecapContainer,
-  spotlightContainer,
   recordsContainer,
   donnieContainer,
   duoBoardContainer,
@@ -41,16 +39,6 @@ const { editReplyOptions } = await import('../src/discord/poster.ts')
 const soloGames = Array.from({ length: 8 }, () => ({
   champion: 'Ahri', win: true, kills: 5, deaths: 3, assists: 7, score: 6.1, startedAt: new Date(),
 }))
-
-const squadRow = (n: number) => ({
-  gameName: `player${n}`,
-  games: 40 + n,
-  wins: 20,
-  losses: 20 + n,
-  avgScore: 5.5,
-  mvps: 3,
-  topChampion: 'Ahri',
-})
 
 const member = (n: number) => ({
   gameName: `player${n}`,
@@ -78,27 +66,8 @@ describe('the 40-component budget', () => {
     ).toBe(4)
   })
 
-  it('fits /squad for the roster that broke it, with portraits intact', async () => {
-    const six = await squadTableContainer({ rows: [0, 1, 2, 3, 4, 5].map(squadRow) })
-    const json = six.toJSON()
-
-    expect(countComponents(json)).toBeLessThanOrEqual(MAX_COMPONENTS)
-    expect(JSON.stringify(json)).toContain('Ahri.png')
-  })
-
-  it('keeps every player when a roster is too big for portraits', async () => {
-    const rows = Array.from({ length: 40 }, (_, n) => squadRow(n))
-    const huge = await squadTableContainer({ rows })
-    const json = huge.toJSON()
-
-    expect(countComponents(json)).toBeLessThanOrEqual(MAX_COMPONENTS)
-    // Dropping members to fit would be a worse card than dropping pictures.
-    for (const row of rows) expect(JSON.stringify(json)).toContain(row.gameName)
-  })
-
   it('fits every card that grows with its data', async () => {
     const containers = [
-      await squadTableContainer({ rows: [0, 1, 2, 3, 4, 5, 6, 7].map(squadRow) }),
       await squadReportContainer({
         queueId: 440, win: true, durationS: 2_100, isFullSquad: true,
         teamKills: 44, teamDeaths: 21, teamAssists: 70,
@@ -114,10 +83,6 @@ describe('the 40-component budget', () => {
           avgScore: 6.1, mvps: 2, isCarry: n === 0,
         })),
       }),
-      spotlightContainer({
-        gameName: 'player0', champion: 'Ahri', queueId: 440, startedAt: new Date(),
-        role: 'MIDDLE', score: 9.2, kills: 14, assists: 8, visionScore: 25, objectiveTakedowns: 4,
-      }, 'https://ddragon.leagueoflegends.com/cdn/16.24.1/img/champion/Ahri.png'),
       recordsContainer({
         rows: Array.from({ length: 10 }, (_, n) => ({
           label: `Record ${n}`, gameName: `player${n}`, value: '123', setAt: new Date(),
@@ -193,7 +158,7 @@ describe('the 40-component budget', () => {
     }
   })
 
-  it('leaves room for the web page button on a five-player report and a big roster', async () => {
+  it('leaves room for the web page button on a five-player report', async () => {
     const cards = [
       await squadReportContainer({
         queueId: 440, win: true, durationS: 2_100, isFullSquad: true,
@@ -202,9 +167,6 @@ describe('the 40-component budget', () => {
         mvpLine: 'MVP · player0 went 6/2/10 on Ahri',
         members: [0, 1, 2, 3, 4].map(member),
       }),
-      ...(await Promise.all([10, 11, 12, 13].map((size) =>
-        squadTableContainer({ rows: Array.from({ length: size }, (_, n) => squadRow(n)) }),
-      ))),
     ]
     for (const container of cards) {
       addBoardButton({ kind: 'container', container }, { base: 'https://recap.example', webToken: 't' }, 'games')

@@ -1,5 +1,5 @@
 /**
- * Tracked ranked totals and the weekly game spotlight.
+ * Tracked ranked totals and the game of the week, for the page and the awards.
  *
  * Postgres only, and scoped to one server's linked players.
  */

@@ -147,7 +147,10 @@ describe('/rate', () => {
 
 describe('/duo', () => {
   const duo = {
-    names: ['a', 'b'] as const, games: 20, wins: 11, losses: 9, crowned: true,
+    names: ['a', 'b'] as const, games: 20, wins: 11, losses: 9, avgScore: 5.2, crowned: true,
+    best: { queueId: 440, startedAt: new Date(0), avgScore: 7, players: [
+      { champion: 'Sona', kda: '2/1/28' }, { champion: 'MonkeyKing', kda: '11/1/9' },
+    ] },
     combo: { champions: ['Sona', 'Ekko'] as const, games: 3, wins: 2 },
   }
   const pair = { nameA: 'c', nameB: 'd', games: 4, wins: 2, losses: 2, avgScore: 5 }
@@ -155,11 +158,11 @@ describe('/duo', () => {
   it('lists the other pairs under the best one', () => {
     const picture = duoPicture(PAGE, duo, { others: [pair] })
     expect(picture).toMatchObject({ url: 'https://recap.example/s/secret-token/duo', text: '-# c + d 2–2' })
-    expect(picture.alt).toBe('Best duo: a and b. 20 games together. 11–9')
+    expect(picture.alt).toBe('Best duo: a and b. 20 games together. 11–9. Best game together: Sona 2/1/28 and Wukong 11/1/9')
   })
 
   it('draws the pair asked for, without calling them the best', () => {
-    const picture = duoPicture(PAGE, { ...duo, wins: 8, losses: 12, crowned: false }, { pair: ['p1', 'p2'] })
+    const picture = duoPicture(PAGE, { ...duo, best: null, wins: 8, losses: 12, crowned: false }, { pair: ['p1', 'p2'] })
     expect(picture).toMatchObject({ url: 'https://recap.example/s/secret-token/duo/p1/p2', text: null })
     expect(picture.alt).toBe('a and b. 20 games together. 8 wins')
   })
@@ -171,7 +174,9 @@ describe('/stack', () => {
     bestFive: {
       names: ['a', 'b', 'c', 'd', 'e'], games: 7, wins: 3, losses: 4, avgScore: 5, crowned: false,
       milestones: { earned: [], next: '7 of 10 games together' },
-      featuredGame: { win: true, avgScore: 6, players: [] },
+      featuredGame: { win: true, avgScore: 6, players: [
+        { gameName: 'a', champion: 'Fiora', role: 'TOP', kda: '9/2/8' },
+      ] },
     },
   }
 
@@ -179,7 +184,7 @@ describe('/stack', () => {
     const picture = stackPicture(PAGE, view)
     expect(picture.url).toBe('https://recap.example/s/secret-token/stack/1')
     expect(picture.text).toBe('-# All five-stack games: 11 played, 5 wins. Next milestone: 7 of 10 games together.')
-    expect(picture.alt).toBe('Lineup 2 of 2: a, b, c, d, e. 7 games together. 3 wins')
+    expect(picture.alt).toBe('Lineup 2 of 2: a, b, c, d, e. 7 games together. 3 wins. a Fiora 9/2/8')
     expect(JSON.stringify(pictureContainer('attachment://card.png', picture).toJSON())).toContain('stack:prev:0')
   })
 

@@ -108,6 +108,7 @@ export function duoPicture(
       `${duo.crowned ? 'Best duo: ' : ''}${duo.names.join(' and ')}`,
       `${games(duo.games)} together`,
       proudRecord(duo.wins, duo.losses),
+      duo.best && `Best game together: ${duo.best.players.map(({ champion, kda }) => `${championName(champion)} ${kda}`).join(' and ')}`,
     ),
     text: lines.length > 0 ? `-# ${lines.join(' · ')}` : null,
   }
@@ -124,6 +125,9 @@ export function stackPicture(page: Page, view: StackView): Picture {
           `${lineupHeading(five.crowned, at, totalLineups, five.isMostPlayed)}: ${five.names.join(', ')}`,
           `${games(five.games)} together`,
           proudRecord(five.wins, five.losses),
+          five.featuredGame?.players
+            .map((player) => [player.gameName, championName(player.champion), player.kda].filter(Boolean).join(' '))
+            .join(', '),
         )
       : '',
     text:

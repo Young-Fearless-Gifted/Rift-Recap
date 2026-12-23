@@ -42,12 +42,6 @@ import {
 import { lineupHeading } from '../../features/duoRules.ts'
 import { DONNIE_QUOTES } from '../../features/goldRules.ts'
 import {
-  LEADERBOARD_SCOPE,
-  LEADERBOARD_TITLE,
-  leaderboardLines,
-  SPOTLIGHT_EMPTY,
-  SPOTLIGHT_TITLE,
-  SPOTLIGHT_WINDOW,
   duoAllGamesLine,
   duoBestGameLines,
   featuredStackGameDetails,
@@ -67,10 +61,7 @@ import {
   sessionPlayerLine,
   sessionRecapHeading,
   sessionRecapTime,
-  spotlightLines,
   squadHeading,
-  squadRowLines,
-  squadSubtitle,
   stackDurationLabel,
   stackFooterLine,
 } from '../embeds.ts'
@@ -79,14 +70,11 @@ import type {
   DuoBoardView,
   DuoDetailView,
   HighlightView,
-  LeaderboardView,
-  SpotlightView,
   ProfileView,
   RateView,
   RecordsView,
   SessionRecapView,
   SquadReportView,
-  SquadRowView,
   StackView,
   WeeklyAwardsView,
 } from '../embeds.ts'
@@ -117,8 +105,8 @@ export const opggRow = (url: string): ActionRowBuilder<ButtonBuilder> =>
 /**
  * Discord refuses a message whose components exceed this, counting every
  * nested one and the container itself. A card that grows with the roster has
- * to be measured, not estimated: `/squad` cost 6 components a player on a
- * base of 5 and went over the moment a sixth person linked — the command
+ * to be measured, not estimated: the old `/squad` cost 6 components a player
+ * on a base of 5 and went over the moment a sixth person linked — the command
  * answered "Invalid Form Body" for every member of that server.
  */
 export const MAX_COMPONENTS = 40
@@ -254,7 +242,7 @@ export async function weeklyAwardsContainer(view: WeeklyAwardsView): Promise<Con
  * Each player's row carries the portrait of the champion they played most
  * that night, and the text names every champion they played, so the picture
  * never claims more than it should. Too many players for a picture each and
- * the card drops the pictures, never a player — the same rule as `/squad`.
+ * the card drops the pictures, never a player.
  */
 export async function sessionRecapContainer(view: SessionRecapView): Promise<ContainerBuilder> {
   const header = (): ContainerBuilder => {
@@ -292,56 +280,6 @@ export async function sessionRecapContainer(view: SessionRecapView): Promise<Con
   if (countComponents(portraits.toJSON()) <= ROSTER_BUDGET) return portraits
 
   return header().addTextDisplayComponents(text(view.players.map(sessionPlayerLine).join('\n\n')))
-}
-
-/** The linked roster, ordered by games played. */
-export async function squadTableContainer(view: {
-  readonly rows: readonly SquadRowView[]
-}): Promise<ContainerBuilder> {
-  const version = await dataDragonVersion()
-
-  const header = (): ContainerBuilder =>
-    new ContainerBuilder()
-      .setAccentColor(COLORS.milestone)
-      .addTextDisplayComponents(
-        text('## 📋 Squad'),
-        text(`-# ${squadSubtitle(view.rows.length)}`),
-      )
-      .addSeparatorComponents(divider())
-
-  if (view.rows.length === 0) {
-    return header().addTextDisplayComponents(
-      text('Nobody has tracked games yet. Run `/link` and play a ranked game.'),
-    )
-  }
-
-  const headline = (player: SquadRowView): string => squadRowLines(player).join('\n')
-
-  // A portrait beside every name is the layout worth having, so try it first
-  // and measure the result rather than trusting a sum written by hand.
-  const portraits = header()
-  for (const player of view.rows) {
-    if (player.topChampion) {
-      portraits.addSectionComponents(
-        new SectionBuilder()
-          .addTextDisplayComponents(text(headline(player)))
-          .setThumbnailAccessory(
-            new ThumbnailBuilder({
-              media: { url: championIconUrlAt(version, player.topChampion) },
-              description: player.topChampion,
-            }),
-          ),
-      )
-    } else {
-      portraits.addTextDisplayComponents(text(headline(player)))
-    }
-  }
-
-  if (countComponents(portraits.toJSON()) <= ROSTER_BUDGET) return portraits
-
-  // Too many players for a picture each. Everyone still gets a row: a squad
-  // table that drops members is worse than one without portraits.
-  return header().addTextDisplayComponents(text(view.rows.map(headline).join('\n\n')))
 }
 
 /** The profile in words. `pictureContainer` is the one people normally see. */
@@ -545,7 +483,7 @@ export async function stackContainer(view: StackView): Promise<ContainerBuilder>
             .addTextDisplayComponents(
               text(
                 `**${player.gameName}** — ${champion}\n` +
-                  `-# ${roleLabel(player.role) ?? 'Role unavailable'}${player.isMvp ? ' · 👑 MVP' : ''}`,
+                  `-# ${roleLabel(player.role) ?? 'Role unavailable'}${player.kda ? ` · ${player.kda}` : ''}${player.isMvp ? ' · 👑 MVP' : ''}`,
               ),
             )
             .setThumbnailAccessory(
@@ -591,65 +529,6 @@ export async function stackContainer(view: StackView): Promise<ContainerBuilder>
     container.addActionRowComponents(pager)
   }
 
-  return container
-}
-
-export async function leaderboardContainer(view: LeaderboardView): Promise<ContainerBuilder> {
-  const container = new ContainerBuilder()
-    .setAccentColor(COLORS.gold)
-    .addTextDisplayComponents(text(`## ${LEADERBOARD_TITLE}`), text(`-# ${LEADERBOARD_SCOPE}`))
-    .addSeparatorComponents(divider())
-
-  const lines = leaderboardLines(view)
-  const portraitOf = (row: LeaderboardView['rows'][number]): string | undefined =>
-    row.match?.champion ?? row.champion
-  if (!view.rows.some(portraitOf)) {
-    return container.addTextDisplayComponents(text(lines.join('\n\n')))
-  }
-
-  const version = await dataDragonVersion()
-  for (const [index, line] of lines.entries()) {
-    const row = view.rows[index]
-    const champion = row ? portraitOf(row) : undefined
-    if (!champion) {
-      container.addTextDisplayComponents(text(line))
-      continue
-    }
-
-    container.addSectionComponents(
-      new SectionBuilder()
-        .addTextDisplayComponents(text(line))
-        .setThumbnailAccessory(
-          new ThumbnailBuilder()
-            .setURL(championIconUrlAt(version, champion))
-            .setDescription(champion),
-        ),
-    )
-  }
-  return container
-}
-
-export function spotlightContainer(view: SpotlightView, thumbnailUrl?: string): ContainerBuilder {
-  const container = new ContainerBuilder()
-    .setAccentColor(COLORS.gold)
-    .addTextDisplayComponents(text(`## ${SPOTLIGHT_TITLE}`), text(`-# ${SPOTLIGHT_WINDOW}`))
-    .addSeparatorComponents(divider())
-
-  if (!view) return container.addTextDisplayComponents(text(SPOTLIGHT_EMPTY))
-  const lines = text(spotlightLines(view).join('\n'))
-  if (!thumbnailUrl) container.addTextDisplayComponents(lines)
-  else {
-    container.addSectionComponents(
-      new SectionBuilder()
-        .addTextDisplayComponents(lines)
-        .setThumbnailAccessory(
-          new ThumbnailBuilder().setURL(thumbnailUrl).setDescription(view.champion),
-        ),
-    )
-  }
-
-  // The build is what makes the spotlight more than the awards row repeated.
-  if (view.build) container.addSeparatorComponents(divider()).addTextDisplayComponents(text(view.build))
   return container
 }
 

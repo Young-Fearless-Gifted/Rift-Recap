@@ -170,7 +170,7 @@ works end to end.
 - [x] **M7 — Sessions + weekly awards.** ✅ Verified 2026-12-03: 130 tests. Backfill built
       2 sessions from the real squad games and closed both *silently* — a session whose last
       game is outside the 3-hour window never posts a recap, so importing old games cannot
-      spam the channel. `/squad`, `/leaderboard` and `/recap` registered and serving; the
+      spam the channel. `/recap` registered and serving; the
       Sunday awards embed renders and correctly **omitted** Biggest Climb and Most Improved
       because neither had a positive candidate. Awards run on the poll tick, Sunday 18:00
       Pacific, `awards_posted_at` written before posting.
@@ -184,11 +184,8 @@ works end to end.
       last game ends. Keep it below `POST_FRESHNESS_MS` or recaps stop posting entirely —
       a test pins that. Needed one additive column
       (`guilds.awards_posted_at`) — still 11 tables.
-      `/leaderboard` shows one leader per stat from ranked games played together
-      in the last seven days. It displays MVPs, vision score, CS/min and assists.
-      `/spotlight` shows Game of the Week with the champion portrait. The weekly
-      awards use the same picker for their Game of the Week row.
-      `/squad` shows tracked ranked games ordered by games played.
+      `/squad`, `/leaderboard` and `/spotlight` were cut on 2026-12-22: the page and the
+      Sunday awards already say what they said, and `/squad` listed losing records.
 - [x] **M8 — Deploy.** ✅ Verified 2026-12-21: running 24/7 on Railway with the personal key.
       Repo is deploy-ready and the whole path was verified locally against a real
       production-only install (`npm install --omit=dev`): `prisma generate` runs without
@@ -249,7 +246,7 @@ src/features/awards.ts        weekly awards: compute + Sunday post
 src/features/awardRules.ts    pure award pickers, ladder points, the Sunday gate
 src/features/playerCard.ts    one player's card, collection and quests, for /profile and its picture
 src/features/profileRules.ts  pure: champion pool, main role, what the page's card shows
-src/features/season.ts        /squad totals and /spotlight weekly game
+src/features/season.ts        ranked totals and the game of the week, for the page and the awards
 src/features/lastGame.ts      a player's latest game, for the /rate picture
 src/features/lastGameRules.ts pure: the numbers in a game that beat the most of the lobby
 src/features/goldRules.ts     pure: LP left to Gold, the stairs, wins and streaks, for /donnie
@@ -515,6 +512,7 @@ so `npm run typecheck` and `npm test` pass as the project fills out.
 - **A losing record is never set in large type.** `proudRecord` gives "11–9", or "3 wins" when
   there are fewer of them than losses. `/rate` shows the two numbers that beat the most of the
   lobby (`standoutNumbers`), and the recap names everyone but gives nobody else's score.
+  `/stack` and `/duo` put a KDA under each name, always from their best game together.
 - **A card style is checked when it is shown, not only when it is chosen.** A title has to
   be earned by the account linked now. A quote is up to 60 characters with no links or
   pings, and a server manager can remove one with `/card remove_quote_of`.
@@ -569,12 +567,12 @@ so `npm run typecheck` and `npm test` pass as the project fills out.
 - **A container may hold 40 components, nested ones counted.** A card whose rows
   each get a section pays section + text + thumbnail per row, and going over does not
   degrade the card — Discord rejects the whole message and the command answers
-  `Invalid Form Body`. `/squad` cost 6 a player on a base of 5 and broke silently the
-  day a sixth person linked. `squadTableContainer` now builds the portrait version,
+  `Invalid Form Body`. The old `/squad` cost 6 a player on a base of 5 and broke silently the
+  day a sixth person linked. A card that grows with the roster builds its portrait version,
   counts it with `countComponents`, and falls back to one text block for everyone if it
-  does not fit: never drop a member to make room, drop the pictures. Rows joined into a
+  does not fit, as `sessionRecapContainer` does: never drop a member to make room, drop the pictures. Rows joined into a
   single `text()` with newlines cost one component however many there are, which is why
-  `/records`, `/leaderboard` and `/duo` never hit this. `tests/componentBudget.test.ts`
+  `/records` and `/duo` never hit this. `tests/componentBudget.test.ts`
   pins every growing card against the limit.
 - **Two surfaces must never open with the same heading.** `/rate` and `/profile` both
   led with `## name#tag` and were indistinguishable in a channel, so `/rate` says
@@ -587,8 +585,7 @@ so `npm run typecheck` and `npm test` pass as the project fills out.
   summoner spells and items from `matches.raw` (no Riot call). Each icon is an application
   emoji named after the piece plus a kind and id (`InfinityEdge_i3031`), uploaded by
   `npm run emoji:sync`, so hovering it in Discord says what it is. Champions are emoji
-  too (`Graves_c104`): a section takes one thumbnail, so `/squad` shows
-  the second and third most-played champions as small inline icons beside it. Run the
+  too (`Graves_c104`), beside each game when `/donnie` is said in words. Run the
   sync after a patch adds champions or items; it only touches emoji with an
   `_i`/`_r`/`_s`/`_c` suffix. A
   row is all icons or all names, never a mix, and a missing icon or an unreachable Data

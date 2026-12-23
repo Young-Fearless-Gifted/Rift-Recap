@@ -28,7 +28,7 @@ function Portrait({ champion, patch, size = 48 }: { champion: string | null; pat
 function Band({ id, title, command, note, children }: {
   id: string
   title: string
-  command: string
+  command?: string
   note?: ReactNode
   children: ReactNode
 }) {
@@ -37,7 +37,7 @@ function Band({ id, title, command, note, children }: {
       <div className="wrap">
         <div className="band-head">
           <h2 id={`${id}-title`}>{title}</h2>
-          <Command name={command} />
+          {command && <Command name={command} />}
           {note && <p>{note}</p>}
         </div>
         {children}
@@ -207,7 +207,6 @@ export function BoardView({ board, patch }: { board: Board; patch: string }) {
       <Band
         id="week"
         title="This week"
-        command="/leaderboard"
         note={board.awardsAt ? <AwardsClock at={board.awardsAt} /> : 'The last seven days.'}
       >
         {!spotlight && leaders.length === 0 && <p>No ranked games in the last seven days.</p>}

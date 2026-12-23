@@ -2,7 +2,7 @@ import { EmbedBuilder, escapeMarkdown } from 'discord.js'
 import { BADGES, MVP, type BadgeKey } from '../matches/badges.ts'
 import { RANKED_QUEUE_IDS } from '../matches/squad.ts'
 import type { ScoreBreakdown } from '../matches/scoreLeague.ts'
-import { lineupHeading, type WeeklySquadLeader } from '../features/duoRules.ts'
+import { lineupHeading } from '../features/duoRules.ts'
 import type { DonnieCard } from '../features/donnie.ts'
 import {
   DONNIE_QUOTES,
@@ -17,12 +17,10 @@ import { MOMENTS, type MomentKey } from '../features/momentRules.ts'
 import type { PlayerCard } from '../features/playerCard.ts'
 import {
   COLORS,
-  SQUAD_LEADER_LABELS,
   championName,
   codeBlock,
   discordTime,
   duration,
-  gameContribution,
   kda,
   kdaRatio,
   padLeft,
@@ -31,7 +29,6 @@ import {
   resultColor,
   roleLabel,
   score as fmtScore,
-  squadLeaderValue,
 } from './render/tokens.ts'
 
 export interface RateView {
@@ -344,11 +341,13 @@ export interface LineupPortrait {
   readonly champion: string
   readonly role: string | null
   readonly isMvp?: boolean
+  /** "9/2/8" in the featured game. */
+  readonly kda?: string
 }
 
 export function lineupPlayerLine(player: LineupPortrait): string {
   const champion = player.champion === 'MonkeyKing' ? 'Wukong' : player.champion
-  return `${roleLabel(player.role) ?? 'Role unavailable'} · ${player.gameName} on ${champion}${player.isMvp ? ' (MVP)' : ''}`
+  return `${roleLabel(player.role) ?? 'Role unavailable'} · ${player.gameName} on ${champion}${player.kda ? ` · ${player.kda}` : ''}${player.isMvp ? ' (MVP)' : ''}`
 }
 
 export interface StackObjectives {
@@ -879,120 +878,4 @@ export function weeklyAwardsEmbed(view: WeeklyAwardsView, thumbnailUrl?: string)
     .setFooter({ text: 'Performance scores are per game' })
 
   return thumbnailUrl ? embed.setThumbnail(thumbnailUrl) : embed
-}
-
-export interface SquadRowView {
-  readonly gameName: string
-  readonly games: number
-  readonly wins: number
-  readonly losses: number
-  readonly mvps: number
-  readonly topChampion?: string | null
-  readonly mainRole?: string | null
-  /** Current Ranked Solo/Duo rank, e.g. "Platinum II". */
-  readonly soloRank?: string | null
-  /** Second and third most-played, already drawn as small icons with names. */
-  readonly alsoPlayed?: readonly string[]
-}
-
-/** "6 linked players · ranked games since linking". */
-export const squadSubtitle = (players: number): string =>
-  `${players} linked player${players === 1 ? '' : 's'} · ranked games since linking`
-
-export function squadRowLines(row: SquadRowView): string[] {
-  const mvps = row.mvps > 0 ? ` · ${row.mvps} MVP${row.mvps === 1 ? '' : 's'}` : ''
-  return [
-    `**${row.gameName}** · ${row.games} game${row.games === 1 ? '' : 's'}${mvps}`,
-    `-# ${[
-      `${row.wins}W ${row.losses}L`,
-      roleLabel(row.mainRole),
-      row.soloRank ? `Solo ${row.soloRank}` : null,
-    ].filter(Boolean).join(' · ')}`,
-    ...(row.topChampion
-      ? [`-# ${[
-          `Most played ${row.topChampion === 'MonkeyKing' ? 'Wukong' : row.topChampion}`,
-          ...(row.alsoPlayed ?? []),
-        ].join(' · ')}`]
-      : []),
-  ]
-}
-
-export function squadTableEmbed(view: { readonly rows: readonly SquadRowView[] }): EmbedBuilder {
-  return new EmbedBuilder()
-    .setTitle('📋 Squad')
-    .setDescription(view.rows.length > 0
-      ? view.rows.map((row) => squadRowLines(row).join('\n')).join('\n\n')
-      : 'Nobody has tracked games yet. Run `/link` and play a ranked game.')
-    .setColor(0x38bdf8)
-    .setFooter({ text: squadSubtitle(view.rows.length) })
-}
-
-export interface LeaderboardView {
-  readonly rows: readonly (Omit<WeeklySquadLeader, 'puuid'> & { readonly gameName: string })[]
-}
-
-export const LEADERBOARD_TITLE = '🏆 Weekly Stat Leaders'
-export const LEADERBOARD_SCOPE = 'Last 7 days · ranked games played together'
-const LEADERBOARD_EMPTY = 'No stat leaders yet. Queue on the same team with another linked player.'
-
-export function leaderboardLines(view: LeaderboardView): string[] {
-  if (view.rows.length === 0) return [LEADERBOARD_EMPTY]
-
-  return view.rows.map(({ stat, gameName, value, match, champion }) => {
-    const result = squadLeaderValue(stat, value)
-    const matchDetails = match ? [
-      match.queueId === undefined ? '' : queueName(match.queueId),
-      match.startedAt ? discordTime(match.startedAt, 'd') : '',
-    ].filter(Boolean).join(' · ') : ''
-
-    return [
-      `**${SQUAD_LEADER_LABELS[stat]}**`,
-      `**${gameName}** · ${result}` +
-        (match ? ` on ${match.champion}` : champion ? `, most on ${champion}` : ''),
-      matchDetails ? `-# ${matchDetails}` : '',
-    ].filter(Boolean).join('\n')
-  })
-}
-
-export function leaderboardEmbed(view: LeaderboardView): EmbedBuilder {
-  return new EmbedBuilder()
-    .setTitle(LEADERBOARD_TITLE)
-    .setDescription(leaderboardLines(view).join('\n\n'))
-    .setColor(0xfbbf24)
-    .setFooter({ text: LEADERBOARD_SCOPE })
-}
-
-export type SpotlightView = ({
-  readonly gameName: string
-  readonly champion: string
-  readonly queueId: number
-  readonly startedAt: Date
-  readonly score: number
-  /** That game's build, already drawn (see `render/build.ts`). */
-  readonly build?: string | null
-} & Parameters<typeof gameContribution>[0]) | null
-
-export const SPOTLIGHT_TITLE = '🏆 Game of the Week'
-export const SPOTLIGHT_WINDOW = 'Last 7 days · highest single-game performance score'
-export const SPOTLIGHT_EMPTY = 'No tracked ranked games in the last seven days.'
-
-export function spotlightLines(view: NonNullable<SpotlightView>): string[] {
-  const contribution = gameContribution(view)
-  return [
-    `**${view.gameName}** · ${view.champion}`,
-    `${queueName(view.queueId)} · ${discordTime(view.startedAt, 'd')}`,
-    `**${fmtScore(view.score)}/10** performance score${contribution ? ` · ${contribution}` : ''}`,
-  ]
-}
-
-export function spotlightEmbed(view: SpotlightView, thumbnailUrl?: string): EmbedBuilder {
-  const embed = new EmbedBuilder()
-    .setTitle(SPOTLIGHT_TITLE)
-    .setDescription(
-      view ? [...spotlightLines(view), ...(view.build ? ['', view.build] : [])].join('\n') : SPOTLIGHT_EMPTY,
-    )
-    .setColor(0xfbbf24)
-    .setFooter({ text: SPOTLIGHT_WINDOW })
-
-  return view && thumbnailUrl ? embed.setThumbnail(thumbnailUrl) : embed
 }

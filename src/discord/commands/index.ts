@@ -2,7 +2,6 @@ import type { ChatInputCommandInteraction, RESTPostAPIApplicationCommandsJSONBod
 import { card } from './card.ts'
 import { donnie } from './donnie.ts'
 import { duo } from './duo.ts'
-import { leaderboard } from './leaderboard.ts'
 import { link } from './link.ts'
 import { live } from './live.ts'
 import { profile } from './profile.ts'
@@ -10,8 +9,6 @@ import { rate } from './rate.ts'
 import { recap } from './recap.ts'
 import { records } from './records.ts'
 import { setchannel } from './setchannel.ts'
-import { squad } from './squad.ts'
-import { spotlight } from './spotlight.ts'
 import { stack } from './stack.ts'
 import { unlink } from './unlink.ts'
 import { webpage } from './webpage.ts'
@@ -32,9 +29,6 @@ export const commands: readonly Command[] = [
   stack,
   records,
   profile,
-  squad,
-  leaderboard,
-  spotlight,
   recap,
   card,
   donnie,

@@ -17,14 +17,11 @@ import {
   duoBoardEmbed,
   duoDetailEmbed,
   highlightAlert,
-  spotlightEmbed,
-  leaderboardEmbed,
   profileEmbed,
   rateEmbed,
   recordsEmbed,
   sessionRecap,
   squadReport,
-  squadTableEmbed,
   stackEmbed,
   weeklyAwardsEmbed,
   type CardEditorView,
@@ -33,14 +30,11 @@ import {
   type DuoBoardView,
   type DuoDetailView,
   type HighlightView,
-  type SpotlightView,
-  type LeaderboardView,
   type ProfileView,
   type RateView,
   type RecordsView,
   type SessionRecapView,
   type SquadReportView,
-  type SquadRowView,
   type StackView,
   type WeeklyAwardsView,
 } from '../embeds.ts'
@@ -49,14 +43,11 @@ import {
   duoBoardContainer,
   duoDetailContainer,
   highlightContainer,
-  spotlightContainer,
-  leaderboardContainer,
   profileContainer,
   rateContainer,
   recordsContainer,
   sessionRecapContainer,
   squadReportContainer,
-  squadTableContainer,
   stackContainer,
   weeklyAwardsContainer,
   opggRow,
@@ -119,23 +110,11 @@ export async function renderWeeklyAwards(view: WeeklyAwardsView): Promise<Post> 
 /* --------------------------------------------------- slash-command replies */
 
 /**
- * These three always prefer the container. They are replies a person asked
- * for and is looking at, not background posts, so the richer surface is
- * always the right one — but they still fall back to an embed rather than
- * failing the reply outright.
+ * These always prefer the container. They are replies a person asked for and is
+ * looking at, not background posts, so the richer surface is always the right
+ * one — but they still fall back to an embed rather than failing the reply
+ * outright.
  */
-export async function renderSquadTable(view: {
-  readonly rows: readonly SquadRowView[]
-}): Promise<Post> {
-  const fallback = (): Post => embedPost(squadTableEmbed(view))
-  if (env.REPORT_STYLE === 'embed') return fallback()
-
-  return orEmbed(
-    'squadTable',
-    async () => ({ kind: 'container', container: await squadTableContainer(view) }),
-    fallback,
-  )
-}
 
 /** An embed with the OP.GG button under it, when there is a page to link. */
 const withOpgg = (embed: ReturnType<typeof profileEmbed>, url: string | undefined): Post => ({
@@ -212,26 +191,6 @@ export async function renderStack(view: StackView): Promise<Post> {
     'stack',
     async () => ({ kind: 'container', container: await stackContainer(view) }),
     fallback,
-  )
-}
-
-export async function renderLeaderboard(view: LeaderboardView): Promise<Post> {
-  const fallback = (): Post => embedPost(leaderboardEmbed(view))
-  if (env.REPORT_STYLE === 'embed') return fallback()
-
-  return orEmbed(
-    'leaderboard',
-    async () => ({ kind: 'container', container: await leaderboardContainer(view) }),
-    fallback,
-  )
-}
-
-export async function renderSpotlight(view: SpotlightView): Promise<Post> {
-  const thumbnailUrl = view ? await championIconUrl(view.champion).catch(() => undefined) : undefined
-  return sync(
-    'spotlight',
-    () => spotlightContainer(view, thumbnailUrl),
-    () => spotlightEmbed(view, thumbnailUrl),
   )
 }
 

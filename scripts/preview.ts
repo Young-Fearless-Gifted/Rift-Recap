@@ -29,12 +29,9 @@ import {
   highlightAlert,
   profileEmbed,
   duoDetailEmbed,
-  spotlightEmbed,
-  leaderboardEmbed,
   rateEmbed,
   sessionRecap,
   squadReport,
-  squadTableEmbed,
   weeklyAwardsEmbed,
   type CardEditorView,
   type DonnieView,
@@ -42,14 +39,11 @@ import {
   type DuoBoardView,
   type DuoDetailView,
   type HighlightView,
-  type SpotlightView,
-  type LeaderboardView,
   type ProfileView,
   type RateView,
   type RecordsView,
   type SessionRecapView,
   type SquadReportView,
-  type SquadRowView,
   type StackView,
   type WeeklyAwardsView,
 } from '../src/discord/embeds.ts'
@@ -58,14 +52,11 @@ import {
   duoBoardContainer,
   duoDetailContainer,
   highlightContainer,
-  spotlightContainer,
-  leaderboardContainer,
   profileContainer,
   rateContainer,
   recordsContainer,
   sessionRecapContainer,
   squadReportContainer,
-  squadTableContainer,
   stackContainer,
   weeklyAwardsContainer,
 } from '../src/discord/render/container.ts'
@@ -182,21 +173,6 @@ const alertViews = (): Record<string, HighlightView> => ({
     accent: COLORS.milestone,
     champion: 'Ekko',
   },
-})
-
-/** Second and third most played, as the small icons `/squad` draws. */
-const [bibiAlso, fumuAlso, oddAlso] = await Promise.all([
-  championTags(['Graves', 'Corki']),
-  championTags(['Rengar', 'Hecarim']),
-  championTags(['Vladimir', 'Azir']),
-])
-
-const squadTableView = (): { rows: readonly SquadRowView[] } => ({
-  rows: [
-    { gameName: 'bibi', games: 24, wins: 13, losses: 11, mvps: 7, topChampion: 'Ekko', mainRole: 'MIDDLE', soloRank: 'Platinum II', alsoPlayed: bibiAlso },
-    { gameName: 'fumu', games: 22, wins: 11, losses: 11, mvps: 4, topChampion: 'Sona', mainRole: 'UTILITY', soloRank: 'Platinum II', alsoPlayed: fumuAlso },
-    { gameName: 'ODD EYE CIRCLE', games: 10, wins: 3, losses: 7, mvps: 2, topChampion: 'Ezreal', mainRole: 'MIDDLE', soloRank: 'Gold IV', alsoPlayed: oddAlso },
-  ],
 })
 
 const profileView = (): ProfileView => ({
@@ -316,44 +292,6 @@ const stackView = (): StackView => ({
   bestRun: 3,
 })
 
-/** The Game of the Week's build: an Ekko mid. */
-const spotlightBuild = await describeBuild({
-  keystone: 8112, secondaryTree: 8000, spells: [4, 14],
-  items: [3152, 3020, 4645, 3089], trinket: 3340,
-})
-
-const spotlightView = (): SpotlightView => ({
-  gameName: 'bibi',
-  champion: 'Ekko',
-  queueId: 440,
-  startedAt: new Date('2026-12-07T04:20:00Z'),
-  role: 'MIDDLE',
-  score: 8.8,
-  kills: 14,
-  assists: 8,
-  visionScore: 25,
-  objectiveTakedowns: 4,
-  build: spotlightBuild,
-})
-
-const leaderboardView = (): LeaderboardView => ({
-  rows: [
-    { stat: 'mvps', gameName: 'bibi', value: 3, champion: 'Ekko' },
-    { stat: 'damageShare', gameName: 'bibi', value: 0.36, match: {
-      champion: 'Ekko', queueId: 440, startedAt: new Date('2026-12-07T04:20:00Z'),
-    } },
-    { stat: 'visionScore', gameName: 'fumu', value: 54, match: {
-      champion: 'Sona', queueId: 440, startedAt: new Date('2026-12-07T04:20:00Z'),
-    } },
-    { stat: 'csPerMinute', gameName: 'notkael', value: 9.6, match: {
-      champion: 'Aphelios', queueId: 710, startedAt: new Date('2026-12-07T06:10:00Z'),
-    } },
-    { stat: 'assists', gameName: 'Graupel', value: 21, match: {
-      champion: 'Rell', queueId: 710, startedAt: new Date('2026-12-07T06:10:00Z'),
-    } },
-  ],
-})
-
 const momentView = (): MomentView => ({
   gameName: 'Sample Bot', champion: 'Vayne', kind: 'UNTOUCHABLE', line: 'Won without dying', number: 29, times: 2,
   kills: 11, deaths: 0, assists: 7, queueId: 420, pictureUrl: 'https://rift-recap.example/card/sample',
@@ -417,9 +355,7 @@ const withButton = (container: ContainerBuilder, to: BoardTarget): unknown => {
 // Style one: embeds.
 await json('squad-report.embed', squadReport(squad).toJSON())
 await json('session-recap.embed', sessionRecap(recapView()).toJSON())
-const spotlight = spotlightView()
-const spotlightPortrait = spotlight ? await championIconUrl(spotlight.champion) : undefined
-await json('weekly-awards.embed', weeklyAwardsEmbed(awardsView(), spotlightPortrait).toJSON())
+await json('weekly-awards.embed', weeklyAwardsEmbed(awardsView(), await championIconUrl('Ekko')).toJSON())
 for (const [name, view] of Object.entries(alertViews())) {
   await json(`${name}.embed`, highlightAlert(view).toJSON())
 }
@@ -427,7 +363,6 @@ for (const [name, view] of Object.entries(alertViews())) {
 // Style two: Components V2.
 await json('squad-report.container', withButton(await squadReportContainer(squad), 'games'))
 await json('session-recap.container', withButton(await sessionRecapContainer(recapView()), 'games'))
-await json('squad-table.container', linked(await squadTableContainer(squadTableView()), 'cards'))
 await json('profile.container', linked(profileContainer(profileView()), profileView()))
 for (const [name, view] of Object.entries(alertViews())) {
   const card = await highlightContainer(view)
@@ -440,20 +375,14 @@ const stackCard = await stackContainer(stackView())
 await json('stack.container', linked(await stackContainer(stackView()), 'games'))
 const awardsCard = await weeklyAwardsContainer(awardsView())
 await json('weekly-awards.container', withButton(await weeklyAwardsContainer(awardsView()), 'week'))
-const leaderboard = await leaderboardContainer(leaderboardView())
-await json('leaderboard.container', linked(await leaderboardContainer(leaderboardView()), 'week'))
-await json('spotlight.container', linked(spotlightContainer(spotlight, spotlightPortrait), 'week'))
 await json('records.container', linked(recordsContainer(recordsView()), 'records'))
 await json('moment.container', withButton(momentContainer(momentView(), 'https://rift-recap.example/card/sample'), 'binder'))
 await json('moment.embed', highlightAlert(momentAlert(momentView())).toJSON())
 await json('card.container', linked(cardEditorContainer(cardEditorView()), cardEditorView()))
 await json('donnie.container', linked(await donnieContainer(donnieView()), donnieView()))
 await json('donnie.embed', donnieEmbed(donnieView()).toJSON())
-await json('squad-table.embed', squadTableEmbed(squadTableView()).toJSON())
 await json('profile.embed', profileEmbed(profileView()).toJSON())
 await json('duo-detail.embed', duoDetailEmbed(duoDetailView()).toJSON())
-await json('leaderboard.embed', leaderboardEmbed(leaderboardView()).toJSON())
-await json('spotlight.embed', spotlightEmbed(spotlight, spotlightPortrait).toJSON())
 await json('rate.embed', rateEmbed(rateView()).toJSON())
 
 for (const line of written) logger.info({ file: line }, 'wrote')
@@ -473,10 +402,6 @@ if (shouldPost) {
     container: await sessionRecapContainer(recapView(reportId)),
   })
   await post(BOT_TEST_CHANNEL, { kind: 'container', container: awardsCard })
-  await post(BOT_TEST_CHANNEL, {
-    kind: 'container',
-    container: await squadTableContainer(squadTableView()),
-  })
   await post(BOT_TEST_CHANNEL, { kind: 'container', container: profileContainer(profileView()) })
   await post(BOT_TEST_CHANNEL, { kind: 'container', container: await rateContainer(rateView()) })
   await post(BOT_TEST_CHANNEL, { kind: 'container', container: duoBoardContainer(duoBoardView()) })
@@ -485,8 +410,6 @@ if (shouldPost) {
     container: await duoDetailContainer(duoDetailView()),
   })
   await post(BOT_TEST_CHANNEL, { kind: 'container', container: stackCard })
-  await post(BOT_TEST_CHANNEL, { kind: 'container', container: leaderboard })
-  await post(BOT_TEST_CHANNEL, { kind: 'container', container: spotlightContainer(spotlight, spotlightPortrait) })
   await post(BOT_TEST_CHANNEL, { kind: 'container', container: recordsContainer(recordsView()) })
   for (const view of Object.values(alertViews())) {
     await post(BOT_TEST_CHANNEL, { kind: 'container', container: await highlightContainer(view) })

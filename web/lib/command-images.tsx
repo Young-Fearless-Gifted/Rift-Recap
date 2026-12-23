@@ -46,11 +46,14 @@ export function rateImage(game: LastGame): Promise<ImageResponse> {
 }
 
 /** `/duo`: two cards side by side, how they do together and what they play. */
-export function duoImage({ names, games, wins, losses, combo, crowned }: DuoCard): Promise<ImageResponse> {
+export function duoImage({ names, games, wins, losses, combo, best, crowned }: DuoCard): Promise<ImageResponse> {
   const record = proudRecord(wins, losses)
   const [above, big] = [crowned ? 'Best duo' : 'Duo', record ?? String(games)]
   const below = record ? `${count(games, 'game')} together` : `${games === 1 ? 'game' : 'games'} together`
   const picks = combo.champions.map(championName)
+  // The cards are their best game together. With no such game they are the pair they pick most.
+  const caption = 'Their best game together'
+  const players = best?.players.length === 2 ? best.players : combo.champions.map((champion) => ({ champion, kda: null }))
   const together = proudRecord(combo.wins, combo.games - combo.wins)
   // Once is not a favourite.
   const favourite = combo.games > 1 && [
@@ -60,9 +63,16 @@ export function duoImage({ names, games, wins, losses, combo, crowned }: DuoCard
   return picture(
     <Split
       left={600}
-      cards={names.map((name, n) => (
-        <Card key={name} champion={combo.champions[n]!} name={name} sub={picks[n]} width={276} art={318} tilt={n === 0 ? -7 : 6} drop={n === 0 ? -20 : 46} overlap={n === 0 ? 0 : 34} />
-      ))}
+      cards={
+        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
+          <div style={{ display: 'flex', alignItems: 'flex-start' }}>
+            {names.map((name, n) => (
+              <Card key={name} champion={players[n]!.champion} name={name} kda={players[n]!.kda} sub={championName(players[n]!.champion)} width={276} art={300} tilt={n === 0 ? -6 : 5} drop={n === 0 ? 0 : 44} overlap={n === 0 ? 0 : 34} />
+            ))}
+          </div>
+          {best && <div style={{ display: 'flex', marginTop: 34, fontSize: 27, fontWeight: 700, color: '#c3c3c3' }}>{caption}</div>}
+        </div>
+      }
     >
       <Headline above={above} big={big} below={below} room={400} size={96} />
       {favourite && (
@@ -73,7 +83,7 @@ export function duoImage({ names, games, wins, losses, combo, crowned }: DuoCard
         </div>
       )}
     </Split>,
-    { letters: [...names, ...picks, above, big, below, DIGITS, ...(favourite || [])].join('') },
+    { letters: [...names, ...picks, ...players.map((player) => championName(player.champion)), caption, above, big, below, DIGITS, ...(favourite || [])].join('') },
   )
 }
 
@@ -105,9 +115,9 @@ export async function stackImage({ bestFive, page = 0, totalLineups = 1 }: Stack
         </div>
         {record && <div style={{ display: 'flex', fontFamily: DISPLAY, fontSize: record.includes('–') ? 80 : 56, whiteSpace: 'nowrap' }}>{record}</div>}
       </div>
-      <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'flex-start', gap: 10, height: 478, paddingTop: 22 }}>
+      <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'flex-start', gap: 10, height: 484, paddingTop: 20 }}>
         {game.players.map((player, n) => (
-          <Card key={player.gameName} champion={player.champion} name={player.gameName} sub={roles[n]} ribbon={player.isMvp ? { text: 'MVP', color: YELLOW } : null} width={196} art={270} tilt={(n - 2) * 2.5} drop={Math.abs(n - 2) * 13} />
+          <Card key={player.gameName} champion={player.champion} name={player.gameName} kda={player.kda} sub={roles[n]} ribbon={player.isMvp ? { text: 'MVP', color: YELLOW } : null} width={196} art={252} tilt={(n - 2) * 2.5} drop={Math.abs(n - 2) * 13} />
         ))}
       </div>
       {done && <div style={{ display: 'flex', justifyContent: 'center', fontSize: 29, fontWeight: 700 }}>{footer}</div>}

@@ -10,7 +10,6 @@ import {
   awardsWindow,
   duoAllGamesLine,
   sessionLinksLine,
-  squadRowLines,
 } from '../src/discord/embeds.ts'
 import { lineupHeading } from '../src/features/duoRules.ts'
 
@@ -232,20 +231,5 @@ describe('labels added for the review', () => {
   it('labels a duo’s overall average apart from its best game', () => {
     expect(duoAllGamesLine({ nameA: 'a', nameB: 'b', games: 7, wins: 3, losses: 4, avgScore: 5.3 }))
       .toBe('**All games** · 5.3 average performance score')
-  })
-})
-
-describe('second and third champions', () => {
-  it('follow the most played on a /squad row', () => {
-    const lines = squadRowLines({
-      gameName: 'bibi', games: 24, wins: 13, losses: 11, mvps: 7,
-      topChampion: 'Ekko', mainRole: 'MIDDLE', soloRank: 'Platinum II',
-      alsoPlayed: ['<:Graves_c104:1> Graves', 'Corki'],
-    })
-    expect(lines).toEqual([
-      '**bibi** · 24 games · 7 MVPs',
-      '-# 13W 11L · Mid · Solo Platinum II',
-      '-# Most played Ekko · <:Graves_c104:1> Graves · Corki',
-    ])
   })
 })
