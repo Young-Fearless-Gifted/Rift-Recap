@@ -1,3 +1,4 @@
+import { EmbedBuilder } from 'discord.js'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { DonnieView, ProfileView, SessionRecapView, StackView } from '../src/discord/embeds.ts'
 import type { LastGame } from '../src/features/lastGame.ts'
@@ -186,6 +187,17 @@ describe('/stack', () => {
     expect(picture.text).toBe('-# All five-stack games: 11 played, 5 wins. Next milestone: 7 of 10 games together.')
     expect(picture.alt).toBe('Lineup 2 of 2: a, b, c, d, e. 7 games together. 3 wins. a Fiora 9/2/8')
     expect(JSON.stringify(pictureContainer('attachment://card.png', picture).toJSON())).toContain('stack:prev:0')
+  })
+
+  it('is drawn once, and again when anything on it changes', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('png', { headers: { 'content-type': 'image/png' } })))
+    const words = async () => ({ kind: 'embed' as const, embed: new EmbedBuilder() })
+    await withPicture(stackPicture(PAGE, view), words)
+    expect(await withPicture(stackPicture(PAGE, view), words)).toMatchObject({ files: [{ name: 'card.png' }] })
+    expect(fetch).toHaveBeenCalledTimes(1)
+
+    await withPicture(stackPicture(PAGE, { ...view, games: 12, wins: 6 }), words)
+    expect(fetch).toHaveBeenCalledTimes(2)
   })
 
   it('has no picture before a five has played', () => {

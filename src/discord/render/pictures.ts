@@ -41,11 +41,13 @@ export interface Picture {
   /** Small text under it, for what does not fit. */
   readonly text?: string | null
   readonly row?: ActionRowBuilder<ButtonBuilder> | null
+  /** Everything it shows, for one worth keeping. Without it, it is drawn each time. */
+  readonly shows?: string
 }
 
 type Page = BoardPage | null
 
-export function pictureContainer(src: string, { alt, text, row }: Omit<Picture, 'url'>): ContainerBuilder {
+export function pictureContainer(src: string, { alt, text, row }: Omit<Picture, 'url' | 'shows'>): ContainerBuilder {
   const container = new ContainerBuilder()
     .setAccentColor(COLORS.gold)
     .addMediaGalleryComponents(
@@ -134,6 +136,7 @@ export function stackPicture(page: Page, view: StackView): Picture {
       `-# All five-stack games: ${view.games} played${wins ? `, ${wins}` : ''}.` +
       (next ? ` Next milestone: ${next}.` : ''),
     row: stackPagerRow(at, totalLineups),
+    shows: JSON.stringify(view),
   }
 }
 

@@ -267,6 +267,7 @@ src/discord/render/index.ts   picks a renderer from REPORT_STYLE, falls back to 
 src/discord/poster.ts         send an embed to a guild's report channel
 src/discord/render/cardEditor.ts the /card menu and the card drop
 src/discord/render/pictures.ts the replies that are a picture: address, alt text, what goes under it
+src/discord/render/pictureMemory.ts pictures already drawn, so paging back is quick
 src/discord/boardLink.ts      link a message to the web page, when the page is on
 src/discord/render/boardLinks.ts pure: the small line, the button, labels, the component check
 scripts/registerCommands.ts   push command definitions to Discord
@@ -495,7 +496,9 @@ so `npm run typecheck` and `npm test` pass as the project fills out.
   bot downloads the picture and sends a file, and the address never goes in a message. Every
   picture goes through `withPicture`, which takes the words version too and uses it whenever
   there is no picture. A new one needs an entry in `PictureKind`, `web/lib/pictures.ts` and
-  `render/pictures.ts`. Drawing takes the site 2 to 6 seconds.
+  `render/pictures.ts`. Drawing takes the site 2 to 6 seconds, so `/stack` has the lineups on
+  either side drawn before anyone presses for them and keeps them in `PictureMemory`. The key
+  is everything the picture shows (`shows`), so a new game can never bring back an old one.
 - **A losing record is never set in large type.** `proudRecord` gives "11–9", or "3 wins" when
   there are fewer of them than losses. `/rate` shows the two numbers that beat the most of the
   lobby (`standoutNumbers`), and the recap names everyone but gives nobody else's score.

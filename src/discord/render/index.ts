@@ -53,6 +53,7 @@ import {
   opggRow,
 } from './container.ts'
 import { cardEditorContainer, momentContainer } from './cardEditor.ts'
+import { PictureMemory } from './pictureMemory.ts'
 import { pictureContainer, type Picture } from './pictures.ts'
 import { championIconUrl } from './champions.ts'
 
@@ -123,9 +124,17 @@ const withOpgg = (embed: ReturnType<typeof profileEmbed>, url: string | undefine
   ...(url ? { components: [opggRow(url)] } : {}),
 })
 
+const memory = new PictureMemory()
+
+/** The picture itself, or null when the words have to do. Ask early for one that is about to be needed. */
+export async function drawPicture({ url, shows }: Picture): Promise<Buffer | null> {
+  if (env.REPORT_STYLE === 'embed' || !url) return null
+  return shows ? memory.get(`${url} ${shows}`, () => fetchPicture(url)) : fetchPicture(url)
+}
+
 /** The picture when the site can draw it, the words when it cannot. */
 export async function withPicture(picture: Picture | null, words: () => Promise<Post>): Promise<Post> {
-  const drawn = env.REPORT_STYLE === 'embed' || !picture?.url ? null : await fetchPicture(picture.url)
+  const drawn = picture && (await drawPicture(picture))
   if (!picture || !drawn) return words()
   return {
     kind: 'container',
