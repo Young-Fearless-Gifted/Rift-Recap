@@ -188,6 +188,8 @@ has what is needed to change that.
 | `npm run db:studio` | Browse the database |
 | `npm run commands:register` | Push slash command definitions to Discord |
 | `npm run rescore` | Recompute every performance score after a formula change |
+| `npm run backup` | Save the whole database to `~/Rift-Recap-Backups`, keeping the newest 30 |
+| `npm run backup:restore -- <file>` | Put a backup into the empty, migrated database in `RESTORE_DATABASE_URL` |
 
 ---
 

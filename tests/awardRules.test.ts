@@ -11,8 +11,8 @@ import {
   type AwardKey,
 } from '../src/features/awardRules.ts'
 
-/** A date at a given weekday and hour. 2026-12-06 is a Sunday. */
-const on = (day: number, hour: number): Date => new Date(2026, 11, 6 + day, hour, 0, 0)
+/** Days after Sunday 2026-12-06 and an hour, on a clock in Los Angeles (UTC-8 in winter). */
+const on = (day: number, hour: number): Date => new Date(Date.UTC(2026, 11, 6 + day, hour + 8))
 
 describe('picking a winner', () => {
   it('takes the highest value', () => {
@@ -123,15 +123,25 @@ describe('the Sunday gate', () => {
 })
 
 describe('the next weekly awards', () => {
-  // 2026-12-20 is a Sunday.
-  const at = (day: number, hour: number) => new Date(2026, 11, day, hour)
-
   it('is the coming Sunday evening', () => {
-    expect(nextAwardsAt(at(22, 14))).toEqual(at(27, AWARDS_HOUR))
-    expect(nextAwardsAt(at(20, 9))).toEqual(at(20, AWARDS_HOUR))
+    expect(nextAwardsAt(on(2, 14))).toEqual(on(7, AWARDS_HOUR))
+    expect(nextAwardsAt(on(0, 9))).toEqual(on(0, AWARDS_HOUR))
   })
 
   it('moves on a week the moment this one is due', () => {
-    expect(nextAwardsAt(at(20, AWARDS_HOUR))).toEqual(at(27, AWARDS_HOUR))
+    expect(nextAwardsAt(on(0, AWARDS_HOUR))).toEqual(on(7, AWARDS_HOUR))
+  })
+
+  it('is evening for the players wherever the bot runs', () => {
+    // 18:00 UTC on a Sunday is 10 in the morning in Los Angeles.
+    expect(awardsDue(new Date('2026-12-20T18:00:00Z'), null)).toBe(false)
+    expect(awardsDue(new Date('2026-12-21T02:00:00Z'), null)).toBe(true)
+  })
+
+  it('stays at six when the clocks change that morning', () => {
+    // Summer time starts on Sunday 2027-03-14, so the evening is UTC-7.
+    expect(nextAwardsAt(new Date('2027-03-13T20:00:00Z'))).toEqual(new Date('2027-03-15T01:00:00Z'))
+    // And ends on Sunday 2027-11-07.
+    expect(nextAwardsAt(new Date('2027-11-06T20:00:00Z'))).toEqual(new Date('2027-11-08T02:00:00Z'))
   })
 })

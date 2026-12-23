@@ -165,6 +165,22 @@ export function beatsRecord(
 }
 
 /**
+ * Who holds a "most of" record: the highest count, and on a tie whoever got
+ * there first, the same as if it had been kept game by game. Takes one entry
+ * per thing counted, oldest first.
+ */
+export function firstToMost(puuids: readonly string[]): { readonly puuid: string; readonly value: number } | null {
+  const counts = new Map<string, number>()
+  let most: { puuid: string; value: number } | null = null
+  for (const puuid of puuids) {
+    const value = (counts.get(puuid) ?? 0) + 1
+    counts.set(puuid, value)
+    if (beatsRecord(most, { value })) most = { puuid, value }
+  }
+  return most
+}
+
+/**
  * How far a running total has to climb before it is announced again.
  *
  * These three go up by one at a time, so announcing each step turns the

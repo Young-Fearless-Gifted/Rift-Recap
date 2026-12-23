@@ -15,6 +15,7 @@ import {
   beatsRecord,
   careerRecordDate,
   currentWinStreak,
+  firstToMost,
   longestWinStreak,
   type RecordKey,
 } from './alertRules.ts'
@@ -229,20 +230,19 @@ export async function rebuildScoreRecords(): Promise<void> {
         orderBy: [{ score: 'desc' }, { match: { startedAt: 'asc' } }, { puuid: 'asc' }, { matchId: 'asc' }],
         select: { puuid: true, matchId: true, score: true },
       })
-      const [mostMvps] = await tx.performance.groupBy({
-        by: ['puuid'],
+      const mvpGames = await tx.performance.findMany({
         where: { ...where, isMvp: true },
-        _count: { puuid: true },
-        orderBy: [{ _count: { puuid: 'desc' } }, { puuid: 'asc' }],
-        take: 1,
+        orderBy: [{ match: { startedAt: 'asc' } }, { matchId: 'asc' }, { puuid: 'asc' }],
+        select: { puuid: true },
       })
+      const mostMvps = firstToMost(mvpGames.map((game) => game.puuid))
 
       const candidates: readonly { key: RecordKey; result: Omit<Candidate, 'key'> | null }[] = [
         { key: 'HIGHEST_SCORE', result: highScore
           ? { puuid: highScore.puuid, matchId: highScore.matchId, value: highScore.score }
           : null },
         { key: 'MOST_MVPS', result: mostMvps
-          ? { puuid: mostMvps.puuid, matchId: null, value: mostMvps._count.puuid }
+          ? { ...mostMvps, matchId: null }
           : null },
       ]
       for (const { key, result } of candidates) {

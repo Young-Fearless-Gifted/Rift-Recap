@@ -40,6 +40,8 @@ npm run db:studio         # browse the database
 npm run commands:register # push slash command definitions to Discord
 npm run rescore           # recompute performance scores and refresh score-based records
 npm run rescore -- --compare # compare stored and current scores without writing
+npm run backup            # save the whole database to ~/Rift-Recap-Backups
+npm run backup:restore -- <file> # put one into RESTORE_DATABASE_URL, which must be empty
 npm run milestones:backfill # write earned milestones silently, after a ladder change
 npm run roles:baselines   # print ROLE_BASELINES from stored games, to paste into the scorer
 npm run emoji:sync        # upload item/rune/spell/champion icons as app emoji (after a patch)
@@ -157,7 +159,7 @@ works end to end.
       spam the channel. `/squad`, `/leaderboard` and `/recap` registered and serving; the
       Sunday awards embed renders and correctly **omitted** Biggest Climb and Most Improved
       because neither had a positive candidate. Awards run on the poll tick, Sunday 18:00
-      server-local, `awards_posted_at` written before posting.
+      Pacific, `awards_posted_at` written before posting.
       **Session recap witnessed live 2026-12-04**, which exposed a real bug: session
       boundaries were measured from when a game *started*, so a 37-minute game was
       recapped 49 seconds after it ended and every session held exactly one game. Now
@@ -210,6 +212,7 @@ src/env.ts                    zod-validated environment
 src/logger.ts                 pino logger
 src/db.ts                     Prisma client + pg adapter singleton
 src/dbConnection.ts           pure: encrypted, verified connection settings for Supabase
+src/backup.ts                 the whole database as one file, and the way back
 src/generated/                generated Prisma client (gitignored build artifact)
 src/riot/riot.ts              the shared RiotClient + RateLimiter singletons
 src/riot/routing.ts           routing values and base URLs
@@ -261,6 +264,7 @@ src/discord/boardLink.ts      link a message to the web page, when the page is o
 src/discord/render/boardLinks.ts pure: the small line, the button, labels, the component check
 scripts/registerCommands.ts   push command definitions to Discord
 scripts/rescore.ts            recompute scores after a formula change
+scripts/backup.ts             save or restore a backup, keep the newest 30
 scripts/syncEmoji.ts          upload build icons as app emoji, prune stale ones
 scripts/backfillMilestones.ts write earned milestone rows silently, after a ladder change
 scripts/roleBaselines.ts      print ROLE_BASELINES from every stored game
@@ -440,6 +444,16 @@ so `npm run typecheck` and `npm test` pass as the project fills out.
   gained since the first rank on record, and wins in his last five Solo/Duo games. A drop
   in LP gets no line. Who he is lives in `DONNIE_DISCORD_ID`, never in this public repo,
   and he has to be linked in the server like anyone else.
+- **A formula change is not finished until `npm run rescore` has run.** The 2026-12-10
+  change went out without it, so for two weeks 90 of 153 saved scores, the top-score record
+  among them, came from a formula nobody could still score with. Take a backup first.
+- **Backups are ours to take.** Supabase's free plan keeps none, and ranks, records and
+  report links cannot be read from Riot again. A new table goes in `BACKUP_TABLES`, after
+  the tables it points at; a test checks. The files hold private page links and Discord
+  ids, so they never go in this public repo.
+- **The awards clock is the players', not the host's.** Railway and Vercel run on UTC,
+  where 18:00 is breakfast for this group. `AWARDS_TIME_ZONE` sets whose evening it is, for
+  the bot and the page's countdown alike.
 - **Never delete `.vercelignore`.** Vercel's uploader ignores `.gitignore` and does not skip
   `.env`, so without that allowlist a deploy sends every secret in the repo. Run
   `vercel deploy --dry` first after changing it.

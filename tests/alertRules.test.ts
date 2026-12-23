@@ -8,6 +8,7 @@ import {
   beatsRecord,
   careerRecordDate,
   currentWinStreak,
+  firstToMost,
   formatRecordValue,
   isPromotion,
   longestWinStreak,
@@ -368,5 +369,13 @@ describe('the next rung on every ladder', () => {
   it('leaves out a ladder that is finished', () => {
     const rungs = nextRungs({ games: 1_000, mvps: 100, championsWonOn: 74 })
     expect(rungs.map((rung) => rung.label)).toEqual(['Won on 75 champions'])
+  })
+})
+
+describe('who has the most', () => {
+  it('goes to the highest count, and on a tie to whoever got there first', () => {
+    expect(firstToMost(['a', 'b', 'b'])).toEqual({ puuid: 'b', value: 2 })
+    expect(firstToMost(['b', 'a', 'b', 'a'])).toEqual({ puuid: 'b', value: 2 })
+    expect(firstToMost([])).toBeNull()
   })
 })

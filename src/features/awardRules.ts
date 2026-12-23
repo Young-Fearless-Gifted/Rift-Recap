@@ -35,11 +35,32 @@ export const AWARD_EMOJI: Record<AwardKey, string> = {
   DUO_OF_THE_WEEK: '🤝',
 }
 
-/** Awards go out on Sunday evening, server local time. */
+/** Awards go out on Sunday evening, on the players' clock. */
 export const AWARDS_HOUR = 18
+
+/**
+ * Whose evening it is. Named here because the hosts run on UTC, where 18:00 is
+ * 10 in the morning for this group: the first awards went out at breakfast.
+ */
+export const AWARDS_TIME_ZONE = 'America/Los_Angeles'
 
 /** Guards against a second post on the same Sunday after a restart. */
 const SAME_SUNDAY_MS = 12 * 60 * 60 * 1000
+
+const HOUR_MS = 60 * 60 * 1000
+
+const awardsClock = new Intl.DateTimeFormat('en-US', {
+  timeZone: AWARDS_TIME_ZONE,
+  weekday: 'short',
+  hour: 'numeric',
+  hourCycle: 'h23',
+})
+
+/** The weekday and hour it is for the players. */
+function playersClock(at: Date): { readonly sunday: boolean; readonly hour: number } {
+  const parts = new Map(awardsClock.formatToParts(at).map((part) => [part.type, part.value]))
+  return { sunday: parts.get('weekday') === 'Sun', hour: Number(parts.get('hour')) }
+}
 
 /**
  * Whether this server's weekly awards are due.
@@ -49,8 +70,8 @@ const SAME_SUNDAY_MS = 12 * 60 * 60 * 1000
  * covering the wrong seven days.
  */
 export function awardsDue(now: Date, lastPostedAt: Date | null): boolean {
-  if (now.getDay() !== 0) return false
-  if (now.getHours() < AWARDS_HOUR) return false
+  const { sunday, hour } = playersClock(now)
+  if (!sunday || hour < AWARDS_HOUR) return false
   if (lastPostedAt === null) return true
 
   return now.getTime() - lastPostedAt.getTime() >= SAME_SUNDAY_MS
@@ -58,11 +79,13 @@ export function awardsDue(now: Date, lastPostedAt: Date | null): boolean {
 
 /** When the next weekly awards go out, on the same clock as `awardsDue`. */
 export function nextAwardsAt(now: Date): Date {
-  const next = new Date(now)
-  next.setDate(next.getDate() + ((7 - next.getDay()) % 7))
-  next.setHours(AWARDS_HOUR, 0, 0, 0)
-  if (next <= now) next.setDate(next.getDate() + 7)
-  return next
+  // Hour by hour, so the clocks changing on a Sunday cannot put it off by one.
+  let at = Math.floor(now.getTime() / HOUR_MS) * HOUR_MS
+  for (;;) {
+    at += HOUR_MS
+    const { sunday, hour } = playersClock(new Date(at))
+    if (sunday && hour === AWARDS_HOUR) return new Date(at)
+  }
 }
 
 export interface Award {

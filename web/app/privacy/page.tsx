@@ -20,7 +20,7 @@ export default function Privacy() {
       <h2>Who can see it</h2>
       <p>Members of the servers where you linked, through the bot’s posts and commands. If someone who manages the server turns on its web page, the bot’s messages there link to it, and anyone who has that private link can see the same information. It is not sold or shared with anyone else. The database is hosted by Supabase.</p>
       <h2>Stopping and deleting</h2>
-      <p><code>/unlink</code> stops new games from being tracked in that server and takes you off its web page. Games already stored are kept until you ask for them to be deleted. To ask, open an issue on <a href="https://github.com/Young-Fearless-Gifted/Rift-Recap/issues">GitHub</a> or message whoever runs the bot in your server.</p>
+      <p><code>/unlink</code> stops new games from being tracked in that server and takes you off its web page. Games already stored are kept until you ask for them to be deleted, and can stay in private backups for about 30 days after that. To ask, open an issue on <a href="https://github.com/Young-Fearless-Gifted/Rift-Recap/issues">GitHub</a> or message whoever runs the bot in your server.</p>
       <h2>Changes</h2>
       <p>If this policy changes, the date at the top changes with it.</p>
     </article>
