@@ -6,8 +6,8 @@ export default function Terms() {
   return (
     <article className="wrap page prose">
       <h1>Terms of Service</h1>
-      <p className="note">Last updated December 21, 2026</p>
-      <p>Rift Recap is a free Discord bot and website that summarizes finished ranked League of Legends games. By adding the bot, linking an account or using this site, you agree to these terms.</p>
+      <p className="note">Last updated December 24, 2026</p>
+      <p>Rift Recap is a free Discord bot and website that summarizes finished League of Legends games. By adding the bot, linking an account or using this site, you agree to these terms.</p>
       <h2>Using it</h2>
       <ul>
         <li>Link only a Riot account that belongs to you.</li>

@@ -8,24 +8,12 @@
 import { prisma } from '../db.ts'
 import { logger } from '../logger.ts'
 import { riot } from '../riot/riot.ts'
-import { isPromotion, type RankPosition } from './alertRules.ts'
-
-/** Riot's queueType values for the queues this bot tracks. */
-export const RANKED_QUEUES = [
-  'RANKED_SOLO_5x5',
-  'RANKED_FLEX_SR',
-  'RANKED_PREMADE_5x5',
-] as const
-
-export const QUEUE_LABELS: Record<string, string> = {
-  RANKED_SOLO_5x5: 'Ranked Solo/Duo',
-  RANKED_FLEX_SR: 'Ranked Flex',
-  RANKED_PREMADE_5x5: 'Ranked 5s',
-}
+import { RANKED_QUEUES, isNewPeak, seasonBest, type RankPosition, type SeasonRank } from './alertRules.ts'
 
 export interface Promotion {
   readonly puuid: string
   readonly queue: string
+  /** The best they had been before this. A drop in between is nobody's business. */
   readonly from: RankPosition
   readonly to: RankPosition
   readonly lp: number
@@ -53,7 +41,8 @@ export async function refreshRanksOf(puuids: readonly string[]): Promise<void> {
 }
 
 /**
- * Store this player's current rank in each tracked queue and report any climb.
+ * Store this player's current rank in each tracked queue and report any rank
+ * they had not reached before.
  *
  * Costs one `na1` request. A demotion is written to `rank_snapshots` like any
  * other change but is never returned, because there is nothing here that could
@@ -67,19 +56,17 @@ export async function refreshRank(puuid: string): Promise<Promotion[]> {
   const promotions: Promotion[] = []
 
   for (const entry of entries) {
-    const previous = await prisma.rankSnapshot.findFirst({
+    const history = await prisma.rankSnapshot.findMany({
       where: { puuid, queue: entry.queueType },
-      orderBy: { capturedAt: 'desc' },
-      select: { tier: true, division: true, lp: true },
+      orderBy: { capturedAt: 'asc' },
+      select: { tier: true, division: true, lp: true, seasonGames: true },
     })
-
-    const after: RankPosition = { tier: entry.tier, division: entry.rank }
-    const before: RankPosition | null = previous
-      ? { tier: previous.tier, division: previous.division }
-      : null
+    const previous = history.at(-1)
+    const seasonGames = entry.wins !== undefined && entry.losses !== undefined ? entry.wins + entry.losses : null
+    const after: SeasonRank = { tier: entry.tier, division: entry.rank, seasonGames }
 
     const unchanged =
-      previous !== null &&
+      previous !== undefined &&
       previous.tier === entry.tier &&
       previous.division === entry.rank &&
       previous.lp === entry.leaguePoints
@@ -92,16 +79,18 @@ export async function refreshRank(puuid: string): Promise<Promotion[]> {
           tier: entry.tier,
           division: entry.rank,
           lp: entry.leaguePoints,
+          seasonGames,
         },
       })
     }
 
-    if (isPromotion(before, after) && before) {
+    const best = seasonBest(history)
+    if (best && isNewPeak(history, after)) {
       promotions.push({
         puuid,
         queue: entry.queueType,
-        from: before,
-        to: after,
+        from: { tier: best.tier, division: best.division },
+        to: { tier: after.tier, division: after.division },
         lp: entry.leaguePoints,
       })
     }

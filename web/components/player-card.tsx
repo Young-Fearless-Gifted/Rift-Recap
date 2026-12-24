@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode } from 'react'
 
 /** How far a card leans toward the pointer, in degrees. */
 const LEAN = 9
@@ -10,7 +10,14 @@ const LEAN = 9
  * A link to its id, like the one on the bot's `/profile` card, opens the page
  * with the card already turned.
  */
-export function PlayerCard({ id, name, front, back }: { id: string; name: string; front: ReactNode; back: ReactNode }) {
+export function PlayerCard({ id, name, frame, front, back }: {
+  id: string
+  name: string
+  /** What fills the frame they unlocked, or null for a plain card. */
+  frame: string | null
+  front: ReactNode
+  back: ReactNode
+}) {
   const [turned, setTurned] = useState(false)
   const card = useRef<HTMLDivElement>(null)
 
@@ -38,7 +45,13 @@ export function PlayerCard({ id, name, front, back }: { id: string; name: string
   }
 
   return (
-    <li id={id} className="slot" onPointerMove={lean} onPointerLeave={settle}>
+    <li
+      id={id}
+      className={frame ? 'slot framed' : 'slot'}
+      style={frame ? ({ '--frame': frame } as CSSProperties) : undefined}
+      onPointerMove={lean}
+      onPointerLeave={settle}
+    >
       <div
         ref={card}
         className={turned ? 'card turned' : 'card'}

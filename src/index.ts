@@ -7,6 +7,7 @@ import {
 import { createDiscordClient } from './discord/client.ts'
 import { commandsByName } from './discord/commands/index.ts'
 import { handleCardInteraction } from './discord/commands/card.ts'
+import { handleMayhemUndo, parseMayhemUndo } from './discord/commands/mayhem.ts'
 import { handleStackButton } from './discord/commands/stack.ts'
 import { INTERACTION_BUDGET_MS, logGatewayHealth, watchEventLoopLag } from './discord/health.ts'
 import { setPosterClient } from './discord/poster.ts'
@@ -22,6 +23,9 @@ function pressHandler(
 ): (() => Promise<void>) | null {
   if (interaction.isButton() && parseStackPageButton(interaction.customId) !== null) {
     return () => handleStackButton(interaction)
+  }
+  if (interaction.isButton() && parseMayhemUndo(interaction.customId) !== null) {
+    return () => handleMayhemUndo(interaction)
   }
   if (!(Object.values(CARD_IDS) as string[]).includes(interaction.customId)) return null
   return interaction.isButton() || interaction.isStringSelectMenu() || interaction.isModalSubmit()

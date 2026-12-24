@@ -1,7 +1,7 @@
 # Rift Recap
 
-A Discord bot that watches a friend group's ranked League and TFT games and hypes up how
-everyone played, like an esports caster. One always-on TypeScript process + Postgres.
+A Discord bot that watches a friend group's League games and hypes up how everyone played,
+like an esports caster. One always-on TypeScript process + Postgres.
 
 Full technical design: https://claude.ai/artifact/Pn2GbDG1uMo3ZpbEWJnonm
 
@@ -44,6 +44,10 @@ npm run backup            # save the whole database to ~/Rift-Recap-Backups
 npm run backup:restore -- <file> # put one into RESTORE_DATABASE_URL, which must be empty
 npm run milestones:backfill # write earned milestones silently, after a ladder change
 npm run moments:backfill  # hand out cards old games earned, silently, after a rule change
+npm run stories:backfill  # read how stored games went from their timelines, silently
+npm run friends:backfill  # add old games friends shared in other modes, silently
+npm run preview           # one of everything from sample data: the pictures and the words
+npm run preview:post      # the same, posted to the bot test server
 npm run roles:baselines   # print ROLE_BASELINES from stored games, to paste into the scorer
 npm run emoji:sync        # upload item/rune/spell/champion icons as app emoji (after a patch)
 ```
@@ -105,12 +109,13 @@ tag points at an 8.0 release candidate; never install it unpinned.
 
 ## Build plan
 
-**Current scope: League of Legends only** — ranked solo (`420`), flex (`440`) and Ranked 5s
-(`710`). TFT is deferred until League works end to end.
+**Current scope: League of Legends only.** Ranked solo (`420`), flex (`440`) and Ranked 5s
+(`710`) are the stats. Any other mode friends play together is kept for the story. TFT is
+deferred until League works end to end.
 Its stubs (`src/matches/scoreTft.ts`, the TFT branches in highlights, the TFT queue id)
 stay unimplemented — leave them alone rather than filling them in opportunistically.
 
-Ten milestones. Each ends in something runnable. Don't start the next until the current one
+Eleven milestones. Each ends in something runnable. Don't start the next until the current one
 works end to end.
 
 - [x] **M0 — Talk to Riot (League only).** ✅ Verified 2026-12-03 against a live personal key. Script turns a Riot ID into a PUUID, fetches the
@@ -194,7 +199,16 @@ works end to end.
       the repo root, not connected to GitHub). `DATABASE_URL` is set there and the
       `history_and_web_page` migration was applied to the live database on 2026-12-21. An
       open private page reads the database again every minute. `/webpage` ran in both servers
-      the same day and both pages load. Still to do: README screenshots and the demo video.
+      the same day and both pages load. The README screenshot and the three demo videos were
+      rebuilt on 2026-12-24 from `npm run preview`.
+- [ ] **M10 — Nights, pictures and goals.** Built 2026-12-24 and tested against a local copy of
+      the live data. **Not deployed.** Every game friends play together counts in any mode,
+      every night gets a recap, and reports, rank-ups and the weekly awards are pictures. New:
+      `/road`, `/wrapped`, `/mayhem`, nine kinds of card, frames, skins, the weekly goal and the
+      Crowd Favorite. To ship it, in this order: `npm run backup`, `npm run db:deploy`, deploy
+      `web/`, deploy the bot, `npm run commands:register`, then `stories:backfill`,
+      `friends:backfill`, `moments:backfill` and `rescore`. The site goes before the bot because
+      the bot asks it for the new pictures.
 
 Keep the checkboxes current — tick a milestone only when it runs, not when the code is typed.
 
@@ -203,7 +217,7 @@ Keep the checkboxes current — tick a milestone only when it runs, not when the
 ## Layout
 
 ```
-prisma/schema.prisma          the 12 tables (M1)
+prisma/schema.prisma          the 13 tables (M1)
 prisma.config.ts              Prisma 7 CLI config: schema path + DATABASE_URL
 src/index.ts                  starts the Discord client + poller
 src/env.ts                    zod-validated environment
@@ -223,34 +237,41 @@ src/matches/ingest.ts         poll a player, dedup, store matches.raw
 src/matches/recovery.ts       pure: how far back a poll reads, which games need work
 src/matches/backfill.ts       catch a newly linked player up, posting nothing
 src/matches/performances.ts   score a stored match, write performances rows
-src/matches/processMatch.ts   squad detection, report assembly, posting
-src/matches/squad.ts          pure squad rules: ranked and normal queues, sizes, freshness
+src/matches/processMatch.ts   add a game to the night, find the squad, post its report
+src/matches/squad.ts          pure squad rules: which modes are kept, sizes, freshness
+src/matches/squadReport.ts    what the report on one game says, for the post and its picture
+src/matches/story.ts          pure: how a game went from one side, and the line worth saying
 src/matches/scoreLeague.ts    role-weighted performance score and category breakdown
 src/matches/scoringContext.ts post-game phase scores and champion reference quartiles
 src/matches/scoreTft.ts       placement-based scoring
 src/matches/badges.ts         MVP + badge assignment
-src/features/awards.ts        weekly awards: compute + Sunday post
-src/features/awardRules.ts    pure award pickers, ladder points, the Sunday gate
+src/features/awards.ts        weekly awards: who won what, for the post and its picture
+src/features/awardRules.ts    pure: one award each, ladder points, the Sunday and New Year's gates
+src/features/weeklyPosts.ts   post the weekly awards and the New Year's Eve wrap, count reactions
+src/features/goal.ts          the weekly goal: wins with a friend on the team, in any mode
+src/features/wrapped.ts       a year in review, for one player or the whole server
 src/features/playerCard.ts    one player's card, collection and quests, for /profile and its picture
 src/features/profileRules.ts  pure: champion pool, main role, what the page's card shows
 src/features/season.ts        ranked totals and the game of the week, for the page and the awards
 src/features/lastGame.ts      a player's latest game, for the /rate picture
 src/features/lastGameRules.ts pure: the numbers in a game that beat the most of the lobby
-src/features/goldRules.ts     pure: LP left to Gold, the stairs, wins and streaks, for /donnie
-src/features/donnie.ts        what /donnie shows, for its picture and its words
-src/features/alerts.ts        post-match orchestrator: highlights, records, milestones
+src/features/roadRules.ts     pure: LP left to a rank, the stairs, wins and streaks
+src/features/road.ts          what /road and /donnie show, for their picture and their words
+src/features/rankUp.ts        what a rank-up picture shows
+src/features/frameRules.ts    pure: the card frames, and the quest that unlocks each one
+src/features/alerts.ts        what a game earned: written down first, announced after its report
 src/features/alertRules.ts    pure rules: rank order, multikills, records, milestone ladders
 src/features/highlights.ts    pentakill/quadrakill + rank-up alerts
 src/features/records.ts       server hall of fame, write-before-announce
 src/features/milestones.ts    one-time milestones, write-before-announce
 src/features/momentRules.ts   pure: what earns a moment card, and what a quote may say
 src/features/moments.ts       hand out and number moment cards, read each player's card style
-src/features/rank.ts          rank snapshots + promotion detection
+src/features/rank.ts          rank snapshots + ranks reached for the first time this season
 src/features/duo.ts           duo + Full Squad queries over squad_games
 src/features/duoRules.ts      pure pair/lineup math: crowning, the no-worst-duo cut
-src/sessions/sessions.ts      session grouping, posting recaps, stale-recap guard
+src/sessions/sessions.ts      session grouping, typed-in games, posting recaps, stale-recap guard
 src/sessions/recap.ts         what one night's recap says, for the post, /recap and its picture
-src/sessions/sessionRules.ts  pure: the session gap, Carry of the Night
+src/sessions/sessionRules.ts  pure: the session gap, Carry of the Night, who stacked with whom
 src/discord/client.ts         the Discord client (Guilds intent only)
 src/discord/health.ts         event-loop lag, gateway drops, interaction age
 src/discord/permissions.ts    pure: what posting needs + the matching invite
@@ -266,7 +287,8 @@ src/discord/render/container.ts renderer two: Components V2
 src/discord/render/index.ts   picks a renderer from REPORT_STYLE, falls back to embeds
 src/discord/poster.ts         send an embed to a guild's report channel
 src/discord/render/cardEditor.ts the /card menu and the card drop
-src/discord/render/pictures.ts the replies that are a picture: address, alt text, what goes under it
+src/discord/render/pictures.ts every post and reply that is a picture: address, alt text, what goes under it
+src/discord/render/skins.ts   a champion's skins, from Data Dragon
 src/discord/render/pictureMemory.ts pictures already drawn, so paging back is quick
 src/discord/boardLink.ts      link a message to the web page, when the page is on
 src/discord/render/boardLinks.ts pure: the small line, the button, labels, the component check
@@ -276,9 +298,11 @@ scripts/backup.ts             save or restore a backup, keep the newest 30
 scripts/syncEmoji.ts          upload build icons as app emoji, prune stale ones
 scripts/backfillMilestones.ts write earned milestone rows silently, after a ladder change
 scripts/backfillMoments.ts    hand out cards for every stored game, posting nothing
+scripts/backfillStories.ts    fetch the timeline of games stored before the bot kept their story
+scripts/backfillFriends.ts    add shared games in other modes from before the bot kept them
 scripts/roleBaselines.ts      print ROLE_BASELINES from every stored game
 scripts/testPost.ts           post one stored game's report, to check the Discord path
-scripts/preview.ts            render every surface in both styles, no database
+scripts/preview.ts            write every message as JSON from sample data, no database
 web/                          the Next.js page: its own package, deployed on its own
 web/lib/board.ts              one server's page, from the same queries as the commands
 web/lib/caster.ts             what the jester says: facts off the page, one at a time
@@ -287,18 +311,23 @@ web/components/binder.tsx     every moment card earned, and gaps for the ones no
 web/lib/pictures.ts           which picture answers which address
 web/lib/picture-parts.tsx     the card, fonts and colours every picture is made of
 web/lib/card-image.tsx        draws a moment card and the /profile picture
-web/lib/donnie-image.tsx      draws the /donnie picture
-web/lib/command-images.tsx    draws /rate, /duo, /stack, /records and the session recap
+web/lib/road-image.tsx        draws /road, /donnie and a rank-up
+web/lib/post-images.tsx       draws the report, the night's recap and the weekly awards
+web/lib/command-images.tsx    draws /rate, /duo, /stack, /records and /wrapped
+web/lib/sampleViews.ts        made up: one of everything the bot can say, for the previews
+web/scripts/pictures.tsx      draws every picture from those into preview/
+web/app/opengraph-image.tsx   what a link to the site unfolds into: sample data, on every page
 web/app/card/[id]/route.ts    serves one moment card
 web/app/s/[token]/[picture]/  serves every other picture, to the bot only
 web/public/jester.png         the bot's avatar, cut out
 web/app/s/[token]/page.tsx    a server's private page
 web/app/page.tsx              public front page, sample data only
 docs/riot-production-key.md   what Riot needs before the bot can go public
-tests/                        limiter, heap, scoring, badges, embeds,
-                              squad + duo + alert + session + award rules
+docs/demo/pipeline/           rebuilds the README screenshot and the demo videos
+tests/                        limiter, heap, scoring, badges, embeds, pictures, posting,
+                              squad + duo + alert + session + award + road + story rules
 tests/fakeClock.ts            controllable clock for limiter tests (not a test file)
-tests/factories.ts            participant/match builders for scoring tests
+tests/factories.ts            participant, match, report and night builders
 ```
 
 Stubs throw `Error('... not implemented — M<n>')` with the milestone that fills them in,
@@ -327,8 +356,12 @@ so `npm run typecheck` and `npm test` pass as the project fills out.
   commands answer instantly. If a new command needs a Riot call, that's a design smell.
 - **Dedup before fetching.** Check `matches` for the match ID first, so a 5-stack game
   normally costs one match request and one timeline request.
+- **A game's story is kept with it.** The same timeline request gives `matches.raw` a
+  `riftRecapStory` of 4 to 5 kB: gold each minute, every kill, what was taken. `sideStory`
+  turns it into the one line the jester says. It never says a side that lost had been ahead,
+  because everyone reads that as having thrown it away, and only a win gets the gold graph.
 - **Scoring uses completed games.** One Match-V5 timeline request per newly ingested
-  ranked game supplies gold and XP pace at five-minute checkpoints. The compact phase
+  game supplies gold and XP pace at five-minute checkpoints. The compact phase
   scores and champion references are stored in `matches.raw.riftRecapScoring`; a
   missing timeline, incomplete phase, or older stored game uses the available summary
   stats. Reference samples use prior games in the same ranked queue, champion and role
@@ -363,19 +396,25 @@ so `npm run typecheck` and `npm test` pass as the project fills out.
   rank-up alerts and Biggest Climb silently ignore it. Because the queue is premade-only, a
   five-stack there is the entry requirement rather than an achievement, so its report is
   titled `THE FIVE` instead of `FIVE-STACK`.
-- **Normal games are for the story, ranked games are for the stats.** A normal draft is kept
-  only when two linked members of one server were on the same team. It gets a report, a
-  recap and a line in the page's latest games. Every stat query carries `RANKED_GAME`
+- **Every other mode is for the story, ranked games are for the stats.** ARAM, Arena,
+  Swiftplay, a normal draft or whatever Riot adds next month is kept only when two linked
+  members of one server were on the same team (`isFriendsQueue`). It gets a report, a place in
+  the night and a line in the page's latest games. Every stat query carries `RANKED_GAME`
   (`src/matches/squad.ts`), so no record, milestone, MVP count, duo or award comes from
-  one, and a new stat query needs it too. Seven of the nine games this group played together
-  from 2026-12-08 to 2026-12-22 were normals the bot had ignored.
+  one, and a new stat query needs it too. The weekly goal is the one thing that counts them all.
+- **Off the Rift there is no farm, vision or lane.** `isRiftQueue` says whether a mode has
+  them. Without it nobody is praised for a number the mode does not have, and the only card
+  is a pentakill. Arena puts everyone on side 100 or 200, so `sideOf` goes by the small team.
+- **ARAM: Mayhem is typed in, because Riot hides it.** Queue `2400` is missing from every match
+  list and asking for one of its games is a 403. `/mayhem` takes the wins, the losses and who
+  was there, for the night's recap only. `typed_games` never feeds a stat or the weekly goal.
 - **A streak is not read while games are still coming in.** With a loss missing, the wins on
   either side of it join up: linking once set a streak of seven that was really six.
   `catchingUp` skips it until the last game is in, and `rescore` works it out afresh.
-- **An untracked queue leaves no trace.** The poller asks Riot for `type=ranked` and for the
-  queues in `NORMAL_QUEUE_IDS`, and `ingest.ts` drops any other game before storing it,
-  logging at `debug`. Nineteen Ranked 5s games were invisible this way until 2026-12-04. When a new queue appears, check for it with
-  `matches/by-puuid/.../ids?queue=<id>` rather than trusting the logs.
+- **A poll asks for every game, in every mode.** Riot's list does not say which mode a game was,
+  so one that is not in the database is fetched to find out. A game nobody shared is dropped,
+  remembered until the next restart so it is fetched once, and logged at `debug`. Asking queue by
+  queue is what hid nineteen Ranked 5s games until 2026-12-04.
 - **Never run two bot processes.** Both hold a gateway session, Discord delivers every
   interaction to both, and whichever loses the `deferReply` race logs `10062 Unknown
   interaction` while the user sees the command work fine. A tiny `ageMs` in that error means a
@@ -423,6 +462,10 @@ so `npm run typecheck` and `npm test` pass as the project fills out.
   `/records` lists career first. Adding a key means a migration, because `RecordKey` is a
   Postgres enum — and it must be a best. There is no key for deaths, losses or a longest
   losing run, and adding one would break the honour-never-shame rule the bot is built on.
+- **A night is every game anybody played, alone or together.** Counting only shared games, 11 of
+  the first 18 days had no recap at all. `stacksOf` works out who was on a team with whom, and
+  one player's night has a layout of its own. A recap needs two games, and a night somebody lost
+  all of on their own gets none (`worthARecap`).
 - **`/link` catches a player up on everything it can, silently.** `backfillPlayer` reads
   their last 20 ranked games from Riot, takes one rank snapshot, then replays this
   server's records and milestones over their whole stored history — including games
@@ -465,12 +508,19 @@ so `npm run typecheck` and `npm test` pass as the project fills out.
 - **Connect through `connectionTo()`.** The driver connects unencrypted unless told
   otherwise, and did until 2026-12-22. It pins Supabase's root certificate, which expires on
   2031-04-26. An `sslmode` in `DATABASE_URL` is ignored for a Supabase host.
-- **`/donnie` is one friend's climb to Gold, and it only looks up.** It shows LP left
-  and the stairs through Silver, then wins, his best champion, his longest streak, his best
-  game and his last five, from Solo/Duo only. A drop in LP gets no line, and a number that is
-  not going his way is left out (`donnieStats`). `web/lib/donnie-image.tsx` draws it, and the
-  words version says the same things. His quotes are kept exactly as he spelled them. Who he is lives in `DONNIE_DISCORD_ID`, never in this public repo,
-  and he has to be linked in the server like anyone else.
+- **`/road` is anyone's climb to the next rank, and it only looks up.** It shows LP left and
+  the stairs, then wins, their best champion, their longest streak, their best game and their
+  last five, from Solo/Duo only. A drop in LP gets no line, and a number that is not going
+  their way is left out (`roadStats`). The goal is the tier above their best this season, or
+  one they pick, and a goal once reached stays reached.
+- **`/donnie` is the same road with his own words on it.** It is always to Gold, up Silver's
+  stairs. His quotes are kept exactly as he spelled them. Who he is lives in
+  `DONNIE_DISCORD_ID`, never in this public repo, and he has to be linked in the server like
+  anyone else.
+- **A rank-up is a rank nobody had seen them at this season.** Climbing back to one is not
+  posted: everyone saw the first post, so a second one only says they dropped. Half of the first
+  six were that. "Up from" is the best they had been, and Riot's count of season games, kept on
+  each snapshot, is how a new season is told from a bad month (`isNewPeak`).
 - **A formula change is not finished until `npm run rescore` has run.** The 2026-12-10
   change went out without it, so for two weeks 90 of 153 saved scores, the top-score record
   among them, came from a formula nobody could still score with. Take a backup first.
@@ -482,10 +532,23 @@ so `npm run typecheck` and `npm test` pass as the project fills out.
   where 18:00 is breakfast for this group. `AWARDS_TIME_ZONE` sets whose evening it is, for
   the bot and the page's countdown alike.
 - **A game earns at most one moment card, named after the best thing in it.**
-  `MOMENT_KEYS` is the order of preference. The row is written before the drop posts, its
-  number is never reused, and a card for a multikill or a record replaces that alert. A
-  card can come from a loss or a normal game, and nothing on it says it was a loss. There
-  are no packs, trades or luck: playing is the only way to get one.
+  `MOMENT_KEYS` is the order of preference, rarest first. The row is written before the drop
+  posts, its number is never reused, and a card for a multikill or a record replaces that
+  alert. A card can come from a loss or a normal game, and nothing on it says it was a loss.
+  There are no packs, trades or luck: playing is the only way to get one.
+- **A comeback card belongs to the team.** Everyone on it gets one, so the report says so once
+  and no card is dropped for each of them.
+- **Gold stays rare.** A card is printed in gold for a pentakill, or for a record that still
+  stands. When a record is beaten, the old card goes back to white by itself.
+- **A frame is a finished quest.** Each one in `FRAMES` belongs to a rung of a milestone ladder
+  and is checked when it is shown, like a title. A skin is only a choice of art.
+- **Nobody takes home two awards.** Six used to go to two people out of eight. `oneEach` gives
+  each person the first thing they led the week in, and what they also led is left out rather
+  than handed to a runner-up, because an award has to be true. Everyone else who played is
+  named under it.
+- **A reaction is a vote.** The bot starts each picture off with 🔥. When the awards go out it
+  counts who reacted to the week's cards and reports, for the Crowd Favorite. It reads its own
+  posts by their ids and never the channel, and keeps the count, not the names.
 - **The site draws the card, so Discord and the binder show the same one.** The bot fetches
   the picture first and posts the card in words when it cannot. `/card/<id>` uses the
   moment's random id, never the page's private link, and goes dark when the page is off.
@@ -495,27 +558,33 @@ so `npm run typecheck` and `npm test` pass as the project fills out.
 - **A picture's address is a secret.** `pictureUrl` puts the page's private link in it, so the
   bot downloads the picture and sends a file, and the address never goes in a message. Every
   picture goes through `withPicture`, which takes the words version too and uses it whenever
-  there is no picture. A new one needs an entry in `PictureKind`, `web/lib/pictures.ts` and
-  `render/pictures.ts`. Drawing takes the site 2 to 6 seconds, so `/stack` has the lineups on
+  there is no picture, or the bot may not attach files. A new one needs an entry in
+  `PictureKind`, `web/lib/pictures.ts`, `render/pictures.ts` and both preview scripts. Drawing takes the site 2 to 6 seconds, so `/stack` has the lineups on
   either side drawn before anyone presses for them and keeps them in `PictureMemory`. The key
   is everything the picture shows (`shows`), so a new game can never bring back an old one.
-- **A losing record is never set in large type.** `proudRecord` gives "11–9", or "3 wins" when
-  there are fewer of them than losses. `/rate` shows the two numbers that beat the most of the
-  lobby (`standoutNumbers`), and the recap names everyone but gives nobody else's score.
+- **Nothing in large type is a low number.** `proudRecord` gives "11–9", or "3 wins" when there
+  are fewer of them than losses, and `proudScore` gives nothing under 5. A report has no scores
+  and no order of merit: Top to Support, each with what they did best (`standoutNumbers`). It
+  used to list all five by score, which put a 3.9 beside someone who had stolen two dragons.
+  Everyone's numbers are in the fold-out under it, for whoever wants them.
   `/stack` and `/duo` put a KDA under each name, always from their best game together.
 - **A card style is checked when it is shown, not only when it is chosen.** A title has to
   be earned by the account linked now. A quote is up to 60 characters with no links or
   pings, and a server manager can remove one with `/card remove_quote_of`.
 - **Changing what earns a card means running `npm run moments:backfill` first.** It goes
-  oldest first and knows which old game holds a record. A rescore does neither.
+  oldest first and knows which old game holds a record. A rescore does neither. A card already
+  held is only ever renamed to History or Pentakill, because someone may be wearing its name.
 - **Never delete `.vercelignore`.** Vercel's uploader ignores `.gitignore` and does not skip
   `.env`, so without that allowlist a deploy sends every secret in the repo. Run
   `vercel deploy --dry` first after changing it.
-- **Milestones, records, recaps and awards fire once.** Write the row — `milestones`,
-  `records`, `sessions.recap_posted_at`, `guilds.awards_posted_at` — *before* announcing. A
-  crash then costs one post instead of duplicating it in a channel other people read.
+- **Milestones, records, recaps, awards and the year in review fire once.** Write the row —
+  `milestones`, `records`, `sessions.recap_posted_at`, `guilds.awards_posted_at`,
+  `guilds.wrapped_year` — *before* announcing. A crash then costs one post instead of
+  duplicating it in a channel other people read.
+- **What a game earned is written before its report, and posted after it.** `recordEarned`,
+  then `processMatch`, then `announce`: the report shows the cards, so they have to be there.
 - **A squad report remembers where it was posted.** `squad_games.report_channel_id` and
-  `report_message_id` are written once the report is sent. The session recap links back
+  `report_message_id` are written once the report is sent, and `moments` keeps the same for a card. The session recap links back
   to each game's report, and every alert a game earns (multikill, rank-up, record,
   milestone) replies to that report when it is in the same channel. Reports posted before
   2026-12-10 have no ids, so their recaps carry no links. That is expected, not a bug.
@@ -532,19 +601,20 @@ so `npm run typecheck` and `npm test` pass as the project fills out.
   at runtime that typecheck does not catch.
 - **A surface is drawn by one of two renderers, chosen by `REPORT_STYLE`.** `embed` is
   the fallback and needs no network; `container` (the default) is Components V2, the only
-  layout that puts a champion portrait beside each player. **A card drop, `/profile`,
-  `/donnie`, `/rate`, `/duo`, `/stack`, `/records` and the session recap are pictures**, by the
-  owner's decision on 2026-12-22. The site draws them, and everything else stays components. A satori PNG renderer existed and was removed on 2026-12-10 at the owner's
-  request: the bot itself draws nothing, so do not bring back satori or a canvas, and do
-  not turn another reply into a picture without asking. A V2 message may carry no `content` and no `embeds`, which is why `poster.ts`
+  layout that puts a champion portrait beside each player. **A card drop, `/profile`, `/road`,
+  `/donnie`, `/rate`, `/duo`, `/stack`, `/records`, `/wrapped`, the night's recap, the squad
+  report, a rank-up and the weekly awards are pictures**, by the owner's decisions on 2026-12-22
+  and 2026-12-24. The site draws them, and everything else stays components. A satori PNG
+  renderer existed and was removed on 2026-12-10 at the owner's request: the bot itself draws
+  nothing, so do not bring back satori or a canvas, and do not turn another reply into a
+  picture without asking. A V2 message may carry no `content` and no `embeds`, which is why `poster.ts`
   takes a `Post` rather than an embed. Every renderer reads the same view model, so a
   change of surface never changes what a report says, and every path falls back to an
   embed — a render that throws would otherwise lose the post for good.
-- **Alerts are containers too, with an accent per kind.** Pentakill red, rank-up and
-  record gold-and-purple, milestone blue, so the channel says what happened before a word
-  is read. A pentakill carries the champion's portrait, because that alert is about one
-  champion. `alerts.ts` builds `HighlightView`s and renders them; it no longer builds
-  embeds directly.
+- **The other alerts are containers, with an accent per kind.** Pentakill red, record purple,
+  milestone blue, so the channel says what happened before a word is read. A pentakill carries
+  the champion's portrait, because that alert is about one champion. `alerts.ts` builds
+  `HighlightView`s and renders them; it no longer builds embeds directly.
 - **Every slash command replies with a container, whatever `REPORT_STYLE` says.** That
   variable picks the surface for the three things the bot posts *on its own* — squad
   report, session recap, weekly awards. A command reply is something a person asked for
@@ -554,7 +624,8 @@ so `npm run typecheck` and `npm test` pass as the project fills out.
   `channel.send` take the same payload through different option types. A command that
   renders a container must `deferReply()` first when its container awaits a Data Dragon
   version — `/rate` used to answer with `reply()` and had to change.
-- **A container may hold 40 components, nested ones counted.** A card whose rows
+- **A container may hold 40 components, nested ones counted.** What is inside a fold-out
+  counts too (`CollapsibleBuilder`, component type 24, added to Discord in December 2026). A card whose rows
   each get a section pays section + text + thumbnail per row, and going over does not
   degrade the card — Discord rejects the whole message and the command answers
   `Invalid Form Body`. The old `/squad` cost 6 a player on a base of 5 and broke silently the
@@ -581,8 +652,9 @@ so `npm run typecheck` and `npm test` pass as the project fills out.
   row is all icons or all names, never a mix, and a missing icon or an unreachable Data
   Dragon falls back to names rather than losing the card.
 - **`npm run preview` renders every surface from sample data**, with no database and no Riot
-  key. Every command reply is in there too, so a new surface is added to the script in the
-  same change that adds it to `container.ts`. It is how the pentakill, rank-up and awards embeds get looked at before they ever
-  fire, and where the M9 screenshots come from. `--post` goes to the bot test server only.
+  key: the pictures as PNGs, and every message as JSON. A new surface is added to
+  `web/lib/sampleViews.ts` and both scripts in the same change that adds it. It is how a
+  pentakill or a year in review gets looked at before one ever fires, and where the README
+  screenshot and the demo videos come from. `preview:post` goes to the bot test server only.
 - Validate every Riot response and every env var with zod at the boundary. TypeScript types
   alone don't catch a shape change in Riot's JSON.

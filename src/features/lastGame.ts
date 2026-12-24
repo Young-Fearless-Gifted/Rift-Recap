@@ -2,12 +2,16 @@
 import { prisma } from '../db.ts'
 import { matchSummary } from '../riot/schemas.ts'
 import type { NextRung } from './alertRules.ts'
+import type { FrameKey } from './frameRules.ts'
 import { standoutNumbers, type StandoutNumber } from './lastGameRules.ts'
 import type { MomentKey } from './momentRules.ts'
+import { cardStyles } from './moments.ts'
 import { questsOf } from './playerCard.ts'
 
 export interface LastGame {
   readonly gameName: string
+  /** The frame they put on their card. */
+  readonly frame: FrameKey | null
   readonly champion: string
   readonly role: string | null
   readonly win: boolean
@@ -18,7 +22,7 @@ export interface LastGame {
   readonly isMvp: boolean
   readonly queueId: number
   readonly durationS: number
-  /** What they did best in it. */
+  /** What they did best in it: three things, the best first. */
   readonly standouts: readonly StandoutNumber[]
   /** The moment card it earned here, or null for an ordinary game. */
   readonly card: { readonly kind: MomentKey; readonly number: number } | null
@@ -41,16 +45,18 @@ export async function lastGame(guildId: string, puuid: string): Promise<LastGame
   ])
   if (!member || !game) return null
 
-  const [card, quests] = await Promise.all([
+  const [card, quests, styles] = await Promise.all([
     prisma.moment.findFirst({
       where: { guildId, puuid, matchId: game.matchId },
       select: { kind: true, number: true },
     }),
     questsOf(puuid),
+    cardStyles(guildId, puuid),
   ])
   const parsed = matchSummary.safeParse(game.match.raw)
   return {
     ...member.player,
+    frame: styles.get(puuid)?.frame ?? null,
     champion: game.champion,
     role: game.role,
     win: game.win,
@@ -61,7 +67,7 @@ export async function lastGame(guildId: string, puuid: string): Promise<LastGame
     isMvp: game.isMvp,
     queueId: game.match.queueId,
     durationS: game.match.durationS,
-    standouts: parsed.success ? standoutNumbers(parsed.data, puuid) : [],
+    standouts: parsed.success ? standoutNumbers(parsed.data, puuid, 3) : [],
     card,
     quest: quests[0] ?? null,
   }

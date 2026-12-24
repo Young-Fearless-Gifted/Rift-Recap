@@ -1,4 +1,4 @@
-import type { MatchParticipant, MatchSummary, PhaseScores } from '../riot/schemas.ts'
+import { sideOf, type MatchParticipant, type MatchSummary, type PhaseScores } from '../riot/schemas.ts'
 
 export type Role = 'TOP' | 'JUNGLE' | 'MIDDLE' | 'BOTTOM' | 'UTILITY'
 
@@ -229,14 +229,14 @@ export function lobbyStats(match: MatchSummary): Map<string, StatLine> {
   const teamKills = new Map<number, number>()
   const teamDamage = new Map<number, number>()
   for (const p of match.info.participants) {
-    teamKills.set(p.teamId, (teamKills.get(p.teamId) ?? 0) + p.kills)
-    teamDamage.set(p.teamId, (teamDamage.get(p.teamId) ?? 0) + p.totalDamageDealtToChampions)
+    teamKills.set(sideOf(p), (teamKills.get(sideOf(p)) ?? 0) + p.kills)
+    teamDamage.set(sideOf(p), (teamDamage.get(sideOf(p)) ?? 0) + p.totalDamageDealtToChampions)
   }
 
   const stats = new Map<string, StatLine>()
   for (const p of match.info.participants) {
-    const kills = teamKills.get(p.teamId) ?? 0
-    const damage = teamDamage.get(p.teamId) ?? 0
+    const kills = teamKills.get(sideOf(p)) ?? 0
+    const damage = teamDamage.get(sideOf(p)) ?? 0
 
     stats.set(p.puuid, {
       // Computed from team totals rather than read from Riot's `challenges`

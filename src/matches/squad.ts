@@ -2,8 +2,7 @@
  * Pure squad rules — no database, no Discord, no environment. Kept separate so
  * they can be tested without a live connection.
  */
-import type { MatchParticipant } from '../riot/schemas.ts'
-import { objectiveTakedowns, type ScoredPlayer } from './scoreLeague.ts'
+import { sideOf, type MatchParticipant } from '../riot/schemas.ts'
 
 /** Ranked queues. Every game in these is kept, and only these count toward stats. */
 export const RANKED_QUEUE_IDS = {
@@ -17,28 +16,41 @@ export const RANKED_QUEUE_IDS = {
   RANKED_5S: 710,
 } as const
 
-/**
- * Normal queues, kept only when friends played them together. They get a
- * report, a recap and a place in the list of latest games, and nothing else:
- * no record, milestone, MVP count, duo or award comes from one.
- */
-export const NORMAL_QUEUE_IDS = { NORMAL_DRAFT: 400 } as const
-
 const RANKED: readonly number[] = Object.values(RANKED_QUEUE_IDS)
-const NORMAL: readonly number[] = Object.values(NORMAL_QUEUE_IDS)
+
+/** Summoner's Rift with the usual rules: draft, blind, Swiftplay, Quickplay and Clash. */
+const NORMAL_RIFT: readonly number[] = [400, 430, 480, 490, 700]
+
+/**
+ * Not worth a report whoever is in them: custom lobbies, the tutorial, games
+ * against bots, and Swarm.
+ */
+const LEFT_OUT: readonly number[] = [
+  0, 830, 840, 850, 870, 880, 890, 950, 960, 1810, 1820, 1830, 1840, 2000, 2010, 2020,
+]
 
 export const isRankedQueue = (queueId: number): boolean => RANKED.includes(queueId)
-export const isNormalQueue = (queueId: number): boolean => NORMAL.includes(queueId)
+
+/**
+ * A normal game, ARAM, Arena or whatever mode is on this month, kept only when
+ * friends played it together. It gets a report, a recap and a place in the list
+ * of latest games, and nothing else: no record, milestone, MVP count, duo or
+ * award comes from one. A mode Riot adds tomorrow is in without a code change.
+ */
+export const isFriendsQueue = (queueId: number): boolean => !isRankedQueue(queueId) && !LEFT_OUT.includes(queueId)
+
+/** Whether a game had lanes and a jungle. Without them there are no roles, and kills come cheap. */
+export const isRiftQueue = (queueId: number): boolean => isRankedQueue(queueId) || NORMAL_RIFT.includes(queueId)
 
 /** The `match` filter every stat needs. Leave it off only to list or report games. */
 export const RANKED_GAME = { game: 'LOL' as const, queueId: { in: [...RANKED] } }
 
 /** Whether two or more linked members of one server were on the same team. */
 export function playedTogether(
-  participants: readonly { readonly puuid: string; readonly teamId: number }[],
+  participants: readonly Pick<MatchParticipant, 'puuid' | 'teamId' | 'playerSubteamId'>[],
   memberships: readonly { readonly guildId: string; readonly puuid: string }[],
 ): boolean {
-  const teamOf = new Map(participants.map((player) => [player.puuid, player.teamId]))
+  const teamOf = new Map(participants.map((player) => [player.puuid, sideOf(player)]))
   const sizes = new Map<string, number>()
   for (const { guildId, puuid } of memberships) {
     if (!teamOf.has(puuid)) continue
@@ -62,53 +74,13 @@ export function isFreshEnoughToPost(startedAt: Date, now: number = Date.now()): 
   return now - startedAt.getTime() < POST_FRESHNESS_MS
 }
 
-const percent = (value: number): string => `${Math.round(value * 100)}%`
+/** What a group of friends on one team is called. */
+export const stackName = (size: number): string =>
+  size >= FULL_SQUAD_SIZE ? 'Five-stack' : size === 4 ? 'Four-stack' : size === 3 ? 'Trio' : 'Duo'
 
 /**
- * Why the MVP got it, as one stat from their strongest scoring category.
- *
- * The report used to say "went 3/2/8", which could sit right above an 11/3/2
- * teammate and read as the bot getting it wrong. The category comes from the
- * same breakdown `/rate` shows, and within it the stat the player stood
- * highest on against their role. Null when there is nothing to say, and the
- * caller falls back to the KDA.
+ * What a report on them is headed. Ranked 5s is premade-only, so five friends
+ * there is the queue's entry requirement rather than something they pulled off.
  */
-export function mvpReason(scored: ScoredPlayer, participant: MatchParticipant): string | null {
-  const { breakdown, roleAdjusted: standing, stats } = scored
-  const strongest = (['combat', 'economy', 'vision', 'objectives', 'utility'] as const)
-    .flatMap((category) => {
-      const value = breakdown[category]
-      return value === undefined ? [] : [{ category, value }]
-    })
-    .sort((a, b) => b.value - a.value)[0]
-
-  switch (strongest?.category) {
-    case 'combat': {
-      const stat = (['damageShare', 'killParticipation', 'kda'] as const).reduce((best, next) =>
-        standing[next] > standing[best] ? next : best,
-      )
-      if (stat === 'damageShare') return `${percent(stats.damageShare)} of team damage`
-      if (stat === 'killParticipation') return `${percent(stats.killParticipation)} kill participation`
-      return `${stats.kda.toFixed(2)} KDA`
-    }
-    case 'economy':
-      return standing.goldPerMinute > standing.csPerMinute
-        ? `${Math.round(stats.goldPerMinute)} gold/min`
-        : `${stats.csPerMinute.toFixed(1)} CS/m`
-    case 'vision':
-      return `${participant.visionScore} vision score`
-    case 'objectives': {
-      const takedowns = objectiveTakedowns(participant)
-      return takedowns > 0 ? `${takedowns} objective takedown${takedowns === 1 ? '' : 's'}` : null
-    }
-    case 'utility': {
-      const support =
-        (participant.totalHealsOnTeammates ?? 0) + (participant.totalDamageShieldedOnTeammates ?? 0)
-      if (support >= 1_000) return `${(support / 1_000).toFixed(1)}k healing and shielding`
-      const cc = Math.round(participant.timeCCingOthers ?? 0)
-      return cc > 0 ? `${cc}s of crowd control` : null
-    }
-    default:
-      return null
-  }
-}
+export const squadHeading = (size: number, queueId: number): string =>
+  size >= FULL_SQUAD_SIZE && queueId === RANKED_QUEUE_IDS.RANKED_5S ? 'THE FIVE' : stackName(size).toUpperCase()

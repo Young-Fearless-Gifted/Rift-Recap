@@ -3,14 +3,26 @@ const fs = require('fs')
 const path = require('path')
 const { container, message, AVATAR } = require('./cards.js')
 
-const PREVIEW = '/Users/jacen/github/Rift-Recap/preview'
+const PREVIEW = path.join(__dirname, '../../../preview')
 const OUT = path.join(__dirname, 'demo.html')
 
-/* every container the bot can draw, keyed by surface name */
+/* Every message the bot can send, keyed by surface name. One that is a picture
+   is shown as the picture; its version in words is kept as `<name>-words`. */
 const cards = {}
-for (const f of fs.readdirSync(PREVIEW).filter((f) => f.endsWith('.container.json'))) {
-  cards[f.replace('.container.json', '')] = JSON.parse(fs.readFileSync(path.join(PREVIEW, f), 'utf8'))
+const read = (f) => fs.readFileSync(path.join(PREVIEW, f), 'utf8')
+for (const f of fs.readdirSync(PREVIEW).filter((f) => f.endsWith('.picture.json'))) {
+  const name = f.replace('.picture.json', '')
+  cards[name] = JSON.parse(read(f).replaceAll('attachment://card.png', '../../../preview/' + name + '.png'))
 }
+for (const f of fs.readdirSync(PREVIEW).filter((f) => f.endsWith('.container.json'))) {
+  const name = f.replace('.container.json', '')
+  cards[cards[name] ? name + '-words' : name] = JSON.parse(read(f))
+}
+/* `/mayhem` answers in plain text with one button. */
+cards.mayhem = { components: [
+  { type: 10, content: '**4 ARAM: Mayhem games** for bibi, fumu and Graupel · 3–1\nThey count toward tonight’s recap.' },
+  { type: 1, components: [{ type: 2, style: 2, label: 'Undo' }] },
+] }
 console.log('surfaces:', Object.keys(cards).join(', '))
 
 const CHANNELS = [
@@ -21,7 +33,7 @@ const html = `<!DOCTYPE html>
 <html><head><meta charset="utf-8">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@500;700&family=Dela+Gothic+One&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="styles.css">
 <title>Rift Recap — demo</title></head>
 <body>
@@ -60,9 +72,9 @@ const html = `<!DOCTYPE html>
     <div class="member"><div class="av" style="background:#1e1f22;overflow:hidden">
         <img src="${AVATAR}" style="width:32px;height:32px"></div>
       <span class="nm bot">Rift Recap</span><span class="tag">APP</span></div>
-    ${['fumu', 'bibi', 'ODD EYE CIRCLE', 'donnie', 'yves']
+    ${['fumu', 'bibi', 'mimumashin', 'notkael', 'Graupel']
       .map((n, i) => `<div class="member"><div class="av" style="background:${
-        ['#c89b3c','#7b5cff','#3fb950','#f85149','#2f81f7'][i]}"></div><span class="nm">${n}</span></div>`).join('\n    ')}
+        ['#00a2e8','#880015','#22b14c','#ff7f27','#a349a4'][i]}"></div><span class="nm">${n}</span></div>`).join('\n    ')}
   </div>
 </div>
 
@@ -72,6 +84,7 @@ const html = `<!DOCTYPE html>
 <script>
 const CARDS = ${JSON.stringify(Object.fromEntries(Object.entries(cards).map(([k, v]) => [k, container(v)])))};
 const AVATAR = ${JSON.stringify(AVATAR)};
+const FACE = '../../../web/public/jester.png';
 const MSG_HEAD = (time) => '<div class="msg-head"><span class="author">Rift Recap</span>'
   + '<span class="bot-tag">APP</span><span class="time">' + time + '</span></div>';
 
@@ -93,7 +106,7 @@ window.D = {
         + '<span class="reply-text">' + reply + '</span></div>'
       : '';
     const el = document.createElement('div');
-    el.className = 'msg';
+    el.className = 'msg' + (key === 'mayhem' ? ' plain' : '');
     el.innerHTML = replyBar + '<img class="avatar" src="' + AVATAR + '">'
       + '<div class="msg-main">' + MSG_HEAD(time) + '<div class="card-wrap">' + card + '</div></div>';
     stream.appendChild(el);
@@ -105,7 +118,7 @@ window.D = {
   postCommand (cmd) {
     const el = document.createElement('div');
     el.className = 'msg';
-    el.innerHTML = '<div class="avatar" style="background:linear-gradient(135deg,#c89b3c,#7b5cff)"></div>'
+    el.innerHTML = '<div class="avatar" style="background:#00a2e8"></div>'
       + '<div class="msg-main"><div class="msg-head"><span class="author">fumu</span>'
       + '<span class="time">Today at 9:41 PM</span></div>'
       + '<div class="t" style="color:var(--text-mut);font-size:15px">used <span class="cmd-chip">'
@@ -159,6 +172,23 @@ window.D = {
     return !!b;
   },
 
+  /** open the fold-out on the last card */
+  unfold () {
+    const fold = [...document.querySelectorAll('.fold')].pop();
+    if (fold) fold.classList.add('open');
+    this.bottom();
+  },
+
+  /** the bot's own 🔥, and a few more people adding theirs */
+  cheer (count) {
+    const main = [...document.querySelectorAll('.msg-main')].pop();
+    const old = main.querySelector('.cheer');
+    const html = '🔥 <b>' + count + '</b>';
+    if (old) old.innerHTML = html;
+    else { const el = document.createElement('div'); el.className = 'cheer'; el.innerHTML = html; main.appendChild(el); }
+    this.bottom();
+  },
+
   /** swap the last posted card for another surface, as a button edit would */
   swapLast (key) {
     const w = [...document.querySelectorAll('.card-wrap')].pop();
@@ -176,7 +206,7 @@ window.D = {
   },
   hideCaption () { $('caption').classList.remove('on'); },
 
-  title (inner) { const t = $('title'); t.querySelector('.inner').innerHTML = inner;
+  title (inner) { const t = $('title'); t.querySelector('.inner').innerHTML = inner + '<img class="face" src="' + FACE + '">';
     t.style.display = ''; t.classList.remove('fade'); void t.offsetWidth; t.classList.add('fade'); },
   hideTitle () { $('title').style.display = 'none'; },
 

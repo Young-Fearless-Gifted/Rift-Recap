@@ -2,7 +2,8 @@
 
 import { useState } from 'react'
 import type { Board, MomentCard } from '../lib/board.ts'
-import { championName, loadingUrl } from '../lib/ddragon.ts'
+import { inkOn } from '../../src/features/momentRules.ts'
+import { championName, tileUrl } from '../lib/ddragon.ts'
 import { Day } from './day.tsx'
 
 /** Cards and gaps together, which fills whole rows at two, three, four or six across. */
@@ -10,14 +11,14 @@ const SPACES = 12
 
 function Moment({ card }: { card: MomentCard }) {
   return (
-    <li id={`moment-${card.number}`} className={card.gold ? 'moment gold' : 'moment'}>
+    <li id={`moment-${card.number}`} className={card.gold ? 'moment gold' : 'moment'} title={card.gold ? 'Gold for as long as it is the record' : undefined}>
       <div className="art">
-        <img src={loadingUrl(card.champion)} alt="" loading="lazy" />
+        <img src={tileUrl(card.champion, card.skin)} alt="" loading="lazy" />
         <span className="foil" aria-hidden />
         <span className="number-tag">No. {card.number}</span>
       </div>
       {card.times > 1 && <span className="times" title={`${card.player} has earned this ${card.times} times`}>×{card.times}</span>}
-      <h3 className="ribbon" style={{ background: card.color }}>{card.title}</h3>
+      <h3 className="ribbon" style={{ background: card.color, color: inkOn(card.color) }}>{card.title}</h3>
       <p><b>{card.line}</b></p>
       <p>{card.player} on {championName(card.champion)}</p>
       <p className="quiet">{card.detail} · <Day at={card.playedAt} /></p>

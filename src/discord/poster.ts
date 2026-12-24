@@ -1,10 +1,12 @@
 import {
   MessageFlags,
+  PermissionFlagsBits,
   type ActionRowBuilder,
   type ButtonBuilder,
   type Client,
   type ContainerBuilder,
   type EmbedBuilder,
+  type SendableChannels,
 } from 'discord.js'
 import { logger } from '../logger.ts'
 
@@ -33,11 +35,45 @@ export type Post =
       readonly container: ContainerBuilder
       /** Pictures the container shows as `attachment://name`. */
       readonly files?: readonly { readonly name: string; readonly attachment: Buffer }[]
+      /** The same thing without them, for a channel where the bot may not attach files. */
+      readonly words?: () => Promise<Post>
     }
 
 export interface PostOptions {
   /** Reply to this message in the same channel. A deleted one is ignored, not an error. */
   readonly replyTo?: string | null
+  /** Start the reactions off, so cheering for it takes one tap. */
+  readonly cheer?: boolean
+}
+
+const CHEER = '🔥'
+
+const may = (channel: SendableChannels, permission: bigint): boolean =>
+  channel.isDMBased() || (channel.permissionsFor(channel.client.user)?.has(permission) ?? true)
+
+async function send(channel: SendableChannels, payload: Post, { replyTo, cheer }: PostOptions): Promise<string> {
+  if (payload.kind === 'container' && payload.files && payload.words && !may(channel, PermissionFlagsBits.AttachFiles)) {
+    return send(channel, await payload.words(), { replyTo, cheer })
+  }
+  // Without the message history, Discord refuses the whole message over the reply.
+  const reply = replyTo && may(channel, PermissionFlagsBits.ReadMessageHistory)
+    ? { reply: { messageReference: replyTo, failIfNotExists: false } }
+    : {}
+  const sent =
+    payload.kind === 'embed'
+      ? await channel.send({
+          embeds: [payload.embed],
+          components: payload.components ? [...payload.components] : undefined,
+          ...reply,
+        })
+      : await channel.send({
+          components: [payload.container],
+          files: [...(payload.files ?? [])],
+          flags: MessageFlags.IsComponentsV2,
+          ...reply,
+        })
+  if (cheer) await sent.react(CHEER).catch(() => undefined)
+  return sent.id
 }
 
 /**
@@ -61,33 +97,33 @@ export async function post(
       return null
     }
 
-    const reply = options.replyTo
-      ? { reply: { messageReference: options.replyTo, failIfNotExists: false } }
-      : {}
-    const sent =
-      payload.kind === 'embed'
-        ? await channel.send({
-            embeds: [payload.embed],
-            components: payload.components ? [...payload.components] : undefined,
-            ...reply,
-          })
-        : await channel.send({
-            components: [payload.container],
-            files: [...(payload.files ?? [])],
-            flags: MessageFlags.IsComponentsV2,
-            ...reply,
-          })
-
-    return sent.id
+    return await send(channel, payload, options)
   } catch (error) {
     logger.error({ error, channelId, kind: payload.kind }, 'failed to post to the report channel')
     return null
   }
 }
 
-/** The long-standing shorthand. Every embed-only caller still uses this. */
-export const postEmbed = (channelId: string, embed: EmbedBuilder): Promise<string | null> =>
-  post(channelId, { kind: 'embed', embed })
+/**
+ * Who reacted to one of the bot's own posts. Null when it cannot be read, as
+ * when somebody deleted it. This looks up a post by its id and never reads the
+ * channel.
+ */
+export async function cheersOn(channelId: string, messageId: string): Promise<ReadonlySet<string> | null> {
+  try {
+    const channel = await client?.channels.fetch(channelId)
+    if (!channel?.isTextBased()) return null
+    const message = await channel.messages.fetch({ message: messageId, force: true })
+    const people = new Set<string>()
+    for (const reaction of message.reactions.cache.values()) {
+      for (const user of (await reaction.users.fetch()).values()) if (!user.bot) people.add(user.id)
+    }
+    return people
+  } catch (error) {
+    logger.debug({ error, channelId, messageId }, 'reactions could not be counted')
+    return null
+  }
+}
 
 /**
  * The same rendered post, shaped for a slash-command reply.

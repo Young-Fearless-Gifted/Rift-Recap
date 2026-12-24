@@ -16,18 +16,22 @@ import {
   ActionRowBuilder,
   ButtonBuilder,
   ButtonStyle,
+  CollapsibleBuilder,
+  CollapsibleItemBuilder,
   ContainerBuilder,
   SectionBuilder,
   SeparatorBuilder,
   SeparatorSpacingSize,
   TextDisplayBuilder,
   ThumbnailBuilder,
+  escapeMarkdown,
 } from 'discord.js'
 import { BADGES, MVP } from '../../matches/badges.ts'
 import { championIconUrlAt, dataDragonVersion } from './champions.ts'
 import { stackPagerRow } from './stackPager.ts'
 import {
   COLORS,
+  championName,
   discordTime,
   duration,
   kda,
@@ -40,43 +44,53 @@ import {
   winRate,
 } from './tokens.ts'
 import { lineupHeading } from '../../features/duoRules.ts'
-import { DONNIE_QUOTES } from '../../features/goldRules.ts'
 import {
   duoAllGamesLine,
   duoBestGameLines,
   featuredStackGameDetails,
   featuredStackGameTitle,
+  awardLine,
+  awardsNotes,
   awardsWindow,
   objectivesLine,
-  DONNIE_TITLE,
-  donnieBarLines,
-  donnieBestLines,
-  donnieGameLines,
-  donnieRoadLines,
-  donnieStatLines,
+  memberLines,
+  nightStackLine,
   profileLines,
+  rateScoreLine,
   rateScoringLines,
   rateStats,
-  sessionLinksLine,
+  reportNotes,
+  resultLabel,
+  roadBarLines,
+  roadBestLines,
+  roadGameLines,
+  roadLines,
+  roadStatLines,
+  roadTitle,
+  sessionNotes,
   sessionPlayerLine,
   sessionRecapHeading,
   sessionRecapTime,
-  squadHeading,
   stackDurationLabel,
   stackFooterLine,
+  statsTable,
+  wrappedLines,
+  wrappedTitle,
 } from '../embeds.ts'
 import type {
-  DonnieView,
   DuoBoardView,
   DuoDetailView,
   HighlightView,
   ProfileView,
   RateView,
   RecordsView,
+  ReportMember,
+  RoadView,
   SessionRecapView,
   SquadReportView,
   StackView,
   WeeklyAwardsView,
+  WrappedView,
 } from '../embeds.ts'
 
 const text = (content: string): TextDisplayBuilder =>
@@ -85,23 +99,12 @@ const text = (content: string): TextDisplayBuilder =>
 const divider = (): SeparatorBuilder =>
   new SeparatorBuilder().setDivider(true).setSpacing(SeparatorSpacingSize.Small)
 
-const gap = (): SeparatorBuilder =>
-  new SeparatorBuilder().setDivider(false).setSpacing(SeparatorSpacingSize.Small)
-
 /** A link out to the player's OP.GG page. Link buttons need no handler. */
 export const opggRow = (url: string): ActionRowBuilder<ButtonBuilder> =>
   new ActionRowBuilder<ButtonBuilder>().addComponents(
     new ButtonBuilder().setStyle(ButtonStyle.Link).setLabel('View on OP.GG').setURL(url),
   )
 
-/**
- * The squad report as a container.
- *
- * Reads result-first, the way a stats site does: the headline says what
- * happened, the team line says how, and each player gets a row with their own
- * portrait. The performance score is present but no longer the first thing on
- * the line — leading with it made the post read like a report card.
- */
 /**
  * Discord refuses a message whose components exceed this, counting every
  * nested one and the container itself. A card that grows with the roster has
@@ -124,26 +127,34 @@ export function countComponents(node: unknown): number {
 
   const record = node as Record<string, unknown>
   let total = typeof record['type'] === 'number' ? 1 : 0
-  for (const key of ['components', 'accessory']) total += countComponents(record[key])
+  // The items of a fold-out are not components themselves, but what is in them counts.
+  for (const key of ['components', 'accessory', 'items']) total += countComponents(record[key])
   return total
 }
 
+/** Everyone's full numbers, folded away until somebody wants them. Discord added this in December 2026. */
+export const statsFold = (members: readonly ReportMember[]): CollapsibleBuilder =>
+  new CollapsibleBuilder().addItems(
+    new CollapsibleItemBuilder().setLabel('Full stats').addTextDisplayComponents(text(statsTable(members))),
+  )
+
+/**
+ * The squad report in words. `pictureContainer` is the one people normally see.
+ *
+ * Everyone gets a row with their own portrait, Top to Support, and the best
+ * thing they did. There is no score on it and no order of merit.
+ */
 export async function squadReportContainer(view: SquadReportView): Promise<ContainerBuilder> {
   const version = await dataDragonVersion()
-  const result = view.win ? 'WIN' : 'LOSS'
-
   const objectives = objectivesLine(view)
 
   const container = new ContainerBuilder()
     .setAccentColor(resultColor(view.win))
     .addTextDisplayComponents(
-      text(`## ${view.heading ?? squadHeading(view.isFullSquad, view.queueId)} · ${result}`),
+      text(`## ⚔️ ${view.heading} · ${resultLabel(view)}`),
       text(`-# ${queueName(view.queueId)} · ${duration(view.durationS)}`),
     )
-
-  if (view.mvpLine) {
-    container.addTextDisplayComponents(text(`*${view.mvpLine}*`))
-  }
+  if (view.line) container.addTextDisplayComponents(text(`*${view.line}*`))
 
   container.addSeparatorComponents(divider()).addTextDisplayComponents(
     text(
@@ -151,135 +162,112 @@ export async function squadReportContainer(view: SquadReportView): Promise<Conta
         (objectives ? `  ·  ${objectives}` : ''),
     ),
   )
-
   container.addSeparatorComponents(divider())
 
-  // Highest score first — the squad's own order, never a ranking of players.
-  const roster = [...view.members].sort((a, b) => b.score - a.score)
-
-  for (const member of roster) {
-    const award = member.isMvp || member.badge === 'MVP' ? '👑 MVP' : null
-    const extras = [
-      `${kdaRatio(member.kills, member.deaths, member.assists)} KDA`,
-      member.csPerMinute !== undefined ? `${member.csPerMinute.toFixed(1)} CS/m` : null,
-      member.visionScore !== undefined ? `${member.visionScore} vision` : null,
-    ]
-      .filter((part) => part !== null)
-      .join(' · ')
-
-    const section = new SectionBuilder()
-      .addTextDisplayComponents(
-        text(
-          `**${member.gameName}** — ${member.champion}` +
-            (roleLabel(member.role) ? ` · ${roleLabel(member.role)}` : ''),
+  for (const member of view.members) {
+    container.addSectionComponents(
+      new SectionBuilder()
+        .addTextDisplayComponents(text(memberLines(member).join('\n')))
+        .setThumbnailAccessory(
+          new ThumbnailBuilder({
+            media: { url: championIconUrlAt(version, member.champion) },
+            description: championName(member.champion),
+          }),
         ),
-        text(`${kda(member.kills, member.deaths, member.assists)}  ·  ${extras}`),
-        text(
-          `-# **${score(member.score)}** · ${award ?? member.badgeLabel ?? 'played'}`,
-        ),
-      )
-      .setThumbnailAccessory(
-        new ThumbnailBuilder({
-          media: { url: championIconUrlAt(version, member.champion) },
-          description: member.champion,
-        }),
-      )
-
-    container.addSectionComponents(section)
-    container.addSeparatorComponents(gap())
+    )
   }
 
-  container.addTextDisplayComponents(
-    text('-# Performance scores for this game'),
-  )
-
-  return container
+  const notes = reportNotes(view)
+  if (notes.length > 0) container.addTextDisplayComponents(text(notes.join('\n')))
+  return container.addCollapsibleComponents(statsFold(view.members))
 }
 
-/**
- * The Sunday awards. An award carries the portrait of the champion it was won
- * on when there is one; the rest are plain rows, never padded with a picture
- * that would be a guess.
- */
+/** The Sunday awards in words, each with the champion it was won on. */
 export async function weeklyAwardsContainer(view: WeeklyAwardsView): Promise<ContainerBuilder> {
-  const container = new ContainerBuilder()
-    .setAccentColor(COLORS.gold)
-    .addTextDisplayComponents(text('## 🏅 Weekly Awards'), text(`-# ${awardsWindow(view)}`))
-    .addSeparatorComponents(divider())
-
-  if (view.rows.length === 0) {
-    return container.addTextDisplayComponents(text('No weekly awards yet.'))
-  }
-
   const version = await dataDragonVersion()
-  for (const row of view.rows) {
-    const line = text(`${row.emoji} **${row.label}**
-**${row.subject}** — ${row.value}`)
-    if (row.champion) {
-      container.addSectionComponents(
-        new SectionBuilder()
-          .addTextDisplayComponents(line)
-          .setThumbnailAccessory(
-            new ThumbnailBuilder({
-              media: { url: championIconUrlAt(version, row.champion) },
-              description: row.champion,
-            }),
-          ),
-      )
-    } else {
-      container.addTextDisplayComponents(line)
-    }
+  const build = (awards: (container: ContainerBuilder) => void): ContainerBuilder => {
+    const container = new ContainerBuilder()
+      .setAccentColor(COLORS.gold)
+      .addTextDisplayComponents(text('## 🏅 Weekly Awards'), text(`-# ${awardsWindow(view)}`))
+      .addSeparatorComponents(divider())
+    awards(container)
+    const notes = awardsNotes(view)
+    return notes.length > 0 ? container.addTextDisplayComponents(text(notes.join('\n'))) : container
   }
 
-  return container
-    .addSeparatorComponents(divider())
-    .addTextDisplayComponents(text('-# Performance scores are per game'))
+  const portraits = build((container) => {
+    for (const award of view.awards) {
+      const line = text(awardLine(award))
+      if (!award.champion) container.addTextDisplayComponents(line)
+      else {
+        container.addSectionComponents(
+          new SectionBuilder()
+            .addTextDisplayComponents(line)
+            .setThumbnailAccessory(
+              new ThumbnailBuilder({
+                media: { url: championIconUrlAt(version, award.champion) },
+                description: championName(award.champion),
+              }),
+            ),
+        )
+      }
+    }
+  })
+  if (countComponents(portraits.toJSON()) <= ROSTER_BUDGET) return portraits
+  return build((container) => {
+    container.addTextDisplayComponents(text(view.awards.map(awardLine).join('\n')))
+  })
 }
 
+/** A year in review, in words. */
+export const wrappedContainer = (view: WrappedView): ContainerBuilder =>
+  new ContainerBuilder()
+    .setAccentColor(COLORS.gold)
+    .addTextDisplayComponents(text(`## 🎁 ${wrappedTitle(view)}`), text(wrappedLines(view).join('\n')))
+
 /**
- * The session recap as a container.
+ * The night's recap in words. `pictureContainer` is the one people normally see.
  *
- * Each player's row carries the portrait of the champion they played most
- * that night, and the text names every champion they played, so the picture
- * never claims more than it should. Too many players for a picture each and
- * the card drops the pictures, never a player.
+ * Each player's row carries the champion from the best game they had. Too many
+ * players for a picture each and the card drops the pictures, never a player.
  */
 export async function sessionRecapContainer(view: SessionRecapView): Promise<ContainerBuilder> {
-  const header = (): ContainerBuilder => {
+  const build = (players: (container: ContainerBuilder) => void): ContainerBuilder => {
     const container = new ContainerBuilder()
       .setAccentColor(COLORS.record)
       .addTextDisplayComponents(
         text(`## ${sessionRecapHeading(view)}`),
         text(`-# ${sessionRecapTime(view)}`),
       )
-    const links = sessionLinksLine(view.gameLinks)
-    if (links) container.addTextDisplayComponents(text(`-# ${links}`))
-    if (view.highlight) container.addTextDisplayComponents(text(view.highlight))
-    return container.addSeparatorComponents(divider())
+    if (view.story) container.addTextDisplayComponents(text(`*${view.story}*`))
+    if (view.stacks.length > 0) container.addTextDisplayComponents(text(view.stacks.map(nightStackLine).join('\n')))
+    container.addSeparatorComponents(divider())
+    players(container)
+    const notes = sessionNotes(view)
+    return notes.length > 0 ? container.addTextDisplayComponents(text(notes.join('\n'))) : container
   }
 
   const version = await dataDragonVersion()
-  const portraits = header()
-  for (const player of view.players) {
-    const face = player.champions?.[0]
-    if (!face) {
-      portraits.addTextDisplayComponents(text(sessionPlayerLine(player)))
-      continue
+  const portraits = build((container) => {
+    for (const player of view.players) {
+      container.addSectionComponents(
+        new SectionBuilder()
+          .addTextDisplayComponents(text(sessionPlayerLine(player)))
+          .setThumbnailAccessory(
+            new ThumbnailBuilder({
+              media: { url: championIconUrlAt(version, player.best.champion) },
+              description: championName(player.best.champion),
+            }),
+          ),
+      )
     }
-    portraits.addSectionComponents(
-      new SectionBuilder()
-        .addTextDisplayComponents(text(sessionPlayerLine(player)))
-        .setThumbnailAccessory(
-          new ThumbnailBuilder({
-            media: { url: championIconUrlAt(version, face) },
-            description: face,
-          }),
-        ),
-    )
-  }
-  if (countComponents(portraits.toJSON()) <= ROSTER_BUDGET) return portraits
-
-  return header().addTextDisplayComponents(text(view.players.map(sessionPlayerLine).join('\n\n')))
+  })
+  if (view.players.length > 0 && countComponents(portraits.toJSON()) <= ROSTER_BUDGET) return portraits
+  return build((container) => {
+    if (view.players.length > 0) {
+      container.addTextDisplayComponents(text(view.players.map(sessionPlayerLine).join('\n\n')))
+    }
+  })
 }
 
 /** The profile in words. `pictureContainer` is the one people normally see. */
@@ -323,12 +311,12 @@ export async function rateContainer(view: RateView): Promise<ContainerBuilder> {
     .addSectionComponents(
       new SectionBuilder()
         .addTextDisplayComponents(
-          text(`**${view.champion}**${role}`),
+          text(`**${championName(view.champion)}**${role}`),
           text(
             `${kda(view.kills, view.deaths, view.assists)}  ·  ` +
               `${kdaRatio(view.kills, view.deaths, view.assists)} KDA`,
           ),
-          text(`**${score(view.score)}/10** performance score${badge ? ` · ${badge}` : ''}`),
+          ...rateScoreLine(view.score, badge).map(text),
         )
         .setThumbnailAccessory(
           new ThumbnailBuilder({
@@ -417,7 +405,7 @@ export async function duoDetailContainer(view: DuoDetailView): Promise<Container
       if (!champion) continue
       container.addSectionComponents(
         new SectionBuilder()
-          .addTextDisplayComponents(text(`**${name}** on ${champion === 'MonkeyKing' ? 'Wukong' : champion}`))
+          .addTextDisplayComponents(text(`**${name}** on ${championName(champion)}`))
           .setThumbnailAccessory(
             new ThumbnailBuilder({
               media: { url: championIconUrlAt(version, champion) },
@@ -477,7 +465,7 @@ export async function stackContainer(view: StackView): Promise<ContainerBuilder>
       // the squad report's layout, at the thumbnail size Discord controls.
       const version = await dataDragonVersion()
       for (const player of game.players) {
-        const champion = player.champion === 'MonkeyKing' ? 'Wukong' : player.champion
+        const champion = championName(player.champion)
         container.addSectionComponents(
           new SectionBuilder()
             .addTextDisplayComponents(
@@ -565,17 +553,18 @@ export function recordsContainer(view: RecordsView): ContainerBuilder {
     .addTextDisplayComponents(text('-# Performance scores are per game'))
 }
 
-/** One friend's climb to Gold, in words. `pictureContainer` is the one people normally see. */
-export async function donnieContainer(view: DonnieView): Promise<ContainerBuilder> {
+/** Someone's climb to a rank, in words. `pictureContainer` is the one people normally see. */
+export async function roadContainer(view: RoadView): Promise<ContainerBuilder> {
+  const quote = view.quote ? `\n> *“${escapeMarkdown(view.quote)}”*` : ''
   const container = new ContainerBuilder()
     .setAccentColor(COLORS.gold)
     .addTextDisplayComponents(
-      text(`## ${DONNIE_TITLE}\n> *“${DONNIE_QUOTES.intro}”*`),
+      text(`## ${view.voice ? roadTitle(view).toUpperCase() : roadTitle(view)}${quote}`),
       text(`-# ${view.gameName}#${view.tagLine} · Ranked Solo/Duo`),
     )
     .addSeparatorComponents(divider())
 
-  const road = text(donnieRoadLines(view.road).join('\n'))
+  const road = text(roadLines(view).join('\n'))
   const face = view.champion
   if (!face) container.addTextDisplayComponents(road)
   else {
@@ -583,7 +572,7 @@ export async function donnieContainer(view: DonnieView): Promise<ContainerBuilde
       new SectionBuilder().addTextDisplayComponents(road).setThumbnailAccessory(
         new ThumbnailBuilder({
           media: { url: championIconUrlAt(await dataDragonVersion(), face) },
-          description: face,
+          description: championName(face),
         }),
       ),
     )
@@ -591,10 +580,10 @@ export async function donnieContainer(view: DonnieView): Promise<ContainerBuilde
 
   // The bar gets a line of its own: beside the portrait it wraps on a phone.
   const blocks = [
-    [...donnieBarLines(view.road), ...donnieStatLines(view.form)],
-    donnieBestLines(view.form.best),
-    donnieGameLines(view),
-    ['-# His LP updates after each ranked game'],
+    [...roadBarLines(view.road), ...roadStatLines(view.form)],
+    roadBestLines(view.form.best, view.voice),
+    roadGameLines(view),
+    ['-# LP updates after each ranked game'],
   ]
   for (const lines of blocks) {
     if (lines.length > 0) container.addTextDisplayComponents(text(lines.join('\n')))

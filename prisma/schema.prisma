@@ -79,11 +79,36 @@ enum MomentKey {
   HISTORY
   FOUR_DOWN
   THIEF
+  STILL_BREATHING
+  INVADER
+  GUARDIAN
+  OUTNUMBERED
+  COMEBACK
+  THE_WALL
   UNTOUCHABLE
-  LEAVE_ME_ALONE
+  LIFELINE
+  DRAGON_SLAYER
   MENACE
   EVERYWHERE
+  NIGHT_LIGHT
+  LEAVE_ME_ALONE
   LOCKED_IN
+}
+
+/// The border around a player's card. Each one is unlocked by finishing a quest.
+enum CardFrame {
+  BLUE
+  HOOD
+  CAUTION
+  FIRE
+  RAINBOW
+  GREEN
+  CANDY
+  CROWN
+  MIDNIGHT
+  PURPLE
+  JESTER
+  CIRCUS
 }
 
 // ---------------------------------------------------------------- core
@@ -103,6 +128,9 @@ model Guild {
   /// page is off, which is the default; `/webpage` turns it on and replaces it.
   webToken String? @unique @map("web_token")
 
+  /// The last year whose wrap was posted. Written before posting, like the awards.
+  wrappedYear Int? @map("wrapped_year")
+
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
 
   members    GuildMember[]
@@ -111,6 +139,7 @@ model Guild {
   milestones Milestone[]
   sessions   Session[]
   moments    Moment[]
+  typedGames TypedGames[]
 
   @@map("guilds")
 }
@@ -158,7 +187,14 @@ model GuildMember {
   /// The title has to be one they have earned, which is checked when it is shown.
   cardTitle    MomentKey? @map("card_title")
   cardChampion String?    @map("card_champion")
+  /// Riot's number for the skin the champion wears on it. Null is the first one.
+  cardSkin     Int?       @map("card_skin")
   cardQuote    String?    @map("card_quote")
+  /// Checked when it is shown, the same as the title.
+  cardFrame    CardFrame? @map("card_frame")
+
+  /// The tier `/road` counts down to. Null is the next one up.
+  goalTier String? @map("goal_tier")
 
   guild  Guild  @relation(fields: [guildId], references: [id], onDelete: Cascade)
   player Player @relation(fields: [puuid], references: [puuid], onDelete: Cascade)
@@ -223,7 +259,7 @@ model Performance {
   goldPerMinute     Float @map("gold_per_minute")
   visionPerMinute   Float @map("vision_per_minute")
 
-  /// TFT placement, 1-8. Null for League.
+  /// Where they finished in Arena or TFT, 1-8. Null everywhere else.
   placement Int?
 
   /// Performance score for THIS GAME, 0-10. Never a player rating, MMR or Elo.
@@ -254,6 +290,8 @@ model SquadGame {
   /// Where the squad report was posted. Null when it was never posted.
   reportChannelId String? @map("report_channel_id")
   reportMessageId String? @map("report_message_id")
+  /// Reactions on that report when the bot last counted them, for the Crowd Favorite.
+  cheers          Int     @default(0)
 
   guild Guild @relation(fields: [guildId], references: [id], onDelete: Cascade)
   match Match @relation(fields: [matchId], references: [matchId], onDelete: Cascade)
@@ -271,11 +309,15 @@ model RankSnapshot {
   puuid String
 
   /// Riot's queueType string, e.g. RANKED_SOLO_5x5.
-  queue      String
-  tier       String
-  division   String
-  lp         Int
-  capturedAt DateTime @default(now()) @map("captured_at") @db.Timestamptz(6)
+  queue       String
+  tier        String
+  division    String
+  lp          Int
+  /// Riot's own count of ranked games this season. It only falls when a new
+  /// season starts, which is how a reset is told from a bad week. Null for
+  /// ranks read before the column existed.
+  seasonGames Int?     @map("season_games")
+  capturedAt  DateTime @default(now()) @map("captured_at") @db.Timestamptz(6)
 
   player Player @relation(fields: [puuid], references: [puuid], onDelete: Cascade)
 
@@ -340,6 +382,12 @@ model Moment {
   /// For HISTORY, the server record it set.
   record RecordKey?
 
+  /// Where the drop was posted. Null when it was handed out quietly.
+  channelId String? @map("channel_id")
+  messageId String? @map("message_id")
+  /// Reactions on it when the bot last counted them.
+  cheers    Int     @default(0)
+
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
 
   guild  Guild  @relation(fields: [guildId], references: [id], onDelete: Cascade)
@@ -362,8 +410,9 @@ model Session {
   lastGameAt    DateTime  @map("last_game_at") @db.Timestamptz(6)
   recapPostedAt DateTime? @map("recap_posted_at") @db.Timestamptz(6)
 
-  guild   Guild          @relation(fields: [guildId], references: [id], onDelete: Cascade)
-  matches SessionMatch[]
+  guild      Guild          @relation(fields: [guildId], references: [id], onDelete: Cascade)
+  matches    SessionMatch[]
+  typedGames TypedGames[]
 
   /// Finding the open session, and finding sessions due a recap.
   @@index([guildId, recapPostedAt, lastGameAt])
@@ -380,4 +429,27 @@ model SessionMatch {
   @@id([sessionId, matchId])
   @@index([matchId])
   @@map("session_matches")
+}
+
+/// Games Riot keeps to itself, such as ARAM: Mayhem, typed in with `/mayhem` by
+/// someone who played them. They are in the night recap and count toward nothing.
+model TypedGames {
+  id        String @id @default(cuid())
+  guildId   String @map("guild_id")
+  sessionId String @map("session_id")
+
+  /// Riot's number for the mode, 2400 for ARAM: Mayhem.
+  queueId Int      @map("queue_id")
+  wins    Int
+  losses  Int
+  /// Everyone who was in them, as linked accounts.
+  puuids  String[]
+
+  playedAt DateTime @default(now()) @map("played_at") @db.Timestamptz(6)
+
+  guild   Guild   @relation(fields: [guildId], references: [id], onDelete: Cascade)
+  session Session @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+
+  @@index([sessionId])
+  @@map("typed_games")
 }

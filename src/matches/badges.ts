@@ -17,17 +17,46 @@ export type BadgeStat =
   | 'csPerMinute'
 
 export const BADGES = {
-  DAMAGE_DEALER: { emoji: '🔥', label: 'Big Damage', stat: 'damageShare' },
-  VISION_KING: { emoji: '👁', label: 'Vision Control', stat: 'visionScore' },
-  FRONTLINE: { emoji: '🛡', label: 'Frontline', stat: 'tankiness' },
-  OBJECTIVE_HUNTER: { emoji: '🎯', label: 'Objective Control', stat: 'objectives' },
-  PLAYMAKER: { emoji: '🤝', label: 'In the Fight', stat: 'killParticipation' },
-  FARM_LORD: { emoji: '💰', label: 'Clean Farm', stat: 'csPerMinute' },
-} as const satisfies Record<string, { emoji: string; label: string; stat: BadgeStat }>
+  DAMAGE_DEALER: { emoji: '🔥', label: 'Big Damage', stat: 'damageShare', color: '#ff7f27' },
+  VISION_KING: { emoji: '👁', label: 'Vision King', stat: 'visionScore', color: '#c8bfe7' },
+  FRONTLINE: { emoji: '🛡', label: 'Frontline', stat: 'tankiness', color: '#c3c3c3' },
+  OBJECTIVE_HUNTER: { emoji: '🎯', label: 'Map Control', stat: 'objectives', color: '#b5e61d' },
+  PLAYMAKER: { emoji: '🤝', label: 'In the Fight', stat: 'killParticipation', color: '#99d9ea' },
+  FARM_LORD: { emoji: '💰', label: 'Clean Farm', stat: 'csPerMinute', color: '#ffffff' },
+} as const satisfies Record<string, { emoji: string; label: string; stat: BadgeStat; color: string }>
 
 export type BadgeKey = keyof typeof BADGES
 
-export const MVP = { emoji: '👑', label: 'MVP' } as const
+export const MVP = { emoji: '👑', label: 'MVP', color: '#fff200' } as const
+
+/** The number a badge was given for: "31% of the damage". */
+export function badgeLine(
+  badge: BadgeKey,
+  row: {
+    readonly damageShare: number
+    readonly visionScore: number
+    readonly damageTaken: number
+    readonly objectiveTakedowns: number
+    readonly killParticipation: number
+    readonly csPerMinute: number
+  },
+): string {
+  const percent = (value: number): string => `${Math.round(value * 100)}%`
+  switch (badge) {
+    case 'DAMAGE_DEALER':
+      return `${percent(row.damageShare)} of the damage`
+    case 'VISION_KING':
+      return `${row.visionScore} vision score`
+    case 'FRONTLINE':
+      return `${Math.round(row.damageTaken / 1_000)}k damage soaked`
+    case 'OBJECTIVE_HUNTER':
+      return `${row.objectiveTakedowns} objective${row.objectiveTakedowns === 1 ? '' : 's'}`
+    case 'PLAYMAKER':
+      return `${percent(row.killParticipation)} of the kills`
+    case 'FARM_LORD':
+      return `${row.csPerMinute.toFixed(1)} CS a minute`
+  }
+}
 
 export const BADGE_KEYS = Object.keys(BADGES) as readonly BadgeKey[]
 
@@ -37,21 +66,26 @@ export interface SquadMember {
   readonly badgeStats: Record<BadgeStat, number>
 }
 
-/** Badge stat values for one participant, within their own game. */
+/**
+ * Badge stat values for one participant, within their own game. Off the Rift
+ * there is no vision, farm or objective worth a badge, and in Arena's teams of
+ * two or three everyone is in on every kill, so those are zero.
+ */
 export function badgeStatsOf(
   participant: MatchParticipant,
   killParticipation: number,
   csPerMinute: number,
   damageShare: number,
+  rift = true,
 ): Record<BadgeStat, number> {
   return {
     damageShare,
-    visionScore: participant.visionScore,
+    visionScore: rift ? participant.visionScore : 0,
     tankiness: participant.totalDamageTaken + participant.damageSelfMitigated,
     // Herald lives in Riot's `challenges` block, which we avoid relying on.
-    objectives: participant.dragonKills + participant.baronKills + participant.turretTakedowns,
-    killParticipation,
-    csPerMinute,
+    objectives: rift ? participant.dragonKills + participant.baronKills + participant.turretTakedowns : 0,
+    killParticipation: participant.playerSubteamId ? 0 : killParticipation,
+    csPerMinute: rift ? csPerMinute : 0,
   }
 }
 
@@ -87,14 +121,12 @@ export function assignBadges(squad: readonly SquadMember[]): Map<string, BadgeKe
     const lead = best > 0 ? (best - second) / best : 0
 
     for (const member of contenders) {
-      claims.push({
-        puuid: member.puuid,
-        badge,
-        // Rank within the squad, not a ratio to the best value: a stat where
-        // everyone is level makes nobody a leader.
-        standing: percentileOf(member.badgeStats[stat], values),
-        lead,
-      })
+      // Rank within the squad, not a ratio to the best value: a stat where
+      // everyone is level makes nobody a leader.
+      const standing = percentileOf(member.badgeStats[stat], values)
+      // Neither a zero nor the least of anyone's is worth a badge.
+      if (member.badgeStats[stat] <= 0 || standing === 0) continue
+      claims.push({ puuid: member.puuid, badge, standing, lead })
     }
   }
 

@@ -4,14 +4,17 @@ import { donnie } from './donnie.ts'
 import { duo } from './duo.ts'
 import { link } from './link.ts'
 import { live } from './live.ts'
+import { mayhem } from './mayhem.ts'
 import { profile } from './profile.ts'
 import { rate } from './rate.ts'
 import { recap } from './recap.ts'
 import { records } from './records.ts'
+import { road } from './road.ts'
 import { setchannel } from './setchannel.ts'
 import { stack } from './stack.ts'
 import { unlink } from './unlink.ts'
 import { webpage } from './webpage.ts'
+import { wrapped } from './wrapped.ts'
 
 export interface Command {
   readonly data: { toJSON(): RESTPostAPIApplicationCommandsJSONBody; name: string }
@@ -30,8 +33,11 @@ export const commands: readonly Command[] = [
   records,
   profile,
   recap,
+  mayhem,
   card,
+  road,
   donnie,
+  wrapped,
   webpage,
 ]
 

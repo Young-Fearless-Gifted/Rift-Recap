@@ -1,14 +1,14 @@
 # Rift Recap
 
-A Discord bot that watches a friend group's ranked League of Legends games and talks about
-how everyone played, like an esports caster. It finds finished games on its own, scores each
-player, posts a report, and keeps records, milestones and weekly awards.
+A Discord bot that watches a friend group's League of Legends games and talks about how
+everyone played, like an esports caster. It finds finished games on its own, posts a report on
+the ones friends played together, recaps the night, and keeps records, cards and weekly awards.
 
 **[Project page and demo](https://jacens.dev/riftrecap/)** ·
 **[Live site (sample data)](https://rift-recap-gray.vercel.app)** ·
 **[One-minute video](docs/demo/rift-recap-demo-60s.mp4)**
 
-<img src="docs/demo/squad-report.png" alt="A squad report in Discord: the result, the MVP, and each player's champion, stats and badge" width="520">
+<img src="docs/demo/squad-report.png" alt="A report in Discord: the word WIN, five player cards with what each one did best, and a graph of the gold lead" width="520">
 
 It has been running on Railway since December 2026 for a small private group of friends.
 
@@ -23,15 +23,42 @@ flowchart LR
   Limiter --> Poller[Poller]
   Poller --> Scoring[Scoring and badges]
   Scoring --> DB[(Postgres)]
-  Scoring --> Posts[Reports and alerts]
-  Posts --> Discord[Discord]
+  DB --> Posts[Reports, recaps and awards]
   DB --> Commands[Slash commands]
-  Commands --> Discord
   DB --> Web[Next.js site]
+  Web -->|pictures| Posts
+  Web -->|pictures| Commands
+  Posts --> Discord[Discord]
+  Commands --> Discord
 ```
 
 Slash commands read only Postgres, so they never wait on Riot. The exception is `/link`,
 which looks up the player and loads their recent games.
+
+## What it does
+
+It posts these on its own, in the channel `/setchannel` picked:
+
+- **A report** on every game two or more friends played together, in any mode Riot shares.
+- **A moment card** for something special in a game, like a steal, a comeback or a pentakill.
+- **Rank-ups, records and milestones.** A finished milestone unlocks a frame for your card.
+- **A recap of the night**, 90 minutes after the last game, with how each stack did.
+- **Weekly awards** on Sunday evening, and a year in review on New Year's Eve.
+
+| Command | What it shows |
+| --- | --- |
+| `/link`, `/unlink` | Opt in with a Riot ID, or out again |
+| `/rate` | How your last game went |
+| `/profile` | Your card, your collection and your quests |
+| `/card` | Change your card: title, frame, champion, skin and quote |
+| `/road` | How far you are from the next rank |
+| `/duo`, `/stack` | How pairs and fives do together |
+| `/records` | The numbers to beat |
+| `/recap` | The last night again |
+| `/mayhem` | Add ARAM: Mayhem games to tonight's recap, because Riot keeps them hidden |
+| `/wrapped` | Your year, or the whole server's |
+| `/live` | Check for finished games now |
+| `/setchannel`, `/webpage` | For whoever manages the server |
 
 ## The interesting problems
 
@@ -41,7 +68,7 @@ which looks up the player and loads their recent games.
   same slot, and a 429 pauses only the region that sent it.
 - **Deciding who to check next.** A [min-heap](src/poller/minHeap.ts) orders players by when
   they are due. Someone who just finished a game is checked every 2 minutes, everyone else
-  every 20.
+  every 5.
 - **Not losing games during an outage.** Each player carries the point their history has been
   read up to, and it moves only after a poll where nothing failed. The next poll
   [reads the whole gap](src/matches/recovery.ts), and old games are saved without being posted.
@@ -50,9 +77,12 @@ which looks up the player and loads their recent games.
 - **Scoring roles fairly.** Supports always lead on vision and trail on farm. The
   [performance score](src/matches/scoreLeague.ts) compares a player with their whole lobby,
   then adjusts for what is normal in their role.
+- **Finding the story in a game.** Riot's timeline says when everyone died and how much gold they
+  had. [A few rules](src/matches/story.ts) turn that into one line worth saying, such as winning
+  from 15 kills down. A lost game gets the best true thing about it, or nothing.
 
-The rules are kept in pure functions, and the limiter takes a fake clock, so the 350 tests
-run in about a second with no database or network.
+The rules are kept in pure functions, and the limiter takes a fake clock, so more than
+400 tests run in about a second with no database or network.
 
 ---
 
@@ -186,12 +216,11 @@ ends with a link to the matching part of it: `/profile` opens that player's card
 `/records` opens the records. Squad reports, recaps, weekly awards and new-record alerts
 carry a button instead.
 
-A game with something special in it earns a moment card. The bot drops it in the channel and
-the page keeps them all in the binder. `/card` puts an earned title, a champion and a quote
-on a player's own card, and `/profile` shows that card with their collection and quests.
+The page keeps every moment card in the binder, and each player's own card, records, the weekly
+goal and the latest games.
 
-`/profile`, `/rate`, `/duo`, `/stack`, `/records`, `/donnie` and the session recap are pictures
-the site draws. While a server's page is off, or the site does not answer, they are text.
+Reports, recaps, rank-ups, weekly awards and most commands are pictures the site draws. While a
+server's page is off, or the site does not answer, they are text.
 
 The page links back to those reports in Discord and shows the command behind each section.
 
@@ -238,6 +267,9 @@ has what is needed to change that.
 | `npm run commands:register` | Push slash command definitions to Discord |
 | `npm run rescore` | Recompute every performance score after a formula change |
 | `npm run moments:backfill` | Hand out the cards old games earned, posting nothing |
+| `npm run stories:backfill` | Read how stored games went from their timelines, posting nothing |
+| `npm run friends:backfill` | Add old games friends shared in other modes, posting nothing |
+| `npm run preview` | Draw one of everything from sample data into `preview/` |
 | `npm run backup` | Save the whole database to `~/Rift-Recap-Backups`, keeping the newest 30 |
 | `npm run backup:restore -- <file>` | Put a backup into the empty, migrated database in `RESTORE_DATABASE_URL` |
 

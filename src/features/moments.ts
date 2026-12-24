@@ -6,9 +6,12 @@
  */
 import { prisma } from '../db.ts'
 import { Prisma } from '../generated/client.ts'
-import type { MatchSummary } from '../riot/schemas.ts'
+import { climbedFrom } from '../matches/story.ts'
+import { isRiftQueue } from '../matches/squad.ts'
+import { sideOf, type MatchSummary } from '../riot/schemas.ts'
 import { CAREER_RECORDS, RECORD_ORDER, type RecordKey } from './alertRules.ts'
-import { isBetterMoment, momentOf, type MomentHit, type MomentKey } from './momentRules.ts'
+import { framesUnlocked, type FrameKey } from './frameRules.ts'
+import { isBetterMoment, momentOf, type MomentGame, type MomentHit, type MomentKey } from './momentRules.ts'
 
 export interface EarnedMoment extends MomentHit {
   readonly id: string
@@ -39,6 +42,35 @@ export function firstRecordOf(
   return first
 }
 
+/** What one player did in a game, in the terms the cards are decided on. */
+function momentGame(
+  match: MatchSummary,
+  puuid: string,
+  score: number,
+  record: MomentGame['record'],
+): MomentGame | null {
+  const game = match.info.participants.find((participant) => participant.puuid === puuid)
+  if (!game) return null
+  const { challenges } = game
+  return {
+    ...game,
+    score,
+    record,
+    rift: isRiftQueue(match.info.queueId),
+    comeback: climbedFrom(match, sideOf(game)),
+    soloKills: challenges?.soloKills ?? 0,
+    objectivesStolen: game.objectivesStolen ?? 0,
+    closeCalls: challenges?.survivedSingleDigitHpCount ?? 0,
+    alliesSaved: challenges?.saveAllyFromDeath ?? 0,
+    outnumberedKills: challenges?.outnumberedKills ?? 0,
+    enemyJungle: challenges?.enemyJungleMonsterKills ?? 0,
+    dragons: challenges?.dragonTakedowns ?? 0,
+    healing: challenges?.effectiveHealAndShielding ?? 0,
+    mitigated: game.damageSelfMitigated,
+    vision: game.visionScore,
+  }
+}
+
 /** Write the cards this match earned for a server's linked players, and return the new ones. */
 export async function checkMoments(
   guildId: string,
@@ -54,15 +86,8 @@ export async function checkMoments(
 
   const earned: EarnedMoment[] = []
   for (const { puuid, score } of performances) {
-    const game = match.info.participants.find((participant) => participant.puuid === puuid)
-    if (!game) continue
-    const hit = momentOf({
-      ...game,
-      score,
-      soloKills: game.challenges?.soloKills ?? 0,
-      objectivesStolen: game.objectivesStolen ?? 0,
-      record: records.get(puuid) ?? null,
-    })
+    const game = momentGame(match, puuid, score, records.get(puuid) ?? null)
+    const hit = game && momentOf(game)
     if (!hit) continue
 
     const held = await prisma.moment.findUnique({
@@ -106,40 +131,49 @@ export const countUpTo = (guildId: string, puuid: string, kind: MomentKey, numbe
 export interface CardStyle {
   readonly title: MomentKey | null
   readonly champion: string | null
+  /** Riot's number for the skin that champion wears. 0 is the first one. */
+  readonly skin: number
   readonly quote: string | null
+  readonly frame: FrameKey | null
 }
 
-export const PLAIN_CARD: CardStyle = { title: null, champion: null, quote: null }
+export const PLAIN_CARD: CardStyle = { title: null, champion: null, skin: 0, quote: null, frame: null }
 
 /**
  * How each linked player's card looks in a server, keyed by puuid.
  *
- * A title is only shown while the account linked now has earned it, so linking
- * a different one does not carry a borrowed title along.
+ * A title or a frame is only shown while the account linked now has earned it,
+ * so linking a different one does not carry a borrowed one along.
  */
 export async function cardStyles(guildId: string, puuid?: string): Promise<ReadonlyMap<string, CardStyle>> {
   const only = puuid ? { puuid } : {}
-  const [members, earned] = await Promise.all([
+  const [members, earned, milestones] = await Promise.all([
     prisma.guildMember.findMany({
       where: { guildId, ...only },
-      select: { puuid: true, cardTitle: true, cardChampion: true, cardQuote: true },
+      select: { puuid: true, cardTitle: true, cardChampion: true, cardSkin: true, cardQuote: true, cardFrame: true },
     }),
     prisma.moment.findMany({
       where: { guildId, ...only },
       distinct: ['puuid', 'kind'],
       select: { puuid: true, kind: true },
     }),
+    prisma.milestone.findMany({ where: { guildId, ...only }, select: { puuid: true, key: true, detail: true } }),
   ])
   const has = new Set(earned.map((moment) => `${moment.puuid}|${moment.kind}`))
 
   return new Map(
-    members.map((member) => [
-      member.puuid,
-      {
-        title: member.cardTitle && has.has(`${member.puuid}|${member.cardTitle}`) ? member.cardTitle : null,
-        champion: member.cardChampion,
-        quote: member.cardQuote,
-      },
-    ]),
+    members.map((member) => {
+      const frames = framesUnlocked(milestones.filter((milestone) => milestone.puuid === member.puuid))
+      return [
+        member.puuid,
+        {
+          title: member.cardTitle && has.has(`${member.puuid}|${member.cardTitle}`) ? member.cardTitle : null,
+          champion: member.cardChampion,
+          skin: member.cardChampion ? (member.cardSkin ?? 0) : 0,
+          quote: member.cardQuote,
+          frame: member.cardFrame && frames.includes(member.cardFrame) ? member.cardFrame : null,
+        },
+      ]
+    }),
   )
 }

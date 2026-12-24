@@ -1,285 +1,222 @@
 /**
  * Weekly awards. Awards only — there is no worst-of list.
  *
- * Computed over the last 7 days from `performances`, `rank_snapshots` and
- * `squad_games`. An award with no positive candidate is left out of the post
- * entirely rather than handed to whoever did least badly.
+ * Worked out over the last 7 days from what is on record. An award with no
+ * positive candidate is left out entirely rather than handed to whoever did
+ * least badly. Posting them is `weeklyPosts.ts`, because the site draws them
+ * from here and must not load Discord to do it.
  */
 import { prisma } from '../db.ts'
-import { logger } from '../logger.ts'
-import { RANKED_GAME } from '../matches/squad.ts'
-import { longestWinStreak } from './alertRules.ts'
-import { withBoardButton } from '../discord/boardLink.ts'
-import { post } from '../discord/poster.ts'
-import { renderWeeklyAwards } from '../discord/render/index.ts'
+import { championName, kda, list, monthDay, proudRecord } from '../discord/render/tokens.ts'
+import { RANKED_GAME, stackName } from '../matches/squad.ts'
+import { RANKED_QUEUES, longestWinStreak } from './alertRules.ts'
 import {
-  AWARD_EMOJI,
-  AWARD_LABELS,
-  awardsDue,
-  bestEntry,
+  AWARDS_TIME_ZONE,
+  CROWD,
   improvement,
   lpClimb,
+  oneEach,
+  weekStart,
   type Award,
-  type AwardKey,
+  type Claim,
+  type PersonalAward,
+  type WeeklyAwards,
 } from './awardRules.ts'
-import { duoRecordsFrom, favourite, rankDuos, type SquadAppearance } from './duoRules.ts'
-import { RANKED_QUEUES } from './rank.ts'
-import { WEEK_MS, weeklySpotlight } from './season.ts'
-import { gameContribution } from '../discord/render/tokens.ts'
+import { duoRecordsFrom, favourite, inLineupOrder, rankDuos } from './duoRules.ts'
+import { squadAppearances } from './duo.ts'
+import { weeklyGoal } from './goal.ts'
+import { MOMENTS } from './momentRules.ts'
+import { WEEK_MS } from './season.ts'
 
-export { AWARD_LABELS, type Award, type AwardKey }
+/** A pair that played once together has not had a week. */
+const MIN_DUO_GAMES = 2
 
-export { WEEK_MS }
-
-/**
- * Work out this server's awards for the window ending at `now`.
- *
- * Every query is scoped to the server's own linked players, so a stranger in a
- * lobby can never win an award.
- */
-export async function weeklyAwards(guildId: string, now: number = Date.now()): Promise<Award[]> {
+/** Every query is scoped to the server's own linked players, so a stranger in a lobby can never win an award. */
+export async function weeklyAwards(guildId: string, now: number = Date.now()): Promise<WeeklyAwards> {
   const until = new Date(now)
   const since = new Date(now - WEEK_MS)
-  const previousSince = new Date(now - 2 * WEEK_MS)
+  const window = { gte: since, lte: until }
 
-  const members = await prisma.guildMember.findMany({ where: { guildId }, select: { puuid: true } })
+  const members = await prisma.guildMember.findMany({
+    where: { guildId },
+    select: { puuid: true, player: { select: { gameName: true } } },
+  })
   const puuids = members.map((member) => member.puuid)
-  if (puuids.length === 0) return []
-
-  const names = new Map(
-    (
-      await prisma.player.findMany({
-        where: { puuid: { in: puuids } },
-        select: { puuid: true, gameName: true },
-      })
-    ).map((player) => [player.puuid, player.gameName]),
-  )
+  const names = new Map(members.map((member) => [member.puuid, member.player.gameName]))
   const nameOf = (puuid: string): string => names.get(puuid) ?? 'Someone'
 
-  const thisWeek = await prisma.performance.findMany({
-    where: { puuid: { in: puuids }, match: { ...RANKED_GAME, startedAt: { gte: since, lte: until } } },
-    orderBy: { match: { startedAt: 'asc' } },
-    select: { puuid: true, score: true, isMvp: true, win: true, champion: true },
-  })
+  const [thisWeek, lastWeek, ranks, goal, crowd, duo] = await Promise.all([
+    prisma.performance.findMany({
+      where: { puuid: { in: puuids }, match: { ...RANKED_GAME, startedAt: window } },
+      orderBy: [{ match: { startedAt: 'asc' } }, { puuid: 'asc' }],
+    }),
+    prisma.performance.groupBy({
+      by: ['puuid'],
+      where: {
+        puuid: { in: puuids },
+        match: { ...RANKED_GAME, startedAt: { gte: new Date(now - 2 * WEEK_MS), lt: since } },
+      },
+      _avg: { score: true },
+      _count: { _all: true },
+    }),
+    prisma.rankSnapshot.findMany({
+      where: { puuid: { in: puuids }, queue: { in: [...RANKED_QUEUES] }, capturedAt: window },
+      orderBy: { capturedAt: 'asc' },
+    }),
+    // They go out as the week turns, so the goal they close is the one that has just ended.
+    weeklyGoal(guildId, new Date(weekStart(until).getTime() - 1)),
+    crowdFavorite(guildId, window),
+    duoOfTheWeek(guildId, { since, until }, nameOf),
+  ])
 
-  const awards: Award[] = []
+  const weeks = new Map<string, typeof thisWeek>()
+  for (const row of thisWeek) weeks.set(row.puuid, [...(weeks.get(row.puuid) ?? []), row])
 
-  // Per-player tallies for the week.
-  // Champion counts ride along so an award can carry the portrait it was won on.
-  const tallies = new Map<string, {
-    games: number
-    total: number
-    mvps: number
-    results: boolean[]
-    champions: Map<string, number>
-    mvpChampions: Map<string, number>
-  }>()
-  for (const row of thisWeek) {
-    const tally = tallies.get(row.puuid) ?? {
-      games: 0,
-      total: 0,
-      mvps: 0,
-      results: [] as boolean[],
-      champions: new Map<string, number>(),
-      mvpChampions: new Map<string, number>(),
-    }
-    tally.games += 1
-    tally.total += row.score
-    tally.champions.set(row.champion, (tally.champions.get(row.champion) ?? 0) + 1)
-    if (row.isMvp) {
-      tally.mvps += 1
-      tally.mvpChampions.set(row.champion, (tally.mvpChampions.get(row.champion) ?? 0) + 1)
-    }
-    tally.results.push(row.win)
-    tallies.set(row.puuid, tally)
-  }
-  const entries = [...tallies].map(([puuid, tally]) => ({ puuid, ...tally }))
-
-  const portrait = (counts: ReadonlyMap<string, number>): { champion?: string } => {
+  /** One claim each, from everything they did this week. */
+  const each = (claim: (rows: typeof thisWeek, puuid: string) => Omit<Claim, 'puuid'>): Claim[] =>
+    [...weeks].map(([puuid, rows]) => ({ puuid, ...claim(rows, puuid) }))
+  /** The same, from the single game they were best at this in. */
+  const bestGame = (
+    amount: (row: (typeof thisWeek)[number]) => number,
+    say: (row: (typeof thisWeek)[number]) => string,
+  ): Claim[] =>
+    each((rows) => {
+      const best = [...rows].sort((a, b) => amount(b) - amount(a))[0]!
+      return { amount: amount(best), value: `${say(best)} on ${championName(best.champion)}`, champion: best.champion }
+    })
+  const count = (n: number, one: string, many = `${one}s`): string => `${n} ${n === 1 ? one : many}`
+  const faceOf = (rows: readonly { readonly champion: string }[]): { champion?: string } => {
+    const counts = new Map<string, number>()
+    for (const { champion } of rows) counts.set(champion, (counts.get(champion) ?? 0) + 1)
     const champion = favourite(counts)
     return champion ? { champion } : {}
   }
 
-  const mostMvps = bestEntry(entries, (entry) => entry.mvps)
-  if (mostMvps) {
-    awards.push({
-      key: 'MOST_MVPS',
-      subject: nameOf(mostMvps.puuid),
-      value: `${mostMvps.mvps} MVP${mostMvps.mvps === 1 ? '' : 's'}`,
-      ...portrait(mostMvps.mvpChampions),
-    })
-  }
-
-  const bestGame = await weeklySpotlight(guildId, now)
-  if (bestGame) {
-    const contribution = gameContribution(bestGame)
-    awards.unshift({
-      key: 'BEST_SINGLE_GAME',
-      subject: bestGame.gameName,
-      value: `${bestGame.score.toFixed(1)}/10 on ${bestGame.champion}${contribution ? ` · ${contribution}` : ''}`,
-      champion: bestGame.champion,
-    })
-  }
-
-  const bestStreak = bestEntry(entries, (entry) => longestWinStreak(entry.results))
-  if (bestStreak) {
-    awards.push({
-      key: 'LONGEST_WIN_STREAK',
-      subject: nameOf(bestStreak.puuid),
-      value: `${longestWinStreak(bestStreak.results)} in a row`,
-      ...portrait(bestStreak.champions),
-    })
-  }
-
-  // Biggest climb: compare each player's first and last snapshot in the window.
-  const climbs: { puuid: string; climb: number; queue: string }[] = []
-  for (const puuid of puuids) {
-    for (const queue of RANKED_QUEUES) {
-      const window = await prisma.rankSnapshot.findMany({
-        where: { puuid, queue, capturedAt: { gte: since, lte: until } },
-        orderBy: { capturedAt: 'asc' },
-        select: { tier: true, division: true, lp: true },
+  const claims: Record<PersonalAward, Claim[]> = {
+    BEST_SINGLE_GAME: bestGame((row) => row.score, (row) => `${row.score.toFixed(1)} score, ${kda(row.kills, row.deaths, row.assists)}`),
+    MOST_MVPS: each((rows) => {
+      const mvps = rows.filter((row) => row.isMvp)
+      return { amount: mvps.length, value: count(mvps.length, 'MVP'), ...faceOf(mvps) }
+    }),
+    BIGGEST_LP_CLIMB: each((rows, puuid) => {
+      const climbs = RANKED_QUEUES.map((queue) => {
+        const seen = ranks.filter((rank) => rank.puuid === puuid && rank.queue === queue)
+        const [first, last] = [seen[0], seen.at(-1)]
+        return first && last ? (lpClimb({ first: { position: first, lp: first.lp }, last: { position: last, lp: last.lp } }) ?? 0) : 0
       })
-      const first = window[0]
-      const last = window[window.length - 1]
-      if (!first || !last || window.length < 2) continue
-
-      const climb = lpClimb({
-        first: { position: { tier: first.tier, division: first.division }, lp: first.lp },
-        last: { position: { tier: last.tier, division: last.division }, lp: last.lp },
-      })
-      if (climb !== null) climbs.push({ puuid, climb, queue })
-    }
-  }
-  const biggestClimb = bestEntry(climbs, (entry) => entry.climb)
-  if (biggestClimb) {
-    awards.push({
-      key: 'BIGGEST_LP_CLIMB',
-      subject: nameOf(biggestClimb.puuid),
-      value: `+${biggestClimb.climb} LP`,
-    })
-  }
-
-  // Most improved: this week's average against the week before it.
-  const previousWeek = await prisma.performance.findMany({
-    where: {
-      puuid: { in: puuids },
-      match: { ...RANKED_GAME, startedAt: { gte: previousSince, lt: since } },
-    },
-    select: { puuid: true, score: true },
-  })
-  const previousTallies = new Map<string, { games: number; total: number }>()
-  for (const row of previousWeek) {
-    const tally = previousTallies.get(row.puuid) ?? { games: 0, total: 0 }
-    tally.games += 1
-    tally.total += row.score
-    previousTallies.set(row.puuid, tally)
+      return { amount: Math.max(...climbs), value: `+${Math.max(...climbs)} LP`, ...faceOf(rows) }
+    }),
+    LONGEST_WIN_STREAK: each((rows) => {
+      const streak = longestWinStreak(rows.map((row) => row.win))
+      // One win is not a streak.
+      return { amount: streak > 1 ? streak : 0, value: `${streak} wins in a row`, ...faceOf(rows.filter((row) => row.win)) }
+    }),
+    MOST_IMPROVED: each((rows, puuid) => {
+      const before = lastWeek.find((row) => row.puuid === puuid)
+      const better = before
+        ? improvement(
+            { games: before._count._all, avgScore: before._avg.score ?? 0 },
+            { games: rows.length, avgScore: rows.reduce((sum, row) => sum + row.score, 0) / rows.length },
+          ) ?? 0
+        : 0
+      return { amount: better, value: `+${better.toFixed(1)} average score`, ...faceOf(rows) }
+    }),
+    MOST_KILLS: bestGame((row) => row.kills, (row) => count(row.kills, 'kill')),
+    MOST_ASSISTS: bestGame((row) => row.assists, (row) => count(row.assists, 'assist')),
+    BIGGEST_DAMAGE_SHARE: bestGame((row) => row.damageShare, (row) => `${Math.round(row.damageShare * 100)}% of the damage`),
+    HIGHEST_VISION: bestGame((row) => row.visionScore, (row) => `${row.visionScore} vision score`),
+    BEST_FARM: bestGame((row) => row.csPerMinute, (row) => `${row.csPerMinute.toFixed(1)} CS a minute`),
+    MOST_OBJECTIVES: bestGame((row) => row.objectiveTakedowns, (row) => count(row.objectiveTakedowns, 'objective')),
+    MOST_CHAMPIONS: each((rows) => {
+      const played = new Set(rows.map((row) => row.champion)).size
+      return { amount: played > 1 ? played : 0, value: `${played} different champions`, ...faceOf(rows) }
+    }),
+    MOST_GAMES: each((rows) => ({ amount: rows.length, value: count(rows.length, 'ranked game'), ...faceOf(rows) })),
   }
 
-  const improvements = entries.flatMap((entry) => {
-    const previous = previousTallies.get(entry.puuid)
-    if (!previous) return []
-
-    const delta = improvement(
-      { games: previous.games, avgScore: previous.total / previous.games },
-      { games: entry.games, avgScore: entry.total / entry.games },
-    )
-    return delta === null ? [] : [{ puuid: entry.puuid, delta }]
-  })
-  const mostImproved = bestEntry(improvements, (entry) => entry.delta)
-  if (mostImproved) {
-    awards.push({
-      key: 'MOST_IMPROVED',
-      subject: nameOf(mostImproved.puuid),
-      value: `+${mostImproved.delta.toFixed(1)} on last week`,
-    })
+  const won = oneEach(claims)
+  const winners = new Set(won.map((award) => award.puuid))
+  return {
+    since,
+    until,
+    awards: [
+      ...won.map(({ key, puuid, value, champion }): Award => ({
+        key, subject: nameOf(puuid), value, ...(champion ? { champion } : {}),
+      })),
+      ...(crowd ? [crowd] : []),
+      ...(duo ? [duo] : []),
+    ],
+    also: [...weeks.keys()].filter((puuid) => !winners.has(puuid)).map(nameOf).sort((a, b) => a.localeCompare(b)),
+    goal: goal.wins > 0 ? goal : null,
   }
-
-  // Duo of the Week: the best pair record inside the window.
-  const squadGames = await prisma.squadGame.findMany({
-    where: { guildId, match: { ...RANKED_GAME, startedAt: { gte: since, lte: until } } },
-    select: { matchId: true, teamId: true, isFullSquad: true },
-  })
-  if (squadGames.length > 0) {
-    const performances = await prisma.performance.findMany({
-      where: { matchId: { in: squadGames.map((game) => game.matchId) }, puuid: { in: puuids } },
-      select: { matchId: true, puuid: true, teamId: true, win: true, score: true, champion: true },
-    })
-    const squadByMatch = new Map(squadGames.map((game) => [game.matchId, game]))
-
-    const appearances: SquadAppearance[] = performances.flatMap((performance) => {
-      const squadGame = squadByMatch.get(performance.matchId)
-      if (!squadGame || squadGame.teamId !== performance.teamId) return []
-      return [
-        {
-          matchId: performance.matchId,
-          puuid: performance.puuid,
-          win: performance.win,
-          score: performance.score,
-          isFullSquad: squadGame.isFullSquad,
-          champion: performance.champion,
-        },
-      ]
-    })
-
-    // Only a pair with a winning-or-even week can take it — the same cut /duo uses.
-    const duo = rankDuos(duoRecordsFrom(appearances).filter((pair) => pair.wins >= pair.losses))[0]
-    if (duo) {
-      awards.push({
-        key: 'DUO_OF_THE_WEEK',
-        subject: `${nameOf(duo.puuids[0])} + ${nameOf(duo.puuids[1])}`,
-        value: `${duo.wins}W ${duo.losses}L together`,
-      })
-    }
-  }
-
-  logger.debug({ guildId, awards: awards.length }, 'weekly awards computed')
-  return awards
 }
 
-/**
- * Post the weekly awards for every server that is due them.
- *
- * `awardsPostedAt` is written before the post, so a crash between the two costs
- * a week's awards rather than double-posting into a channel other people read.
- * Returns how many servers were posted to.
- */
-export async function postWeeklyAwards(now: number = Date.now()): Promise<number> {
-  const guilds = await prisma.guild.findMany({
-    select: { id: true, reportChannelId: true, awardsPostedAt: true },
-  })
+/** The post with the most reactions: a card, or the report on a game friends played together. */
+async function crowdFavorite(guildId: string, window: { readonly gte: Date; readonly lte: Date }): Promise<Award | null> {
+  const [card, report] = await Promise.all([
+    prisma.moment.findFirst({
+      where: { guildId, createdAt: window, cheers: { gte: CROWD } },
+      orderBy: [{ cheers: 'desc' }, { createdAt: 'asc' }],
+      include: {
+        player: { select: { gameName: true } },
+        match: { select: { performances: { select: { puuid: true, champion: true } } } },
+      },
+    }),
+    prisma.squadGame.findFirst({
+      where: { guildId, cheers: { gte: CROWD }, match: { startedAt: window } },
+      orderBy: [{ cheers: 'desc' }, { match: { startedAt: 'asc' } }],
+      include: {
+        match: {
+          select: {
+            startedAt: true,
+            performances: {
+              where: { player: { memberships: { some: { guildId } } } },
+              select: { puuid: true, role: true, champion: true, teamId: true, isMvp: true, player: { select: { gameName: true } } },
+            },
+          },
+        },
+      },
+    }),
+  ])
 
-  let posted = 0
-
-  for (const guild of guilds) {
-    if (!awardsDue(new Date(now), guild.awardsPostedAt)) continue
-
-    const awards = await weeklyAwards(guild.id, now)
-
-    await prisma.guild.update({
-      where: { id: guild.id },
-      data: { awardsPostedAt: new Date(now) },
-    })
-
-    // A quiet week earns no post at all, rather than an empty awards embed.
-    if (awards.length === 0 || !guild.reportChannelId) continue
-
-    const view = {
-      since: new Date(now - WEEK_MS),
-      until: new Date(now),
-      rows: awards.map((award) => ({
-        emoji: AWARD_EMOJI[award.key],
-        label: AWARD_LABELS[award.key],
-        subject: award.subject,
-        value: award.value,
-        champion: award.champion,
-      })),
+  const reactions = (n: number): string => `${n} reactions`
+  if (card && card.cheers >= (report?.cheers ?? 0)) {
+    const champion = card.match.performances.find((row) => row.puuid === card.puuid)?.champion
+    return {
+      key: 'CROWD_FAVORITE',
+      subject: card.player.gameName,
+      value: `${reactions(card.cheers)} for ${MOMENTS[card.kind].title}`,
+      ...(champion ? { champion } : {}),
     }
-
-    const awardsPost = await withBoardButton(guild.id, 'week', await renderWeeklyAwards(view))
-    if (await post(guild.reportChannelId, awardsPost)) posted += 1
-    logger.info({ guildId: guild.id, awards: awards.length }, 'weekly awards posted')
   }
+  if (!report) return null
+  const squad = inLineupOrder(report.match.performances.filter((row) => row.teamId === report.teamId))
+  const face = squad.find((row) => row.isMvp) ?? squad[0]
+  return {
+    key: 'CROWD_FAVORITE',
+    subject: squad.length > 3 ? `The ${stackName(squad.length).toLowerCase()}` : list(squad.map((row) => row.player.gameName)),
+    value: `${reactions(report.cheers)} for their game on ${monthDay(report.match.startedAt, AWARDS_TIME_ZONE)}`,
+    ...(face ? { champion: face.champion } : {}),
+  }
+}
 
-  return posted
+/** The best pair record inside the window. */
+async function duoOfTheWeek(
+  guildId: string,
+  window: { readonly since: Date; readonly until: Date },
+  nameOf: (puuid: string) => string,
+): Promise<Award | null> {
+  // Only a pair with a winning-or-even week can take it — the same cut /duo uses.
+  const pairs = duoRecordsFrom(await squadAppearances(guildId, window))
+    .filter((pair) => pair.games >= MIN_DUO_GAMES && pair.wins >= pair.losses)
+  const duo = rankDuos(pairs)[0]
+  if (!duo) return null
+  const [champion, partner] = duo.combo.champions
+  return {
+    key: 'DUO_OF_THE_WEEK',
+    subject: `${nameOf(duo.puuids[0])} + ${nameOf(duo.puuids[1])}`,
+    value: `${proudRecord(duo.wins, duo.losses)} together`,
+    champion,
+    partner,
+  }
 }

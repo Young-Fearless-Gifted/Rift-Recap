@@ -21,13 +21,19 @@ export async function patch(): Promise<string> {
 
 export const portraitUrl = championIconUrlAt
 
-export const splashUrl = (champion: string): string =>
-  `https://ddragon.leagueoflegends.com/cdn/img/champion/splash/${championKey(champion)}_0.jpg`
+/** `skin` is Riot's number for it. 0 is the art the champion came with. */
+const art = (kind: 'splash' | 'tiles', champion: string, skin: number): string => {
+  const key = championKey(champion)
+  // The one champion whose art is filed under another spelling than its portrait.
+  const file = key === 'Fiddlesticks' ? 'FiddleSticks' : key
+  return `https://ddragon.leagueoflegends.com/cdn/img/champion/${kind}/${file}_${skin}.jpg`
+}
 
-/** The tall art, as on a loading screen. */
-export const loadingUrl = (champion: string): string =>
-  `https://ddragon.leagueoflegends.com/cdn/img/champion/loading/${championKey(champion)}_0.jpg`
+export const splashUrl = (champion: string, skin = 0): string => art('splash', champion, skin)
 
-/** A square crop of the splash, centred on the champion. */
-export const tileUrl = (champion: string): string =>
-  `https://ddragon.leagueoflegends.com/cdn/img/champion/tiles/${championKey(champion)}_0.jpg`
+/**
+ * The square art, which is what every card shows. Riot frames each one on the
+ * champion's face. The tall loading-screen art has faces anywhere, and cropping
+ * it the same way for everyone cut the top off Mordekaiser's head.
+ */
+export const tileUrl = (champion: string, skin = 0): string => art('tiles', champion, skin)

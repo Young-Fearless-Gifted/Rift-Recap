@@ -10,7 +10,7 @@ import {
   firstToMost,
   firstToStreak,
   formatRecordValue,
-  isPromotion,
+  isNewPeak,
   longestWinStreak,
   milestoneLabel,
   nextMilestoneLabel,
@@ -19,8 +19,15 @@ import {
   multiKillOf,
   rankLabel,
   rankValue,
+  seasonBest,
   type RecordKey,
 } from '../src/features/alertRules.ts'
+
+/** "GOLD IV", and how many ranked games into the season they were. */
+const rank = (label: string, seasonGames: number | null = null) => {
+  const [tier = '', division = ''] = label.split(' ')
+  return { tier, division, seasonGames }
+}
 
 describe('rank comparison', () => {
   it('orders divisions within a tier from IV up to I', () => {
@@ -40,47 +47,17 @@ describe('rank comparison', () => {
 
   it('treats a tier it does not know as unranked rather than guessing', () => {
     expect(rankValue({ tier: 'MYTHIC', division: 'I' })).toBeNull()
-    expect(isPromotion({ tier: 'GOLD', division: 'I' }, { tier: 'MYTHIC', division: 'I' })).toBe(
-      false,
-    )
+    expect(isNewPeak([rank('GOLD I')], rank('MYTHIC I'))).toBe(false)
   })
 
-  it('handles apex tiers, which only ever use division I', () => {
-    expect(
-      isPromotion({ tier: 'DIAMOND', division: 'I' }, { tier: 'MASTER', division: 'I' }),
-    ).toBe(true)
-  })
-
-  it('reports a climb', () => {
-    expect(isPromotion({ tier: 'GOLD', division: 'IV' }, { tier: 'GOLD', division: 'III' })).toBe(
-      true,
-    )
-    expect(isPromotion({ tier: 'GOLD', division: 'I' }, { tier: 'PLATINUM', division: 'IV' })).toBe(
-      true,
-    )
-  })
-
-  it('never reports a demotion as something to post', () => {
-    expect(isPromotion({ tier: 'PLATINUM', division: 'IV' }, { tier: 'GOLD', division: 'I' })).toBe(
-      false,
-    )
-    expect(isPromotion({ tier: 'GOLD', division: 'III' }, { tier: 'GOLD', division: 'IV' })).toBe(
-      false,
-    )
-  })
-
-  it('is not a promotion when nothing moved', () => {
-    expect(isPromotion({ tier: 'GOLD', division: 'II' }, { tier: 'GOLD', division: 'II' })).toBe(
-      false,
-    )
-  })
-
-  it('never congratulates a player on the first snapshot ever taken', () => {
-    expect(isPromotion(null, { tier: 'CHALLENGER', division: 'I' })).toBe(false)
+  it('puts Master one step above Diamond, whatever division Riot sends with it', () => {
+    expect(rankValue(rank('MASTER I'))).toBe(rankValue(rank('DIAMOND I'))! + 1)
+    expect(isNewPeak([rank('DIAMOND I')], rank('MASTER I'))).toBe(true)
   })
 
   it('labels a rank for display', () => {
     expect(rankLabel({ tier: 'PLATINUM', division: 'II' })).toBe('Platinum II')
+    expect(rankLabel({ tier: 'MASTER', division: 'I' })).toBe('Master')
   })
 
   it('covers every tier and division Riot uses', () => {
@@ -89,6 +66,44 @@ describe('rank comparison', () => {
     for (const tier of TIERS) {
       expect(rankValue({ tier, division: 'I' })).not.toBeNull()
     }
+  })
+})
+
+describe('a rank worth a post', () => {
+  const climb = (from: string, to: string) => isNewPeak([rank(from)], rank(to))
+
+  it('is one they had not reached this season', () => {
+    expect(climb('GOLD IV', 'GOLD III')).toBe(true)
+    expect(climb('GOLD I', 'PLATINUM IV')).toBe(true)
+  })
+
+  it('is never a drop, or no change', () => {
+    expect(climb('PLATINUM IV', 'GOLD I')).toBe(false)
+    expect(climb('GOLD II', 'GOLD II')).toBe(false)
+  })
+
+  it('is not the first rank ever seen', () => {
+    expect(isNewPeak([], rank('CHALLENGER I'))).toBe(false)
+  })
+
+  it('is not one they are only climbing back to, which would tell everyone they fell', () => {
+    const history = [rank('SILVER I'), rank('GOLD IV'), rank('SILVER I')]
+    expect(isNewPeak(history, rank('GOLD IV'))).toBe(false)
+    expect(isNewPeak([...history, rank('GOLD IV')], rank('GOLD III'))).toBe(true)
+    // What the post says they came from: their best, not the drop.
+    expect(seasonBest(history)).toEqual(rank('GOLD IV'))
+  })
+
+  it('starts over with a new season, which Riot’s count of games gives away', () => {
+    const [last, first] = [rank('PLATINUM II', 212), rank('GOLD IV', 1)]
+    expect(isNewPeak([last, first], rank('GOLD III', 9))).toBe(true)
+    // The same fall while the count keeps going up is a bad month.
+    expect(isNewPeak([last, rank('GOLD IV', 260)], rank('GOLD III', 270))).toBe(false)
+  })
+
+  it('goes by the size of the fall when there is no count', () => {
+    expect(isNewPeak([rank('PLATINUM II'), rank('SILVER II')], rank('SILVER I'))).toBe(true)
+    expect(isNewPeak([rank('GOLD II'), rank('GOLD IV')], rank('GOLD III'))).toBe(false)
   })
 })
 
@@ -277,9 +292,9 @@ describe('next milestone', () => {
 describe('the next rung on every ladder', () => {
   it('puts the nearest milestone first', () => {
     expect(nextRungs({ games: 54, mvps: 4, championsWonOn: 11 })).toEqual([
-      { label: 'Get 5 MVPs', have: 4, need: 5 },
-      { label: 'Win on 20 champions', have: 11, need: 20 },
-      { label: 'Play 100 ranked games', have: 54, need: 100 },
+      { key: 'MVP_COUNT', label: 'Get 5 MVPs', have: 4, need: 5 },
+      { key: 'CHAMPION_POOL', label: 'Win on 20 champions', have: 11, need: 20 },
+      { key: 'GAMES_PLAYED', label: 'Play 100 ranked games', have: 54, need: 100 },
     ])
   })
 

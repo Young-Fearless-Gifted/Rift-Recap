@@ -1,6 +1,6 @@
 import { prisma } from '../db.ts'
 import { logger } from '../logger.ts'
-import type { MatchSummary } from '../riot/schemas.ts'
+import { sideOf, type MatchSummary } from '../riot/schemas.ts'
 import {
   assignBadges,
   badgeStatsOf,
@@ -9,6 +9,7 @@ import {
   type SquadMember,
 } from './badges.ts'
 import { REMAKE_THRESHOLD_S, creepScore, scoreLobby } from './scoreLeague.ts'
+import { isRiftQueue } from './squad.ts'
 
 /**
  * Score a stored match and write one performances row per linked player.
@@ -44,7 +45,7 @@ export async function recordPerformances(matchId: string, match: MatchSummary): 
     const player = scored.get(participant.puuid)
     if (!player) continue
 
-    const squad = squads.get(participant.teamId) ?? []
+    const squad = squads.get(sideOf(participant)) ?? []
     squad.push({
       puuid: participant.puuid,
       score: player.score,
@@ -53,9 +54,10 @@ export async function recordPerformances(matchId: string, match: MatchSummary): 
         player.stats.killParticipation,
         player.stats.csPerMinute,
         player.stats.damageShare,
+        isRiftQueue(match.info.queueId),
       ),
     })
-    squads.set(participant.teamId, squad)
+    squads.set(sideOf(participant), squad)
   }
 
   const badges = new Map<string, BadgeKey>()
@@ -74,7 +76,7 @@ export async function recordPerformances(matchId: string, match: MatchSummary): 
 
     const isMvp = mvps.has(participant.puuid)
     const row = {
-      teamId: participant.teamId,
+      teamId: sideOf(participant),
       win: participant.win,
       champion: participant.championName,
       role: player.role,
@@ -96,6 +98,7 @@ export async function recordPerformances(matchId: string, match: MatchSummary): 
       csPerMinute: player.stats.csPerMinute,
       goldPerMinute: participant.goldEarned / minutes,
       visionPerMinute: participant.visionScore / minutes,
+      placement: participant.subteamPlacement || null,
 
       score: player.score,
       badge: isMvp ? ('MVP' as const) : (badges.get(participant.puuid) ?? null),

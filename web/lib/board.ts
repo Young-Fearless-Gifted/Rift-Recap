@@ -13,7 +13,7 @@ import {
   formatRecordValue,
   type NextRung,
 } from '../../src/features/alertRules.ts'
-import { nextAwardsAt } from '../../src/features/awardRules.ts'
+import { nextAwardsAt, type WeeklyGoal } from '../../src/features/awardRules.ts'
 import {
   crownedDuo,
   duoRecordsFrom,
@@ -23,8 +23,10 @@ import {
   squadAppearances,
   weeklySquadLeaders,
 } from '../../src/features/duo.ts'
+import type { FrameKey } from '../../src/features/frameRules.ts'
 import { MOMENTS, MOMENT_KEYS, isGold, momentLine } from '../../src/features/momentRules.ts'
-import { PLAIN_CARD, cardStyles, countUpTo } from '../../src/features/moments.ts'
+import { PLAIN_CARD, cardStyles } from '../../src/features/moments.ts'
+import { weeklyGoal } from '../../src/features/goal.ts'
 import { currentRecords } from '../../src/features/records.ts'
 import { cardDetailsOf, seasonStats, weeklySpotlight } from '../../src/features/season.ts'
 import {
@@ -41,6 +43,10 @@ import {
 } from '../../src/discord/render/tokens.ts'
 import { BADGES, type BadgeKey } from '../../src/matches/badges.ts'
 import { isRankedQueue } from '../../src/matches/squad.ts'
+import { sideStory } from '../../src/matches/story.ts'
+import { matchSummary } from '../../src/riot/schemas.ts'
+import { skinsOf } from '../../src/discord/render/skins.ts'
+import { patch } from './ddragon.ts'
 
 export interface MomentCard {
   readonly id: string
@@ -52,10 +58,23 @@ export interface MomentCard {
   readonly line: string
   readonly player: string
   readonly champion: string
+  /** A second card on a champion shows another of its skins, so no two look alike. */
+  readonly skin: number
   readonly detail: string
   readonly playedAt: string
   /** Which one of this kind it is for them: 2 on a second Thief. */
   readonly times: number
+}
+
+/** One card with the game around it, for its picture. */
+export interface MomentDetail extends MomentCard {
+  readonly quote: string | null
+  /** How many of this kind the whole server has. */
+  readonly inServer: number
+  /** Linked friends who were on their team. */
+  readonly friends: readonly string[]
+  /** The best thing to say about that game. */
+  readonly story: string | null
 }
 
 /** Dates are ISO strings; the page shows them on the reader's calendar. */
@@ -65,6 +84,8 @@ export interface Board {
   readonly discordUrl: string | null
   /** When the bot posts the weekly awards. Null when it has nowhere to post them. */
   readonly awardsAt: string | null
+  /** Wins together this week, and how many they are after. */
+  readonly goal: WeeklyGoal
   readonly spotlight: {
     readonly player: string
     readonly champion: string
@@ -101,6 +122,8 @@ export interface Board {
     readonly tag: string
     /** The one they chose for their card, or the one they play most. */
     readonly champion: string | null
+    readonly skin: number
+    readonly frame: FrameKey | null
     readonly title: { readonly label: string; readonly color: string } | null
     readonly quote: string | null
     readonly role: string | null
@@ -160,60 +183,86 @@ export async function guildIdOf(token: string): Promise<string | null> {
 }
 
 /** Moment cards of players still linked in the server, newest first. */
-async function momentCards(where: { readonly guildId: string } | { readonly id: string }): Promise<MomentCard[]> {
-  const rows = await prisma.moment.findMany({
-    where,
-    orderBy: { number: 'asc' },
-    select: {
-      id: true, number: true, kind: true, value: true, record: true, puuid: true, guildId: true,
-      player: { select: { gameName: true, memberships: { select: { guildId: true } } } },
-      match: { select: { queueId: true, startedAt: true, performances: { select: {
-        puuid: true, champion: true, kills: true, deaths: true, assists: true,
-      } } } },
-    },
-  })
+async function momentCards(guildId: string, puuid?: string): Promise<MomentCard[]> {
+  const [rows, records, version] = await Promise.all([
+    prisma.moment.findMany({
+      where: { guildId, player: { memberships: { some: { guildId } } }, ...(puuid ? { puuid } : {}) },
+      orderBy: { number: 'asc' },
+      select: {
+        id: true, number: true, kind: true, value: true, record: true, puuid: true, matchId: true,
+        player: { select: { gameName: true } },
+        match: { select: { queueId: true, startedAt: true, performances: { select: {
+          puuid: true, champion: true, kills: true, deaths: true, assists: true,
+        } } } },
+      },
+    }),
+    prisma.serverRecord.findMany({ where: { guildId }, select: { matchId: true, puuid: true, recordKey: true } }),
+    patch(),
+  ])
+  const standing = new Set(records.map((record) => `${record.matchId}|${record.puuid}|${record.recordKey}`))
 
-  const counts = new Map<string, number>()
-  const cards = rows.flatMap((row): MomentCard[] => {
+  const seen = new Map<string, number>()
+  const nth = (key: string): number => {
+    seen.set(key, (seen.get(key) ?? 0) + 1)
+    return seen.get(key)!
+  }
+  const cards = await Promise.all(rows.map(async (row): Promise<MomentCard | null> => {
     const game = row.match.performances.find((performance) => performance.puuid === row.puuid)
-    const linked = row.player.memberships.some((membership) => membership.guildId === row.guildId)
-    if (!game || !linked) return []
-    const key = `${row.puuid}|${row.kind}`
-    counts.set(key, (counts.get(key) ?? 0) + 1)
-    return [{
+    if (!game) return null
+    const [times, onChampion] = [nth(`${row.puuid}|${row.kind}`), nth(`${row.puuid}|${game.champion}`)]
+    const skins = onChampion > 1 ? await skinsOf(version, game.champion) : []
+    return {
       id: row.id,
       number: row.number,
       title: MOMENTS[row.kind].title,
       color: MOMENTS[row.kind].color,
-      gold: isGold(row.kind),
+      gold: isGold(row.kind, standing.has(`${row.matchId}|${row.puuid}|${row.record}`)),
       line: momentLine(row),
       player: row.player.gameName,
       champion: game.champion,
+      skin: skins[(onChampion - 1) % Math.max(1, skins.length)]?.num ?? 0,
       detail: `${kda(game.kills, game.deaths, game.assists)} · ${queueName(row.match.queueId)}`,
       playedAt: row.match.startedAt.toISOString(),
-      times: counts.get(key) ?? 1,
-    }]
-  })
-  return cards.reverse()
+      times,
+    }
+  }))
+  return cards.filter((card) => card !== null).reverse()
 }
 
 const CARD_ID = /^[\da-f]{8}(-[\da-f]{4}){3}-[\da-f]{12}$/
 
-/** One card for its picture, with its owner's quote. Null once the page is off or they have left. */
-export async function momentById(id: string): Promise<(MomentCard & { readonly quote: string | null }) | null> {
+/** One card for its picture, with the game it came from. Null once the page is off or they have left. */
+export async function momentById(id: string): Promise<MomentDetail | null> {
   if (!CARD_ID.test(id)) return null
   const moment = await prisma.moment.findUnique({
     where: { id },
-    select: { guildId: true, puuid: true, kind: true, number: true, guild: { select: { webToken: true } } },
+    select: { guildId: true, puuid: true, kind: true, matchId: true, guild: { select: { webToken: true } }, match: { select: { raw: true } } },
   })
   if (!moment?.guild.webToken) return null
-  const { guildId, puuid, kind, number } = moment
-  const [[card], styles, times] = await Promise.all([
-    momentCards({ id }),
+  const { guildId, puuid, kind, matchId } = moment
+  const [theirs, styles, inServer, team] = await Promise.all([
+    momentCards(guildId, puuid),
     cardStyles(guildId, puuid),
-    countUpTo(guildId, puuid, kind, number),
+    prisma.moment.count({ where: { guildId, kind } }),
+    prisma.performance.findMany({
+      where: { matchId, player: { memberships: { some: { guildId } } } },
+      select: { puuid: true, teamId: true, player: { select: { gameName: true } } },
+    }),
   ])
-  return card ? { ...card, times, quote: styles.get(puuid)?.quote ?? null } : null
+  const card = theirs.find((theirCard) => theirCard.id === id)
+  const me = team.find((row) => row.puuid === puuid)
+  if (!card || !me) return null
+
+  const friends = team.filter((row) => row.teamId === me.teamId && row.puuid !== puuid).map((row) => row.player.gameName)
+  const parsed = matchSummary.safeParse(moment.match.raw)
+  const who = friends.length > 0 ? 'They' : `${card.player}’s team`
+  return {
+    ...card,
+    quote: styles.get(puuid)?.quote ?? null,
+    inServer,
+    friends,
+    story: parsed.success ? (sideStory(parsed.data, me.teamId, who)?.line ?? null) : null,
+  }
 }
 
 export async function boardFor(guild: {
@@ -222,7 +271,7 @@ export async function boardFor(guild: {
   readonly reportChannelId: string | null
 }): Promise<Board> {
   const guildId = guild.id
-  const [members, leaders, spotlight, held, season, details, appearances, styles, earned] = await Promise.all([
+  const [members, leaders, spotlight, held, season, details, appearances, styles, earned, goal] = await Promise.all([
     prisma.guildMember.findMany({
       where: { guildId },
       select: { player: { select: { puuid: true, gameName: true, tagLine: true } } },
@@ -234,7 +283,8 @@ export async function boardFor(guild: {
     cardDetailsOf(guildId),
     squadAppearances(guildId, undefined, 'all'),
     cardStyles(guildId),
-    momentCards({ guildId }),
+    momentCards(guildId),
+    weeklyGoal(guildId),
   ])
   const playerOf = new Map(members.map(({ player }) => [player.puuid, player]))
   const nameOf = (puuid: string): string => playerOf.get(puuid)?.gameName ?? 'Unknown'
@@ -252,6 +302,7 @@ export async function boardFor(guild: {
     name: guild.name ?? 'Your server',
     discordUrl: guild.reportChannelId && discordUrl(guildId, guild.reportChannelId),
     awardsAt: guild.reportChannelId && nextAwardsAt(new Date()).toISOString(),
+    goal,
     spotlight: spotlight && {
       player: spotlight.gameName,
       champion: spotlight.champion,
@@ -298,6 +349,8 @@ export async function boardFor(guild: {
           name: row.gameName,
           tag,
           champion: style.champion ?? row.topChampion,
+          skin: style.skin,
+          frame: style.frame,
           title: style.title && { label: MOMENTS[style.title].title, color: MOMENTS[style.title].color },
           quote: style.quote,
           role: roleLabel(row.mainRole),

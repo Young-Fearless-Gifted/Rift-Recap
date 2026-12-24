@@ -50,7 +50,7 @@ describe('card details', () => {
 
   it('counts only champions they won on toward the champion milestone', () => {
     const { next } = cardDetails([played('Sona', true, 6), played('Ahri', false, 6), played('Lux', true, 6)])
-    expect(next).toContainEqual({ label: 'Win on 3 champions', have: 2, need: 3 })
+    expect(next).toContainEqual({ key: 'CHAMPION_POOL', label: 'Win on 3 champions', have: 2, need: 3 })
   })
 
   it('has no best game when nothing was scored', () => {

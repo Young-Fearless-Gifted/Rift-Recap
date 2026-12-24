@@ -7,25 +7,26 @@
  * throws does not merely look bad, it loses the post for good. Every path ends
  * at an embed, which needs no network and no portrait.
  */
+import type { ContainerBuilder } from 'discord.js'
 import { env } from '../../env.ts'
 import { stackPagerRow } from './stackPager.ts'
 import { logger } from '../../logger.ts'
 import type { Post } from '../poster.ts'
 import {
   momentAlert,
-  donnieEmbed,
   duoBoardEmbed,
   duoDetailEmbed,
   highlightAlert,
   profileEmbed,
   rateEmbed,
   recordsEmbed,
+  roadEmbed,
   sessionRecap,
   squadReport,
   stackEmbed,
   weeklyAwardsEmbed,
+  wrappedEmbed,
   type CardEditorView,
-  type DonnieView,
   type MomentView,
   type DuoBoardView,
   type DuoDetailView,
@@ -33,23 +34,26 @@ import {
   type ProfileView,
   type RateView,
   type RecordsView,
+  type RoadView,
   type SessionRecapView,
   type SquadReportView,
   type StackView,
   type WeeklyAwardsView,
+  type WrappedView,
 } from '../embeds.ts'
 import {
-  donnieContainer,
   duoBoardContainer,
   duoDetailContainer,
   highlightContainer,
   profileContainer,
   rateContainer,
   recordsContainer,
+  roadContainer,
   sessionRecapContainer,
   squadReportContainer,
   stackContainer,
   weeklyAwardsContainer,
+  wrappedContainer,
   opggRow,
 } from './container.ts'
 import { cardEditorContainer, momentContainer } from './cardEditor.ts'
@@ -96,7 +100,7 @@ export async function renderSessionRecap(view: SessionRecapView): Promise<Post> 
 }
 
 export async function renderWeeklyAwards(view: WeeklyAwardsView): Promise<Post> {
-  const champion = view.rows.find((row) => row.champion)?.champion
+  const champion = view.awards.find((award) => award.champion)?.champion
   const thumbnailUrl = champion ? await championIconUrl(champion).catch(() => undefined) : undefined
   const fallback = (): Post => embedPost(weeklyAwardsEmbed(view, thumbnailUrl))
   if (env.REPORT_STYLE === 'embed') return fallback()
@@ -106,6 +110,13 @@ export async function renderWeeklyAwards(view: WeeklyAwardsView): Promise<Post> 
     async () => ({ kind: 'container', container: await weeklyAwardsContainer(view) }),
     fallback,
   )
+}
+
+export async function renderWrapped(view: WrappedView): Promise<Post> {
+  const fallback = (): Post => embedPost(wrappedEmbed(view))
+  if (env.REPORT_STYLE === 'embed') return fallback()
+
+  return orEmbed('wrapped', async () => ({ kind: 'container', container: wrappedContainer(view) }), fallback)
 }
 
 /* --------------------------------------------------- slash-command replies */
@@ -132,15 +143,16 @@ export async function drawPicture({ url, shows }: Picture): Promise<Buffer | nul
   return shows ? memory.get(`${url} ${shows}`, () => fetchPicture(url)) : fetchPicture(url)
 }
 
+const ATTACHMENT = 'attachment://card.png'
+const attached = (container: ContainerBuilder, picture: Buffer): Extract<Post, { kind: 'container' }> => ({
+  kind: 'container', container, files: [{ name: 'card.png', attachment: picture }],
+})
+
 /** The picture when the site can draw it, the words when it cannot. */
 export async function withPicture(picture: Picture | null, words: () => Promise<Post>): Promise<Post> {
   const drawn = picture && (await drawPicture(picture))
   if (!picture || !drawn) return words()
-  return {
-    kind: 'container',
-    container: pictureContainer('attachment://card.png', picture),
-    files: [{ name: 'card.png', attachment: drawn }],
-  }
+  return { ...attached(pictureContainer(ATTACHMENT, picture), drawn), words }
 }
 
 export async function renderProfile(view: ProfileView): Promise<Post> {
@@ -150,11 +162,11 @@ export async function renderProfile(view: ProfileView): Promise<Post> {
   return orEmbed('profile', async () => ({ kind: 'container', container: profileContainer(view) }), fallback)
 }
 
-export async function renderDonnie(view: DonnieView): Promise<Post> {
-  const fallback = (): Post => withOpgg(donnieEmbed(view), view.opggUrl)
+export async function renderRoad(view: RoadView): Promise<Post> {
+  const fallback = (): Post => withOpgg(roadEmbed(view), view.opggUrl)
   if (env.REPORT_STYLE === 'embed') return fallback()
 
-  return orEmbed('donnie', async () => ({ kind: 'container', container: await donnieContainer(view) }), fallback)
+  return orEmbed('road', async () => ({ kind: 'container', container: await roadContainer(view) }), fallback)
 }
 
 export async function renderDuoDetail(view: DuoDetailView): Promise<Post> {
@@ -223,14 +235,16 @@ export const renderCardEditor = async (view: CardEditorView): Promise<Post> => (
   container: cardEditorContainer(view),
 })
 
-/** A card landing in the channel: the picture when the site can draw it, the words when it cannot. */
+/**
+ * A card landing in the channel: the picture when the site can draw it, the
+ * words when it cannot. The picture goes as a file, so it stays in the channel
+ * whatever becomes of the page.
+ */
 export async function renderMoment(view: MomentView): Promise<Post> {
-  const { pictureUrl } = view
-  const inWords = (): Promise<Post> => renderHighlight(momentAlert(view))
-  if (!pictureUrl || env.REPORT_STYLE === 'embed') return inWords()
-  // Asked for before Discord does, so a card never posts with a hole where it should be.
-  if (!(await fetchPicture(pictureUrl))) return inWords()
-  return { kind: 'container', container: momentContainer(view, pictureUrl) }
+  const words = (): Promise<Post> => renderHighlight(momentAlert(view))
+  if (!view.pictureUrl || env.REPORT_STYLE === 'embed') return words()
+  const drawn = await fetchPicture(view.pictureUrl)
+  return drawn ? { ...attached(momentContainer(view, ATTACHMENT), drawn), words } : words()
 }
 
 /** Drawing one takes the site a few seconds, and longer when it has been asleep. */

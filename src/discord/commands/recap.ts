@@ -1,5 +1,5 @@
 import { MessageFlags, SlashCommandBuilder } from 'discord.js'
-import { buildSessionRecapView, latestRecappedSession } from '../../sessions/recap.ts'
+import { latestRecap } from '../../sessions/recap.ts'
 import { pageOf, withBoardLink } from '../boardLink.ts'
 import { replyOptions } from '../poster.ts'
 import { renderSessionRecap, withPicture } from '../render/index.ts'
@@ -10,7 +10,7 @@ import type { Command } from './index.ts'
 export const recap: Command = {
   data: new SlashCommandBuilder()
     .setName('recap')
-    .setDescription('Re-post the most recent session recap'),
+    .setDescription('How the last night of games went'),
 
   async execute(interaction) {
     const guildId = interaction.guildId
@@ -24,20 +24,15 @@ export const recap: Command = {
 
     await interaction.deferReply()
 
-    const sessionId = await latestRecappedSession(guildId)
-    if (!sessionId) {
+    const night = await latestRecap(guildId)
+    if (!night) {
       await interaction.editReply(
-        'No session has been recapped yet. One posts automatically once a squad session goes quiet.',
+        'No recap yet. One posts by itself 90 minutes after a night with two or more games.',
       )
       return
     }
 
-    const view = await buildSessionRecapView(sessionId)
-    if (!view) {
-      await interaction.editReply('That session has no scored games to recap.')
-      return
-    }
-
+    const { sessionId, view } = night
     const picture = recapPicture(await pageOf(guildId), sessionId, view)
     const reply = await withPicture(picture, () => renderSessionRecap(view))
     await interaction.editReply(replyOptions(await withBoardLink(guildId, 'games', reply)))

@@ -1,20 +1,24 @@
 import { EmbedBuilder, escapeMarkdown } from 'discord.js'
 import { BADGES, MVP, type BadgeKey } from '../matches/badges.ts'
-import { RANKED_QUEUE_IDS } from '../matches/squad.ts'
 import type { ScoreBreakdown } from '../matches/scoreLeague.ts'
+import { AWARD_EMOJI, AWARD_LABELS, type Award, type WeeklyAwards, type WeeklyGoal } from '../features/awardRules.ts'
 import { lineupHeading } from '../features/duoRules.ts'
-import type { DonnieCard } from '../features/donnie.ts'
-import {
-  DONNIE_QUOTES,
-  donnieStage,
-  donnieStats,
-  recentForm,
-  type RoadToGold,
-  type SoloForm,
-  type SoloGame,
-} from '../features/goldRules.ts'
+import type { FrameKey } from '../features/frameRules.ts'
 import { MOMENTS, type MomentKey } from '../features/momentRules.ts'
 import type { PlayerCard } from '../features/playerCard.ts'
+import type { RoadCard } from '../features/road.ts'
+import {
+  recentForm,
+  roadStage,
+  roadStats,
+  tierName,
+  type Road,
+  type SoloForm,
+  type SoloGame,
+  type Voice,
+} from '../features/roadRules.ts'
+import type { Wrapped } from '../features/wrapped.ts'
+import type { Skin } from './render/skins.ts'
 import {
   COLORS,
   championName,
@@ -22,9 +26,13 @@ import {
   discordTime,
   duration,
   kda,
-  kdaRatio,
+  list,
+  ordinal,
   padLeft,
   padRight,
+  pct,
+  proudRecord,
+  proudScore,
   queueName,
   resultColor,
   roleLabel,
@@ -55,8 +63,6 @@ export interface RateView {
   readonly opggUrl?: string
 }
 
-const pct = (value: number): string => `${Math.round(value * 100)}%`
-
 export function rateStats(view: RateView): readonly [string, string] {
   const participation = `**${pct(view.killParticipation)}** kill participation`
   const damage = `**${pct(view.damageShare)}** of team damage`
@@ -73,7 +79,7 @@ function comparisonLine(
   game: { readonly champion: string; readonly role: string | null } | undefined,
 ): string {
   const role = game ? roleLabel(game.role)?.toLowerCase() : undefined
-  const subject = game ? [game.champion === 'MonkeyKing' ? 'Wukong' : game.champion, role].filter(Boolean).join(' ') : ''
+  const subject = game ? [championName(game.champion), role].filter(Boolean).join(' ') : ''
   return `Compared with ${games} earlier ${subject ? `${subject} ` : ''}games in this queue.`
 }
 
@@ -103,6 +109,13 @@ export function rateScoringLines(
   ].filter(Boolean)
 }
 
+/** The score when it is one to be proud of, and what they got for the game. */
+export function rateScoreLine(value: number, award: string | null): string[] {
+  const shown = proudScore(value)
+  const line = [shown && `**${shown}/10** performance score`, award].filter(Boolean).join(' · ')
+  return line ? [line] : []
+}
+
 /** A performance score for one game. */
 export function rateEmbed(view: RateView): EmbedBuilder {
   const award =
@@ -117,8 +130,8 @@ export function rateEmbed(view: RateView): EmbedBuilder {
     .setTitle(`🎮 Last Game — ${view.gameName}#${view.tagLine}`)
     .setDescription([
       `${queueName(view.queueId)} · ${view.win ? 'WIN' : 'LOSS'} · ${discordTime(view.startedAt, 'R')}`,
-      `**${view.champion}**${role ? ` · ${role}` : ''} · ${kda(view.kills, view.deaths, view.assists)}`,
-      `**${fmtScore(view.score)}/10** performance score${award ? ` · ${award}` : ''}`,
+      `**${championName(view.champion)}**${role ? ` · ${role}` : ''} · ${kda(view.kills, view.deaths, view.assists)}`,
+      ...rateScoreLine(view.score, award),
       ...rateStats(view),
       ...(view.build ? [view.build] : []),
       ...rateScoringLines(view.scoring, view),
@@ -126,7 +139,8 @@ export function rateEmbed(view: RateView): EmbedBuilder {
     .setColor(resultColor(view.win))
 }
 
-export interface SquadMemberView {
+/** One friend in a report. */
+export interface ReportMember {
   readonly gameName: string
   readonly tagLine: string
   readonly champion: string
@@ -134,21 +148,35 @@ export interface SquadMemberView {
   readonly kills: number
   readonly deaths: number
   readonly assists: number
-  readonly score: number
-  readonly badge: BadgeKey | 'MVP' | null
   readonly isMvp: boolean
-  /** Optional, because the scoring tests build members without them. */
-  readonly csPerMinute?: number
-  readonly visionScore?: number
-  /** Pre-rendered award text, so a renderer needs no badge table. */
-  readonly badgeLabel?: string | null
+  /** What this game is remembered for: MVP, the card they earned, or their badge. */
+  readonly honor: { readonly label: string; readonly color: string } | null
+  /** The best thing they did in it: "2 objectives stolen". */
+  readonly line: string | null
+  /** The frame they put on their card. */
+  readonly frame: FrameKey | null
+  /* For the fold-out with the full stats. */
+  readonly damageShare: number
+  readonly killParticipation: number
+  readonly csPerMinute: number
+  readonly visionScore: number
 }
 
+/**
+ * A report on one game friends played together.
+ *
+ * There is no score in it and no order of merit. The MVP is named and everyone
+ * gets the best thing they did. It used to list all five by score, which put a
+ * 3.9 next to the player who had stolen two dragons.
+ */
 export interface SquadReportView {
   readonly queueId: number
   readonly win: boolean
   readonly durationS: number
-  readonly isFullSquad: boolean
+  /** How many friends were in it. */
+  readonly size: number
+  /** Where they finished in Arena. Null in every other mode. */
+  readonly placement: number | null
   readonly teamKills: number
   readonly teamDeaths: number
   readonly teamAssists: number
@@ -156,99 +184,78 @@ export interface SquadReportView {
   readonly barons: number
   readonly towers: number
   readonly heralds: number
-  readonly members: readonly SquadMemberView[]
-  /** A short recap of the MVP’s game. */
-  readonly mvpLine: string | null
-  /**
-   * Overrides the heading. Set by the caller so every renderer agrees, rather
-   * than each one re-deriving THE FIVE / FIVE-STACK / SQUAD from the queue.
-   */
-  readonly heading?: string
-  /** Champion portrait for the MVP. Resolved by the caller: embeds are sync. */
-  readonly thumbnailUrl?: string | null
+  /** Top to Support. */
+  readonly members: readonly ReportMember[]
+  /** "FIVE-STACK", "TRIO". */
+  readonly heading: string
+  /** The one line worth saying about the game. */
+  readonly line: string | null
+  /** Their gold lead each minute, in a win with a timeline. */
+  readonly lead: readonly number[] | null
+  /** A card they all earned together. */
+  readonly teamCard: { readonly title: string; readonly names: readonly string[] } | null
+  readonly goal: WeeklyGoal | null
 }
 
-/** THE FIVE, FIVE-STACK or SQUAD — the one place that decision is made. */
-export function squadHeading(isFullSquad: boolean, queueId: number): string {
-  if (!isFullSquad) return '⚔️ SQUAD'
-  // Ranked 5s is premade-only, so a five-stack there is the queue's entry
-  // requirement rather than something the squad pulled off.
-  return queueId === RANKED_QUEUE_IDS.RANKED_5S ? '⚔️ THE FIVE' : '⚔️ FIVE-STACK'
+/** "WIN", "LOSS", or where they came in Arena. */
+export const resultLabel = ({ win, placement }: Pick<SquadReportView, 'win' | 'placement'>): string =>
+  placement ? `${ordinal(placement).toUpperCase()} PLACE` : win ? 'WIN' : 'LOSS'
+
+const goalLine = ({ wins, target }: WeeklyGoal): string =>
+  wins >= target ? `Weekly goal done: ${target} wins together` : `Weekly goal: ${wins} of ${target} wins together`
+
+/** What goes under a report, whether it is a picture or words. */
+export function reportNotes(view: Pick<SquadReportView, 'teamCard' | 'goal'>): string[] {
+  return [
+    ...(view.teamCard ? [`**${view.teamCard.title}** for ${list(view.teamCard.names)}`] : []),
+    ...(view.goal ? [`-# ${goalLine(view.goal)}`] : []),
+  ]
 }
 
-const award = (member: SquadMemberView): string => {
-  if (member.isMvp || member.badge === 'MVP') return `${MVP.emoji} ${MVP.label}`
-  if (member.badge) return `${BADGES[member.badge].emoji} ${BADGES[member.badge].label}`
-  return ''
-}
+/** "**mimumashin** — Fiora · Top" and what they did. */
+export const memberLines = (member: ReportMember): string[] => [
+  `**${member.gameName}** — ${championName(member.champion)}${roleLabel(member.role) ? ` · ${roleLabel(member.role)}` : ''}`,
+  `${kda(member.kills, member.deaths, member.assists)}${member.line ? `  ·  ${member.line}` : ''}`,
+  ...(member.honor ? [`-# ${member.honor.label}`] : []),
+]
 
 /**
- * The squad report, as an embed.
- *
- * Laid out result-first, the way a stats site reads: the author line carries
- * the outcome, the title names what kind of game it was, and the scoreboard is
- * a fenced block so its columns actually line up — Discord renders embed text
- * in a proportional font, and a column of numbers in it never aligns.
- *
- * Your team only. Opposing players are never named or shown, and every award
- * on it is a positive one.
+ * Everyone's numbers, for the fold-out. Only a code block lines columns up in
+ * Discord, and this one is narrow enough not to wrap on a phone.
  */
-export function squadReport(view: SquadReportView): EmbedBuilder {
-  const heading = view.heading ?? squadHeading(view.isFullSquad, view.queueId)
-
-  const objectives = objectivesLine(view) ?? ''
-
-  // Highest score first; the squad's own order, never a ranking of players.
-  const roster = [...view.members].sort((a, b) => b.score - a.score)
-
-  const table = codeBlock([
-    padRight('PLAYER', 14) + padRight('CHAMPION', 13) + padRight('K/D/A', 8) + padLeft('SCORE', 5),
-    ...roster.map(
-      (member) =>
-        padRight(member.gameName, 14) +
-        padRight(member.champion, 13) +
-        padRight(kda(member.kills, member.deaths, member.assists), 8) +
-        padLeft(fmtScore(member.score), 5),
+export function statsTable(members: readonly ReportMember[]): string {
+  const row = (...cells: readonly [string, string, string, string, string, string]): string =>
+    cells.map((cell, n) => (n === 0 ? padRight(cell, 11) : padLeft(cell, [0, 9, 5, 5, 5, 4][n]!))).join('')
+  return codeBlock([
+    row('', 'KDA', 'DMG', 'KP', 'CS/m', 'VIS'),
+    ...members.map((member) =>
+      row(
+        member.gameName, kda(member.kills, member.deaths, member.assists), pct(member.damageShare),
+        pct(member.killParticipation), member.csPerMinute.toFixed(1), String(member.visionScore),
+      ),
     ),
   ])
+}
 
-  const awards = roster
-    .map((member) => {
-      const label = award(member)
-      return label === '' ? null : `${label} — ${member.gameName}`
-    })
-    .filter((line) => line !== null)
-
+/** The report as an embed, for when nothing richer can be drawn. */
+export function squadReport(view: SquadReportView): EmbedBuilder {
+  const objectives = objectivesLine(view)
   const embed = new EmbedBuilder()
-    .setAuthor({
-      name: `${queueName(view.queueId)} · ${view.win ? 'WIN' : 'LOSS'} · ${duration(view.durationS)}`,
-    })
-    .setTitle(heading)
+    .setAuthor({ name: `${queueName(view.queueId)} · ${resultLabel(view)} · ${duration(view.durationS)}` })
+    .setTitle(`⚔️ ${view.heading}`)
     .setColor(resultColor(view.win))
     .addFields(
-      {
-        name: 'Team',
-        value: kda(view.teamKills, view.teamDeaths, view.teamAssists),
-        inline: true,
-      },
-      {
-        name: 'Team KDA',
-        value: kdaRatio(view.teamKills, view.teamDeaths, view.teamAssists),
-        inline: true,
-      },
-      { name: 'Objectives', value: objectives === '' ? '—' : objectives, inline: true },
-      { name: 'Scoreboard', value: table, inline: false },
+      { name: 'Team', value: kda(view.teamKills, view.teamDeaths, view.teamAssists), inline: true },
+      ...(objectives ? [{ name: 'Objectives', value: objectives, inline: true }] : []),
+      ...view.members.map((member) => {
+        const [name = '', ...lines] = memberLines(member)
+        return { name: name.replaceAll('**', ''), value: lines.join('\n'), inline: false }
+      }),
     )
 
-  if (view.mvpLine) embed.setDescription(`*${view.mvpLine}*`)
-  if (view.thumbnailUrl) embed.setThumbnail(view.thumbnailUrl)
-  if (awards.length > 0) {
-    embed.addFields({ name: 'Awards', value: awards.join('\n'), inline: false })
-  }
-
-  return embed.setFooter({
-    text: 'Performance scores for this game',
-  })
+  const notes = reportNotes(view)
+  if (notes.length > 0) embed.addFields({ name: 'Also', value: notes.join('\n'), inline: false })
+  return view.line ? embed.setDescription(`*${view.line}*`) : embed
 }
 
 export interface DuoPairView {
@@ -346,8 +353,7 @@ export interface LineupPortrait {
 }
 
 export function lineupPlayerLine(player: LineupPortrait): string {
-  const champion = player.champion === 'MonkeyKing' ? 'Wukong' : player.champion
-  return `${roleLabel(player.role) ?? 'Role unavailable'} · ${player.gameName} on ${champion}${player.kda ? ` · ${player.kda}` : ''}${player.isMvp ? ' (MVP)' : ''}`
+  return `${roleLabel(player.role) ?? 'Role unavailable'} · ${player.gameName} on ${championName(player.champion)}${player.kda ? ` · ${player.kda}` : ''}${player.isMvp ? ' (MVP)' : ''}`
 }
 
 export interface StackObjectives {
@@ -591,9 +597,14 @@ export interface CardEditorView {
   readonly tagLine: string
   readonly title: MomentKey | null
   readonly champion: string | null
+  readonly skin: number
   readonly quote: string | null
+  readonly frame: FrameKey | null
   readonly titles: readonly MomentKey[]
   readonly champions: readonly string[]
+  /** What the chosen champion can wear. Empty until one is chosen. */
+  readonly skins: readonly Skin[]
+  readonly frames: readonly FrameKey[]
 }
 
 /** A moment card on its way to the channel. */
@@ -614,10 +625,6 @@ export interface MomentView {
   readonly pictureUrl: string | null
 }
 
-const ORDINALS = new Intl.PluralRules('en', { type: 'ordinal' })
-const ORDINAL_ENDINGS: Partial<Record<Intl.LDMLPluralRule, string>> = { one: 'st', two: 'nd', few: 'rd' }
-const ordinal = (n: number): string => `${n}${ORDINAL_ENDINGS[ORDINALS.select(n)] ?? 'th'}`
-
 /** The card in words, for the picture's description and for when there is no picture. */
 export function momentAlert(view: MomentView): HighlightView {
   const { title, color } = MOMENTS[view.kind]
@@ -633,59 +640,64 @@ export function momentAlert(view: MomentView): HighlightView {
   }
 }
 
-export interface DonnieView extends Omit<DonnieCard, 'games'> {
+export interface RoadView extends Omit<RoadCard, 'games'> {
   /** Newest first, each with the champion's name and its small icon when there is one. */
   readonly games: readonly (SoloGame & { readonly championTag: string })[]
   readonly opggUrl?: string
 }
 
-export const DONNIE_TITLE = 'DONNIE’S ROAD TO GOLD'
+export const roadTitle = ({ owner, goal }: Pick<RoadView, 'owner' | 'goal'>): string =>
+  `${owner}’s road to ${tierName(goal)}`
 
 const BAR_STEPS = 12
 
 /** The big number, and the rank behind it. */
-export function donnieRoadLines(road: RoadToGold | null): string[] {
-  if (!road) return ['No Solo/Duo rank yet. It shows up here after his next ranked game.']
+export function roadLines({ owner, goal, road, voice }: Pick<RoadView, 'owner' | 'goal' | 'road' | 'voice'>): string[] {
+  if (!road) return ['No Solo/Duo rank yet. It shows up here after the next ranked game.']
   return [
-    `**${donnieStage(road.toGo)}**`,
-    road.toGo === 0 ? '# DONNIE IS GOLD' : `# ${road.toGo} LP TO GOLD`,
+    `**${roadStage(road.toGo, voice)}**`,
+    road.toGo === 0 ? `# ${owner.toUpperCase()} IS ${goal}` : `# ${road.toGo} LP TO ${goal}`,
     `**${road.rank}** · ${road.lp} LP`,
   ]
 }
 
-/** Silver on the left, Gold on the right, and how much of it is behind him. */
-export function donnieBarLines(road: RoadToGold | null): string[] {
+/** Where they started on the left, the goal on the right, and how much of it is behind them. */
+export function roadBarLines(road: Road | null): string[] {
   if (!road) return []
-  // Rounded down, so the bar is only ever full when he is there.
+  // Rounded down, so the bar is only ever full once they are there.
   const filled = Math.floor(road.progress * BAR_STEPS)
+  const start = road.steps[0]?.label.split(' ')[0] ?? ''
   return [
-    `Silver ${'▰'.repeat(filled)}${'▱'.repeat(BAR_STEPS - filled)} Gold`,
-    ...(road.climbed
-      ? [`**+${road.climbed.lp} LP** since ${discordTime(road.climbed.since, 'd')}`]
-      : []),
+    `${start} ${'▰'.repeat(filled)}${'▱'.repeat(BAR_STEPS - filled)} ${tierName(road.goal)}`,
+    ...(road.reachedAt
+      ? [`Reached ${discordTime(road.reachedAt, 'd')}`]
+      : road.climbed
+        ? [`**+${road.climbed.lp} LP** since ${discordTime(road.climbed.since, 'd')}`]
+        : []),
   ]
 }
 
-export function donnieStatLines(form: SoloForm): string[] {
-  const stats = donnieStats(form).map(({ value, label }) => `**${value}** ${label}`)
+export function roadStatLines(form: SoloForm): string[] {
+  const stats = roadStats(form).map(({ value, label }) => `**${value}** ${label}`)
   return stats.length > 0 ? [stats.join(' · ')] : []
 }
 
-export function donnieBestLines(best: SoloGame | null): string[] {
+export function roadBestLines(best: SoloGame | null, voice: Voice | null): string[] {
   if (!best) return []
+  const shown = proudScore(best.score)
   return [
-    `### “${DONNIE_QUOTES.best}”`,
-    `Best game: ${championName(best.champion)} · **${kda(best.kills, best.deaths, best.assists)}** · ` +
-      `**${fmtScore(best.score)}/10** performance score`,
+    ...(voice ? [`### “${voice.best}”`] : []),
+    `Best game: ${championName(best.champion)} · **${kda(best.kills, best.deaths, best.assists)}**` +
+      (shown ? ` · **${shown}/10** performance score` : ''),
   ]
 }
 
-export function donnieGameLines({ games, form }: Pick<DonnieView, 'games' | 'form'>): string[] {
+export function roadGameLines({ games, form, voice }: Pick<RoadView, 'games' | 'form' | 'voice'>): string[] {
   if (games.length === 0) return ['No Solo/Duo games yet.']
 
   const recent = recentForm(games, form.winStreak)
   return [
-    `### “${DONNIE_QUOTES.games}”`,
+    voice ? `### “${voice.games}”` : '### Latest games',
     ...(recent ? [recent] : []),
     ...games.map(
       (game) =>
@@ -696,26 +708,26 @@ export function donnieGameLines({ games, form }: Pick<DonnieView, 'games' | 'for
 }
 
 /** What the picture shows, for someone who cannot see it. */
-export const donnieDescription = ({ gameName, road, form, games }: DonnieView): string =>
+export const roadDescription = ({ owner, gameName, goal, road, form, games }: RoadView): string =>
   [
-    road && (road.toGo === 0 ? 'Donnie is Gold' : `Donnie is ${road.toGo} LP from Gold`),
+    road && (road.toGo === 0 ? `${owner} is ${tierName(goal)}` : `${owner} is ${road.toGo} LP from ${tierName(goal)}`),
     road && `${gameName}, ${road.rank}, ${road.lp} LP`,
-    ...donnieStats(form).map(({ value, label }) => `${value} ${label}`),
+    ...roadStats(form).map(({ value, label }) => `${value} ${label}`),
     recentForm(games, form.winStreak),
   ].filter(Boolean).join('. ')
 
-export function donnieEmbed(view: DonnieView): EmbedBuilder {
+export function roadEmbed(view: RoadView): EmbedBuilder {
   return new EmbedBuilder()
-    .setTitle(DONNIE_TITLE)
+    .setTitle(roadTitle(view))
     .setColor(COLORS.gold)
     .setDescription(
       [
-        `> *“${DONNIE_QUOTES.intro}”*`,
-        ...donnieRoadLines(view.road),
-        ...donnieBarLines(view.road),
-        ...donnieStatLines(view.form),
-        ...donnieBestLines(view.form.best),
-        ...donnieGameLines(view),
+        ...(view.quote ? [`> *“${escapeMarkdown(view.quote)}”*`] : []),
+        ...roadLines(view),
+        ...roadBarLines(view.road),
+        ...roadStatLines(view.form),
+        ...roadBestLines(view.form.best, view.voice),
+        ...roadGameLines(view),
       ].join('\n'),
     )
     .setFooter({ text: `${view.gameName}#${view.tagLine} · Ranked Solo/Duo` })
@@ -759,14 +771,42 @@ export function profileEmbed(view: ProfileView): EmbedBuilder {
     .setColor(COLORS.gold)
 }
 
-export interface SessionPlayerView {
+/** One friend's night, shown in the best game they had. */
+export interface NightPlayer {
   readonly gameName: string
   readonly games: number
-  readonly avgScore: number
-  readonly mvps: number
   readonly isCarry: boolean
-  /** What they played this session, most-played first. */
-  readonly champions?: readonly string[]
+  /** What they played, most first. */
+  readonly champions: readonly string[]
+  readonly best: {
+    readonly champion: string
+    readonly kills: number
+    readonly deaths: number
+    readonly assists: number
+  }
+  /** The best card they earned that night, or null. */
+  readonly honor: { readonly label: string; readonly color: string } | null
+  readonly line: string | null
+  /** The frame they put on their card. */
+  readonly frame: FrameKey | null
+}
+
+/** One game of a night somebody played on their own. */
+export interface NightGame {
+  readonly champion: string
+  readonly kills: number
+  readonly deaths: number
+  readonly assists: number
+  readonly win: boolean
+}
+
+/** Two or more who were on a team together that night, and how it went. */
+export interface NightStack {
+  readonly names: readonly string[]
+  readonly games: number
+  readonly wins: number
+  /** The modes they played, most games first. */
+  readonly queueIds: readonly number[]
 }
 
 /** A posted squad report from this session, to link back to. */
@@ -781,41 +821,63 @@ export function sessionLinksLine(links: readonly SessionGameLink[] | undefined):
   return `Reports · ${links.map((link) => `[Game ${link.number}](${link.url})`).join(' · ')}`
 }
 
+/** A whole night: everyone who played, alone or together, and each group that did. */
 export interface SessionRecapView {
   readonly games: number
   readonly wins: number
+  readonly friends: number
   readonly startedAt: Date
   readonly endedAt: Date
-  readonly players: readonly SessionPlayerView[]
-  readonly highlight: string | null
+  /** The Carry of the Night first. */
+  readonly players: readonly NightPlayer[]
+  readonly stacks: readonly NightStack[]
+  /** The games in order, when only one friend was playing. Empty otherwise. */
+  readonly log: readonly NightGame[]
+  /** The best story any of the games had to tell. */
+  readonly story: string | null
   readonly gameLinks?: readonly SessionGameLink[]
-  /** The best game the Carry of the Night had. */
-  readonly carryGame?: {
-    readonly champion: string
-    readonly kills: number
-    readonly deaths: number
-    readonly assists: number
-  } | null
   /** Moment cards earned that night, best kind first. */
-  readonly cards?: readonly { readonly kind: MomentKey; readonly number: number; readonly gameName: string }[]
+  readonly cards: readonly { readonly kind: MomentKey; readonly number: number; readonly gameName: string }[]
+  readonly goal: WeeklyGoal | null
 }
 
+const games = (n: number): string => `${n} game${n === 1 ? '' : 's'}`
+
 export function sessionRecapHeading(view: SessionRecapView): string {
-  return `🌙 Session Recap · ${view.games} game${view.games === 1 ? '' : 's'} · ${view.wins} win${view.wins === 1 ? '' : 's'}`
+  return ['🌙 Night Recap', games(view.games), view.wins > 0 ? `${view.wins} win${view.wins === 1 ? '' : 's'}` : null]
+    .filter(Boolean).join(' · ')
 }
 
 export function sessionRecapTime(view: SessionRecapView): string {
   return `${discordTime(view.startedAt, 'f')} – ${discordTime(view.endedAt, 't')}`
 }
 
-export function sessionPlayerLine(player: SessionPlayerView): string {
-  const carry = player.isCarry ? ' · 🌙 **Carry of the Night**' : ''
-  const mvps = player.mvps > 0 ? ` · ${player.mvps} MVP${player.mvps === 1 ? '' : 's'}` : ''
-  const champions = player.champions && player.champions.length > 0
-    ? ` · ${player.champions.map((name) => (name === 'MonkeyKing' ? 'Wukong' : name)).join(', ')}`
-    : ''
-  return `**${player.gameName}**${carry}\n` +
-    `-# ${player.games} game${player.games === 1 ? '' : 's'} · ${fmtScore(player.avgScore)} avg. performance score${mvps}${champions}`
+/** "**bibi + fumu** · 3 games · 2–1 · Swiftplay, ARAM" */
+export const nightStackLine = (stack: NightStack): string =>
+  [
+    `**${stack.names.join(' + ')}**`,
+    games(stack.games),
+    proudRecord(stack.wins, stack.games - stack.wins),
+    [...new Set(stack.queueIds.map(queueName))].join(', '),
+  ].filter(Boolean).join(' · ')
+
+export function sessionPlayerLine(player: NightPlayer): string {
+  const { champion, kills, deaths, assists } = player.best
+  const best = [`**${kda(kills, deaths, assists)}** on ${championName(champion)}`, player.honor?.label, player.line]
+    .filter(Boolean).join(' · ')
+  return `**${player.gameName}**${player.isCarry ? ' · 🌙 **Carry of the Night**' : ''}\n` +
+    `${best}\n-# ${games(player.games)} on ${list(player.champions.map(championName))}`
+}
+
+/** What goes under the players. `drawn` leaves out what the picture has on it already. */
+export function sessionNotes(view: SessionRecapView, drawn = false): string[] {
+  return [
+    ...(view.cards.length > 0
+      ? [`-# Cards · ${view.cards.map((card) => `${MOMENTS[card.kind].title} for ${card.gameName}`).join(' · ')}`]
+      : []),
+    ...(view.goal && !drawn ? [`-# ${goalLine(view.goal)}`] : []),
+    ...[sessionLinksLine(view.gameLinks)].filter((line) => line !== null).map((line) => `-# ${line}`),
+  ]
 }
 
 export function sessionRecap(view: SessionRecapView): EmbedBuilder {
@@ -823,33 +885,29 @@ export function sessionRecap(view: SessionRecapView): EmbedBuilder {
     .setTitle(sessionRecapHeading(view))
     .setDescription([
       sessionRecapTime(view),
-      sessionLinksLine(view.gameLinks),
-      view.highlight,
+      view.story && `*${view.story}*`,
+      view.stacks.map(nightStackLine).join('\n'),
       ...view.players.map(sessionPlayerLine),
+      sessionNotes(view).join('\n'),
     ].filter(Boolean).join('\n\n'))
     .setColor(0xa78bfa)
 }
 
-export interface AwardRowView {
-  readonly emoji: string
-  readonly label: string
-  readonly subject: string
-  readonly value: string
-  readonly champion?: string
-}
+export type WeeklyAwardsView = WeeklyAwards
 
-export interface WeeklyAwardsView {
-  readonly rows: readonly AwardRowView[]
-  /** The week the awards cover. Optional so a preview can leave it out. */
-  readonly since?: Date
-  readonly until?: Date
-}
+/** "12/3/2026 – 12/10/2026" in each reader's own locale. */
+export const awardsWindow = (view: Pick<WeeklyAwardsView, 'since' | 'until'>): string =>
+  `${discordTime(view.since, 'd')} – ${discordTime(view.until, 'd')}`
 
-/** "12/3/2026 – 12/10/2026" in each reader's own locale, or "Last 7 days". */
-export function awardsWindow(view: WeeklyAwardsView): string {
-  return view.since && view.until
-    ? `${discordTime(view.since, 'd')} – ${discordTime(view.until, 'd')}`
-    : 'Last 7 days'
+export const awardLine = (award: Award): string =>
+  `${AWARD_EMOJI[award.key]} **${AWARD_LABELS[award.key]}**\n**${award.subject}** · ${award.value}`
+
+/** What goes under the awards. `drawn` leaves out what the picture has on it already. */
+export function awardsNotes(view: WeeklyAwardsView, drawn = false): string[] {
+  return [
+    ...(view.also.length > 0 ? [`-# Also on the Rift this week: ${list(view.also)}`] : []),
+    ...(view.goal && !drawn ? [`-# ${goalLine(view.goal)}`] : []),
+  ]
 }
 
 /**
@@ -857,25 +915,24 @@ export function awardsWindow(view: WeeklyAwardsView): string {
  * rather than given to whoever did least badly.
  */
 export function weeklyAwardsEmbed(view: WeeklyAwardsView, thumbnailUrl?: string): EmbedBuilder {
-  if (view.rows.length === 0) {
-    return new EmbedBuilder()
-      .setTitle('🏅 Weekly Awards')
-      .setDescription('No weekly awards yet.')
-      .setColor(0x94a3b8)
-  }
-
   const embed = new EmbedBuilder()
     .setTitle('🏅 Weekly Awards')
     .setColor(0xfacc15)
-    .addFields(
-      view.rows.map((row) => ({
-        name: `${row.emoji} ${row.label}`,
-        value: `**${row.subject}** — ${row.value}`,
-        inline: false,
-      })),
-    )
-    .setDescription(awardsWindow(view))
-    .setFooter({ text: 'Performance scores are per game' })
-
+    .setDescription([awardsWindow(view), ...view.awards.map(awardLine), awardsNotes(view).join('\n')].filter(Boolean).join('\n\n'))
   return thumbnailUrl ? embed.setThumbnail(thumbnailUrl) : embed
 }
+
+export type WrappedView = Wrapped
+
+export const wrappedTitle = ({ name, year }: Pick<WrappedView, 'name' | 'year'>): string => `${name}’s ${year}`
+
+/** A year in review, in words. */
+export const wrappedLines = (view: WrappedView): string[] => [
+  `**${view.games}** games · **${view.hours}** hours`,
+  view.stats.map(({ value, label }) => `**${value}** ${label}`).join(' · '),
+  ...view.highlights.map(({ title, text }) => `**${title}** · ${text}`),
+  `**Most played** · ${view.champions.map(({ champion, games: played }) => `${championName(champion)} (${played})`).join(' · ')}`,
+].filter(Boolean)
+
+export const wrappedEmbed = (view: WrappedView): EmbedBuilder =>
+  new EmbedBuilder().setTitle(`🎁 ${wrappedTitle(view)}`).setColor(COLORS.gold).setDescription(wrappedLines(view).join('\n'))

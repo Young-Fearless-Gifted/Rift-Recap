@@ -2,30 +2,76 @@ import { describe, expect, it } from 'vitest'
 import {
   AWARDS_HOUR,
   AWARD_LABELS,
+  PERSONAL_AWARDS,
   awardsDue,
+  goalAfter,
   nextAwardsAt,
-  bestEntry,
+  oneEach,
   improvement,
   ladderPoints,
   lpClimb,
-  type AwardKey,
+  weekStart,
+  wrapDue,
+  yearStart,
 } from '../src/features/awardRules.ts'
 
 /** Days after Sunday 2026-12-06 and an hour, on a clock in Los Angeles (UTC-8 in winter). */
 const on = (day: number, hour: number): Date => new Date(Date.UTC(2026, 11, 6 + day, hour + 8))
 
-describe('picking a winner', () => {
-  it('takes the highest value', () => {
-    expect(bestEntry([{ v: 1 }, { v: 5 }, { v: 3 }], (e) => e.v)).toEqual({ v: 5 })
+describe('one award each', () => {
+  const claims = (amounts: Record<string, number>) =>
+    Object.entries(amounts).map(([puuid, amount]) => ({ puuid, amount, value: String(amount) }))
+  const won = (all: Parameters<typeof oneEach>[0]) => oneEach(all).map(({ key, puuid }) => `${key} ${puuid}`)
+
+  it('gives everyone the best thing they led the week in', () => {
+    expect(won({
+      BEST_SINGLE_GAME: claims({ a: 8.2, b: 7.1, c: 6.4 }),
+      MOST_KILLS: claims({ a: 19, b: 12, c: 8 }),
+      MOST_ASSISTS: claims({ a: 3, b: 5, c: 24 }),
+    })).toEqual(['BEST_SINGLE_GAME a', 'MOST_ASSISTS c'])
   })
 
-  it('gives no award when nothing beats zero', () => {
-    expect(bestEntry([{ v: 0 }, { v: 0 }], (e) => e.v)).toBeNull()
-    expect(bestEntry([], (e: { v: number }) => e.v)).toBeNull()
+  it('leaves an award out rather than hand it to a runner-up', () => {
+    // `a` led both, so nobody else can truthfully be given the second one.
+    expect(won({ BEST_SINGLE_GAME: claims({ a: 8, b: 7 }), MOST_KILLS: claims({ a: 19, b: 12 }) }))
+      .toEqual(['BEST_SINGLE_GAME a'])
   })
 
-  it('ignores negatives rather than crowning the least bad', () => {
-    expect(bestEntry([{ v: -1 }, { v: -5 }], (e) => e.v)).toBeNull()
+  it('settles a tie for whoever has nothing yet', () => {
+    expect(won({ BEST_SINGLE_GAME: claims({ a: 8, b: 7 }), MOST_KILLS: claims({ a: 12, b: 12 }) }))
+      .toEqual(['BEST_SINGLE_GAME a', 'MOST_KILLS b'])
+  })
+
+  it('gives nothing for a zero, or for being the least bad', () => {
+    expect(won({ MOST_MVPS: claims({ a: 0, b: 0 }), BIGGEST_LP_CLIMB: claims({ a: -5, b: -40 }), MOST_KILLS: [] })).toEqual([])
+  })
+})
+
+describe('the weekly goal', () => {
+  it('is the next five up from last week, and stays in reach', () => {
+    expect([0, 4, 5, 8, 12].map(goalAfter)).toEqual([5, 5, 10, 10, 15])
+    expect(goalAfter(200)).toBe(30)
+  })
+
+  it('runs from one Sunday’s awards to the next', () => {
+    expect(weekStart(on(3, 12))).toEqual(on(0, AWARDS_HOUR))
+    expect(weekStart(on(0, AWARDS_HOUR - 1))).toEqual(on(-7, AWARDS_HOUR))
+  })
+})
+
+describe('the year in review', () => {
+  const eve = (hour: number) => new Date(Date.UTC(2026, 11, 31, hour + 8))
+
+  it('goes out once, on New Year’s Eve at the awards’ hour', () => {
+    expect(wrapDue(eve(AWARDS_HOUR - 1), null)).toBe(false)
+    expect(wrapDue(eve(AWARDS_HOUR), null)).toBe(true)
+    expect(wrapDue(eve(AWARDS_HOUR), 2025)).toBe(true)
+    expect(wrapDue(eve(23), 2026)).toBe(false)
+    expect(wrapDue(on(1, 20), null)).toBe(false)
+  })
+
+  it('starts at midnight for the players, not for the server', () => {
+    expect(yearStart(2027)).toEqual(new Date('2027-01-01T08:00:00Z'))
   })
 })
 
@@ -109,16 +155,11 @@ describe('the Sunday gate', () => {
     expect(awardsDue(on(7, AWARDS_HOUR), on(0, AWARDS_HOUR))).toBe(true)
   })
 
-  it('has a label for every award', () => {
-    const keys: AwardKey[] = [
-      'MOST_MVPS',
-      'BEST_SINGLE_GAME',
-      'BIGGEST_LP_CLIMB',
-      'MOST_IMPROVED',
-      'LONGEST_WIN_STREAK',
-      'DUO_OF_THE_WEEK',
-    ]
-    for (const key of keys) expect(AWARD_LABELS[key]).toBeTruthy()
+  it('has a label for every award, and none of them for a worst', () => {
+    for (const key of [...PERSONAL_AWARDS, 'CROWD_FAVORITE', 'DUO_OF_THE_WEEK'] as const) {
+      expect(AWARD_LABELS[key]).toBeTruthy()
+      expect(AWARD_LABELS[key]).not.toMatch(/worst|loss|least|death/i)
+    }
   })
 })
 

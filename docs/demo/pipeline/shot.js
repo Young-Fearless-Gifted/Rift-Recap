@@ -1,4 +1,5 @@
-/* Render one or more surfaces to a PNG so fidelity can be checked by eye. */
+/* Render one or more surfaces to a PNG: the whole window as shot.png, and the
+   last message on its own as message.png, which is the README's screenshot. */
 const { chromium } = require('playwright')
 const path = require('path')
 
@@ -18,6 +19,7 @@ const path = require('path')
   await page.evaluate(() => D.bottom())
   await page.waitForTimeout(400)
   await page.screenshot({ path: path.join(__dirname, 'shot.png') })
+  await page.locator('.card-wrap').last().screenshot({ path: path.join(__dirname, 'message.png') })
   console.log('images:', total, '| broken:', broken.length, broken.slice(0, 4))
   await browser.close()
 })()

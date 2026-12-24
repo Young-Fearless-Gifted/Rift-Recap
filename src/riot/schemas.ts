@@ -20,6 +20,8 @@ export const leagueEntry = z.object({
   /** Division, I-IV. Riot calls it `rank`. */
   rank: z.string(),
   leaguePoints: z.number(),
+  wins: z.number().optional().catch(undefined),
+  losses: z.number().optional().catch(undefined),
 })
 export type LeagueEntry = z.infer<typeof leagueEntry>
 
@@ -46,6 +48,23 @@ export type ScoringContext = z.infer<typeof scoringContext>
 export type PhaseScores = ScoringContext['phases'][string]
 export type ChampionBaseline = ScoringContext['championBaselines'][string]
 
+/** The events the story reads. Riot sends dozens of kinds, and any of them may lack a field. */
+const timelineEvent = z.object({
+  type: z.string(),
+  timestamp: z.number().nonnegative(),
+  killerId: z.number().optional(),
+  victimId: z.number().optional(),
+  assistingParticipantIds: z.array(z.number()).optional(),
+  position: z.object({ x: z.number(), y: z.number() }).optional(),
+  shutdownBounty: z.number().optional(),
+  monsterType: z.string().optional(),
+  monsterSubType: z.string().optional(),
+  buildingType: z.string().optional(),
+  killerTeamId: z.number().optional(),
+  /** The side that lost the building. */
+  teamId: z.number().optional(),
+})
+
 export const matchTimeline = z.object({
   metadata: z.object({ matchId: z.string() }),
   info: z.object({
@@ -56,16 +75,35 @@ export const matchTimeline = z.object({
         totalGold: z.number().nonnegative(),
         xp: z.number().nonnegative(),
       })),
+      events: z.array(timelineEvent).catch([]).optional(),
     })),
   }),
 })
 export type MatchTimeline = z.infer<typeof matchTimeline>
 
 /**
+ * What is kept of a timeline: 5 kB of its 800. Players are numbered from 1 in the
+ * order the match lists them, and 0 is nobody. Stored as `riftRecapStory` in
+ * `matches.raw`, because Riot does not serve a timeline forever.
+ */
+export const gameStory = z.object({
+  /** Everyone's gold at each minute. */
+  gold: z.array(z.array(z.number())),
+  /** Second, killer, victim, who helped, where on the map, and the shutdown it paid. */
+  kills: z.array(z.tuple([
+    z.number(), z.number(), z.number(), z.array(z.number()), z.number(), z.number(), z.number(),
+  ])),
+  /** Second, what was taken, who took it, and which side got it. */
+  taken: z.array(z.tuple([z.number(), z.string(), z.number(), z.number()])),
+})
+export type GameStory = z.infer<typeof gameStory>
+
+/**
  * Fields used for post-game scoring and reports. Unlisted fields stay in raw storage.
  */
 export const matchSummary = z.object({
   riftRecapScoring: scoringContext.optional().catch(undefined),
+  riftRecapStory: gameStory.optional().catch(undefined),
   metadata: z.object({
     matchId: z.string(),
   }),
@@ -100,8 +138,11 @@ export const matchSummary = z.object({
         assists: z.number(),
         win: z.boolean(),
         teamId: z.number(),
+        /** Arena only: which team of two or three, and where it finished. 0 everywhere else. */
+        playerSubteamId: z.number().optional(),
+        subteamPlacement: z.number().optional(),
 
-        /** "TOP" | "JUNGLE" | "MIDDLE" | "BOTTOM" | "UTILITY", or "" on a remake. */
+        /** "TOP" | "JUNGLE" | "MIDDLE" | "BOTTOM" | "UTILITY", or "" on a remake and in ARAM. */
         teamPosition: z.string(),
 
         totalDamageDealtToChampions: z.number(),
@@ -118,7 +159,17 @@ export const matchSummary = z.object({
 
         /** For moment cards. Riot reshuffles `challenges`, so a missing one costs a card, not the game. */
         objectivesStolen: optionalStat,
-        challenges: z.object({ soloKills: optionalStat }).optional().catch(undefined),
+        challenges: z.object({
+          soloKills: optionalStat,
+          survivedSingleDigitHpCount: optionalStat,
+          saveAllyFromDeath: optionalStat,
+          outnumberedKills: optionalStat,
+          enemyJungleMonsterKills: optionalStat,
+          dragonTakedowns: optionalStat,
+          effectiveHealAndShielding: optionalStat,
+          /** How many kills behind their team was at its worst. Riot only fills it in for a win. */
+          maxKillDeficit: optionalStat,
+        }).optional().catch(undefined),
 
         dragonKills: z.number(),
         baronKills: z.number(),
@@ -154,3 +205,10 @@ export const matchSummary = z.object({
 })
 export type MatchSummary = z.infer<typeof matchSummary>
 export type MatchParticipant = MatchSummary['info']['participants'][number]
+
+/**
+ * Who a player was with. Arena splits its lobby into teams of two or three but
+ * still says 100 or 200 for everyone, so there the small team is the one that counts.
+ */
+export const sideOf = (player: Pick<MatchParticipant, 'teamId' | 'playerSubteamId'>): number =>
+  player.playerSubteamId || player.teamId

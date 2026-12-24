@@ -1,6 +1,8 @@
 import type { ReactNode } from 'react'
+import { FRAMES, frameAt } from '../../src/features/frameRules.ts'
+import { inkOn } from '../../src/features/momentRules.ts'
 import type { Board } from '../lib/board.ts'
-import { championName, loadingUrl, portraitUrl, splashUrl, tileUrl } from '../lib/ddragon.ts'
+import { championName, portraitUrl, splashUrl, tileUrl } from '../lib/ddragon.ts'
 import { AwardsClock } from './awards-clock.tsx'
 import { Binder } from './binder.tsx'
 import { Command } from './command.tsx'
@@ -65,10 +67,10 @@ function CardFront({ player }: { player: Player }) {
   return (
     <>
       <div className="art">
-        {player.champion && <img src={loadingUrl(player.champion)} alt={championName(player.champion)} loading="lazy" />}
+        {player.champion && <img src={tileUrl(player.champion, player.skin)} alt={championName(player.champion)} loading="lazy" />}
         <span className="foil" aria-hidden />
       </div>
-      {player.title && <p className="ribbon" style={{ background: player.title.color }}>{player.title.label}</p>}
+      {player.title && <p className="ribbon" style={{ background: player.title.color, color: inkOn(player.title.color) }}>{player.title.label}</p>}
       {player.role && <span className={`role role-${player.role.toLowerCase()}`}>{player.role}</span>}
       {player.records.length > 0 && (
         <span className="star">
@@ -106,12 +108,16 @@ function CardBack({ player, patch }: { player: Player; patch: string }) {
           {badges.map((badge) => <span key={badge.label} title={badge.label}>{badge.emoji} <span className="sr">{badge.label}</span>{badge.count}</span>)}
         </p>
       )}
-      {next.slice(0, 2).map((rung) => (
-        <label key={rung.label} className="rung">
-          <span>{rung.label}</span> <span>{rung.have}/{rung.need}</span>
-          <progress value={rung.have} max={rung.need} />
-        </label>
-      ))}
+      {next.slice(0, 2).map((rung) => {
+        const frame = frameAt(rung.key, rung.need)
+        return (
+          <label key={rung.label} className="rung">
+            <span>{rung.label}</span> <span>{rung.have}/{rung.need}</span>
+            <progress value={rung.have} max={rung.need} />
+            {frame && <span className="prize"><i style={{ background: FRAMES[frame].fill }} aria-hidden /> Unlocks the {FRAMES[frame].title} frame</span>}
+          </label>
+        )
+      })}
       {player.opggUrl && <a href={player.opggUrl}>OP.GG</a>}
     </>
   )
@@ -177,6 +183,7 @@ export function BoardView({ board, patch }: { board: Board; patch: string }) {
               key={player.anchor}
               id={player.anchor}
               name={player.name}
+              frame={player.frame && FRAMES[player.frame].fill}
               front={<CardFront player={player} />}
               back={<CardBack player={player} patch={patch} />}
             />
@@ -188,7 +195,7 @@ export function BoardView({ board, patch }: { board: Board; patch: string }) {
         id="binder"
         title="The binder"
         command="/card"
-        note="Do something special in a game and it becomes a card. Titles you’ve earned can go on your own."
+        note="Do something special in a game and it becomes a card. History stays gold for as long as it’s the record."
       >
         <Binder cards={moments} unearned={unearned} />
       </Band>
@@ -209,6 +216,11 @@ export function BoardView({ board, patch }: { board: Board; patch: string }) {
         title="This week"
         note={board.awardsAt ? <AwardsClock at={board.awardsAt} /> : 'The last seven days.'}
       >
+        <label className="goal">
+          <span>{board.goal.wins >= board.goal.target ? 'Weekly goal done' : `Weekly goal: win ${board.goal.target} games together`}</span>
+          <span>{board.goal.wins} of {board.goal.target}</span>
+          <progress value={Math.min(board.goal.wins, board.goal.target)} max={board.goal.target} />
+        </label>
         {!spotlight && leaders.length === 0 && <p>No ranked games in the last seven days.</p>}
         <div className="week">
           {spotlight && (

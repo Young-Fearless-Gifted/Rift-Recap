@@ -3,143 +3,90 @@ import {
   featuredStackGameDetails,
   objectivesLine,
   highlightAlert,
+  nightStackLine,
+  reportNotes,
+  sessionPlayerLine,
+  sessionRecapHeading,
   squadReport,
   stackDurationLabel,
   stackEmbed,
-  type SquadReportView,
+  statsTable,
+  awardsNotes,
   awardsWindow,
   duoAllGamesLine,
   sessionLinksLine,
 } from '../src/discord/embeds.ts'
 import { lineupHeading } from '../src/features/duoRules.ts'
-
-const view = (overrides: Partial<SquadReportView> = {}): SquadReportView => ({
-  queueId: 440,
-  win: true,
-  durationS: 1_954,
-  isFullSquad: false,
-  teamKills: 44,
-  teamDeaths: 21,
-  teamAssists: 70,
-  dragons: 3,
-  barons: 1,
-  towers: 9,
-  heralds: 1,
-  members: [
-    {
-      gameName: 'fumu',
-      tagLine: 'aeri',
-      champion: 'Rengar',
-      role: 'UTILITY',
-      kills: 13,
-      deaths: 6,
-      assists: 16,
-      score: 7.35,
-      badge: 'MVP',
-      isMvp: true,
-    },
-    {
-      gameName: 'ODD EYE CIRCLE',
-      tagLine: '678',
-      champion: 'Lillia',
-      role: 'JUNGLE',
-      kills: 12,
-      deaths: 4,
-      assists: 13,
-      score: 6.56,
-      badge: 'FARM_LORD',
-      isMvp: false,
-    },
-  ],
-  mvpLine: 'fumu takes MVP.',
-  ...overrides,
-})
+import { night, nightPlayer, report } from './factories.ts'
 
 describe('squadReport', () => {
   const field = (data: ReturnType<ReturnType<typeof squadReport>['toJSON']>, name: string) =>
-    data.fields?.find((entry) => entry.name === name)?.value ?? ''
+    data.fields?.find((entry) => entry.name.includes(name))?.value ?? ''
 
-  it('titles with the heading and puts the result on the author line', () => {
-    // Result first, the way a stats site reads it: the author line carries the
-    // outcome and the title says only what kind of game it was.
-    const data = squadReport(view()).toJSON()
-    expect(data.title).toBe('⚔️ SQUAD')
+  it('titles with the group and puts the result on the author line', () => {
+    const data = squadReport(report({ heading: 'FIVE-STACK' })).toJSON()
+    expect(data.title).toBe('⚔️ FIVE-STACK')
     expect(data.author?.name).toBe('Ranked Flex · WIN · 32:34')
   })
 
-  it('switches the heading for a full squad', () => {
-    const data = squadReport(view({ isFullSquad: true })).toJSON()
-    expect(data.title).toContain('FIVE-STACK')
+  it('says where they came in Arena, and which mode it was', () => {
+    const arena = squadReport(report({ queueId: 1700, win: false, placement: 6, durationS: 1_277 })).toJSON()
+    expect(arena.author?.name).toBe('Arena · 6TH PLACE · 21:17')
   })
 
-  it('names a Ranked 5s five-stack THE FIVE, not FIVE-STACK', () => {
-    // Queue 710 is premade-only, so five linked players is the queue's entry
-    // requirement; calling it FIVE-STACK would celebrate the obvious.
-    const data = squadReport(view({ queueId: 710, isFullSquad: true })).toJSON()
-    expect(data.title).toBe('⚔️ THE FIVE')
-    expect(data.author?.name).toBe('Ranked 5s · WIN · 32:34')
-    expect(JSON.stringify(data)).not.toContain('FIVE-STACK')
+  it('tells the story of the game first, then what each friend did best', () => {
+    const data = squadReport(report()).toJSON()
+    expect(data.description).toBe('*They took 3 dragons and a Baron.*')
+    expect(field(data, 'fumu — Rengar · Support')).toBe('13/6/16  ·  54 vision score\n-# MVP')
+    expect(field(data, 'ODD EYE CIRCLE — Lillia · Jungle')).toBe('12/4/13  ·  7.1 CS a minute\n-# Clean Farm')
   })
 
-  it('still calls a partial Ranked 5s squad a squad', () => {
-    const data = squadReport(view({ queueId: 710, isFullSquad: false })).toJSON()
-    expect(data.title).toBe('⚔️ SQUAD')
-  })
-
-  it('honours a heading the caller already decided', () => {
-    const data = squadReport(view({ heading: '⚔️ THE FIVE' })).toJSON()
-    expect(data.title).toBe('⚔️ THE FIVE')
-  })
-
-  it('puts the scoreboard in a code block so its columns line up', () => {
-    const board = field(squadReport(view()).toJSON(), 'Scoreboard')
-    expect(board.startsWith('```')).toBe(true)
-
-    const [header, first] = board.split('\n').slice(1)
-    expect(header).toContain('PLAYER')
-    expect(header).toContain('SCORE')
-    // The score column is right-aligned, so every line ends at the same
-    // offset and ends with its own number.
-    expect(first).toHaveLength(header?.length ?? 0)
-    expect(first?.endsWith('7.3')).toBe(true)
-  })
-
-  it('lists the squad highest score first with their awards', () => {
-    const data = squadReport(view()).toJSON()
-    const board = field(data, 'Scoreboard')
-    const awards = field(data, 'Awards')
-
-    expect(board).toContain('fumu')
-    expect(board).toContain('7.3')
-    expect(awards).toContain('👑 MVP')
-    expect(awards).toContain('💰 Clean Farm')
-    expect(board.indexOf('fumu')).toBeLessThan(board.indexOf('ODD EYE CIRCLE'))
-  })
-
-  it('opens with the MVP’s match summary', () => {
-    const data = squadReport(view()).toJSON()
-    expect(data.description).toContain('fumu takes MVP.')
+  it('has no scores in it, and nobody is numbered', () => {
+    const rendered = JSON.stringify(squadReport(report()).toJSON())
+    expect(rendered).not.toMatch(/score of|\/10|performance|rating|elo|mmr|#1|1st/i)
   })
 
   it('shows team objectives but omits the ones that did not happen', () => {
-    const objectives = field(squadReport(view({ barons: 0, heralds: 0 })).toJSON(), 'Objectives')
+    const objectives = field(squadReport(report({ barons: 0, heralds: 0 })).toJSON(), 'Objectives')
     expect(objectives).toContain('**3** dragons')
-    expect(objectives).not.toMatch(/baron/i)
-    expect(objectives).not.toMatch(/herald/i)
+    expect(objectives).not.toMatch(/baron|herald/i)
   })
 
-  it('never names anyone outside the squad', () => {
-    const rendered = JSON.stringify(squadReport(view()).toJSON())
-    expect(rendered).toContain('fumu')
-    expect(rendered).toContain('ODD EYE CIRCLE')
-    // Only the two squad members appear; the other eight players are not in the view at all.
-    expect(view().members).toHaveLength(2)
+  it('names a card everyone earned together once, with the weekly goal under it', () => {
+    expect(reportNotes(report({
+      teamCard: { title: 'Never Surrender', names: ['a', 'b', 'c'] }, goal: { wins: 3, target: 5 },
+    }))).toEqual(['**Never Surrender** for a, b and c', '-# Weekly goal: 3 of 5 wins together'])
+    expect(reportNotes(report({ goal: { wins: 5, target: 5 } }))).toEqual(['-# Weekly goal done: 5 wins together'])
+    expect(reportNotes(report())).toEqual([])
   })
 
-  it('labels the numbers as per-game performance scores', () => {
-    const data = squadReport(view()).toJSON()
-    expect(data.footer?.text).toBe('Performance scores for this game')
-    expect(data.footer?.text).not.toMatch(/rating|rank|elo|mmr/i)
+  it('keeps everyone’s numbers in columns, narrow enough for a phone', () => {
+    const lines = statsTable(report().members).split('\n').slice(1, -1)
+    expect(new Set(lines.map((line) => line.length)).size).toBe(1)
+    expect(lines[0]!.length).toBeLessThanOrEqual(42)
+    // A long name is cut, never allowed to push the numbers along.
+    expect(lines[2]).toMatch(/^ODD EYE CIR/)
+  })
+})
+
+describe('the night’s recap in words', () => {
+  it('says how many games and wins, and leaves a winless night at the games', () => {
+    expect(sessionRecapHeading(night())).toBe('🌙 Night Recap · 3 games · 2 wins')
+    expect(sessionRecapHeading(night({ wins: 0 }))).toBe('🌙 Night Recap · 3 games')
+  })
+
+  it('gives each stack its record and its modes, and hides a losing one', () => {
+    const stack = { names: ['a', 'b'], games: 5, wins: 3, queueIds: [2400, 450] }
+    expect(nightStackLine(stack)).toBe('**a + b** · 5 games · 3–2 · ARAM: Mayhem, ARAM')
+    expect(nightStackLine({ ...stack, wins: 1 })).toBe('**a + b** · 5 games · 1 win · ARAM: Mayhem, ARAM')
+    expect(nightStackLine({ ...stack, wins: 0 })).toBe('**a + b** · 5 games · ARAM: Mayhem, ARAM')
+  })
+
+  it('shows a player at their best, with the card they earned', () => {
+    const card = { honor: { label: 'History', color: '#ffc90e' }, line: 'Record: 9.4 CS a minute' }
+    expect(sessionPlayerLine(nightPlayer('a', { ...card, champions: ['Fiora', 'MonkeyKing'], isCarry: true }))).toBe(
+      '**a** · 🌙 **Carry of the Night**\n**9/2/8** on Fiora · History · Record: 9.4 CS a minute\n-# 3 games on Fiora and Wukong',
+    )
   })
 })
 
@@ -223,9 +170,11 @@ describe('labels added for the review', () => {
     expect(sessionLinksLine([])).toBeNull()
   })
 
-  it('dates the weekly awards, falling back when no window is given', () => {
-    expect(awardsWindow({ rows: [] })).toBe('Last 7 days')
-    expect(awardsWindow({ rows: [], since: new Date(0), until: new Date(1_000) })).toBe('<t:0:d> – <t:1:d>')
+  it('dates the weekly awards, and mentions everyone who played but won none', () => {
+    const week = { since: new Date(0), until: new Date(1_000), awards: [], goal: null }
+    expect(awardsWindow(week)).toBe('<t:0:d> – <t:1:d>')
+    expect(awardsNotes({ ...week, also: ['a', 'b'] })).toEqual(['-# Also on the Rift this week: a and b'])
+    expect(awardsNotes({ ...week, also: [] })).toEqual([])
   })
 
   it('labels a duo’s overall average apart from its best game', () => {

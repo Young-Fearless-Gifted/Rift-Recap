@@ -78,8 +78,22 @@ export const winLoss = (wins: number, losses: number): string => `${wins}W ${los
 export const proudRecord = (wins: number, losses: number): string | null =>
   wins === 0 ? null : wins >= losses ? `${wins}–${losses}` : `${wins} win${wins === 1 ? '' : 's'}`
 
+/**
+ * A performance score worth printing, or null. Half of all games score under
+ * five, and nobody wants a 3.4 next to their name in a channel.
+ */
+export const proudScore = (value: number): string | null => (value >= 5 ? score(value) : null)
+
 export const winRate = (wins: number, losses: number): string =>
   wins + losses === 0 ? '—' : `${Math.round((wins / (wins + losses)) * 100)}%`
+
+const ORDINALS = new Intl.PluralRules('en', { type: 'ordinal' })
+const ORDINAL_ENDINGS: Partial<Record<Intl.LDMLPluralRule, string>> = { one: 'st', two: 'nd', few: 'rd' }
+export const ordinal = (n: number): string => `${n}${ORDINAL_ENDINGS[ORDINALS.select(n)] ?? 'th'}`
+
+/** "a, b and c" */
+export const list = (items: readonly string[]): string =>
+  items.length < 2 ? items.join('') : `${items.slice(0, -1).join(', ')} and ${items.at(-1)}`
 
 /* ------------------------------------------------- monospace table helpers */
 
@@ -127,12 +141,29 @@ export function squadLeaderValue(stat: SquadLeaderStat, value: number): string {
 export const QUEUE_NAMES: Record<number, string> = {
   400: 'Normal Draft',
   420: 'Ranked Solo/Duo',
+  430: 'Blind Pick',
   440: 'Ranked Flex',
+  450: 'ARAM',
+  480: 'Swiftplay',
+  490: 'Quickplay',
+  700: 'Clash',
   710: 'Ranked 5s',
+  720: 'ARAM Clash',
+  900: 'ARURF',
+  1010: 'ARURF',
+  1020: 'One for All',
+  1300: 'Nexus Blitz',
+  1400: 'Ultimate Spellbook',
+  1700: 'Arena',
+  1710: 'Arena',
+  1740: 'Arena',
+  1900: 'URF',
+  2300: 'Brawl',
+  2400: 'ARAM: Mayhem',
 }
 
-export const queueName = (queueId: number): string =>
-  QUEUE_NAMES[queueId] ?? `Queue ${queueId}`
+/** Riot adds a mode every few months, and a number means nothing to anyone. */
+export const queueName = (queueId: number): string => QUEUE_NAMES[queueId] ?? 'Special mode'
 
 /* ---------------------------------------------------- champions and glyphs */
 
@@ -162,8 +193,8 @@ export const ROLE_LABELS: Record<string, string> = {
 }
 
 /** "Dec 4" — a date a person reads, not a timestamp. */
-export const monthDay = (date: Date): string =>
-  date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
+export const monthDay = (date: Date, timeZone?: string): string =>
+  date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone })
 
 export const roleLabel = (role: string | null | undefined): string | null =>
   role ? (ROLE_LABELS[role] ?? role) : null
@@ -198,11 +229,13 @@ export const playerAnchor = (gameName: string, tagLine: string): string =>
 /** The picture of one moment card, drawn by the site. It does not give the private page away. */
 export const momentPictureUrl = (base: string, id: string): string => new URL(`/card/${id}`, base).toString()
 
-/** The commands the site draws a picture for. */
-export type PictureKind = 'profile' | 'donnie' | 'rate' | 'duo' | 'stack' | 'records' | 'recap'
+/** What the site draws a picture of: command replies, and what the bot posts by itself. */
+export type PictureKind =
+  | 'profile' | 'road' | 'donnie' | 'rate' | 'duo' | 'stack' | 'records' | 'wrapped'
+  | 'report' | 'recap' | 'rankup' | 'awards'
 
 /**
- * Where a command's picture is drawn. The address holds the page's private link,
+ * Where a picture is drawn. The address holds the page's private link,
  * so only the bot ever reads it: the picture goes to Discord as a file.
  */
 export const pictureUrl = (
@@ -231,5 +264,27 @@ export const RIOT_DISCLAIMER =
   'Riot Games, and all associated properties are trademarks or registered trademarks of ' +
   'Riot Games, Inc.'
 
-/** Riot's key for Wukong is not his name. */
-export const championName = (champion: string): string => (champion === 'MonkeyKing' ? 'Wukong' : champion)
+/** The names that splitting Riot's key at its capitals does not get right. */
+const CHAMPION_NAMES: Record<string, string> = {
+  Belveth: 'Bel’Veth',
+  Chogath: 'Cho’Gath',
+  DrMundo: 'Dr. Mundo',
+  JarvanIV: 'Jarvan IV',
+  Kaisa: 'Kai’Sa',
+  Khazix: 'Kha’Zix',
+  KogMaw: 'Kog’Maw',
+  KSante: 'K’Sante',
+  Leblanc: 'LeBlanc',
+  MonkeyKing: 'Wukong',
+  Nunu: 'Nunu & Willump',
+  RekSai: 'Rek’Sai',
+  Renata: 'Renata Glasc',
+  Velkoz: 'Vel’Koz',
+}
+
+/**
+ * What a champion is called. Match data has Riot's key, "LeeSin" or
+ * "MonkeyKing", and 20 of the 173 are not how anyone writes the name.
+ */
+export const championName = (champion: string): string =>
+  CHAMPION_NAMES[champion] ?? champion.replace(/([a-z])([A-Z])/g, '$1 $2')

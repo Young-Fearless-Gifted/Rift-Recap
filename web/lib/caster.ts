@@ -10,11 +10,14 @@ const NEARLY = 3
  */
 export function casterLines(board: Board): string[] {
   const lines: string[] = []
-  const { spotlight, records, players, duos } = board
+  const { spotlight, records, players, duos, goal } = board
 
   if (spotlight) {
     lines.push(`Game of the week goes to ${spotlight.player}: ${spotlight.score} on ${championName(spotlight.champion)}.`)
   }
+
+  const left = goal.target - goal.wins
+  if (left > 0 && left <= NEARLY) lines.push(`${left} more win${left === 1 ? '' : 's'} together and the weekly goal is done.`)
 
   for (const player of players) {
     const [nearest] = player.next.filter((rung) => rung.need - rung.have <= NEARLY && rung.have > 0)

@@ -10,7 +10,7 @@ const display = Dela_Gothic_One({ subsets: ['latin'], weight: '400', variable: '
 
 export const metadata: Metadata = {
   title: { default: 'Rift Recap', template: '%s · Rift Recap' },
-  description: 'A Discord bot that recaps your friend group’s ranked League of Legends games.',
+  description: 'A Discord bot that recaps the League of Legends games your friend group plays.',
 }
 
 export default function RootLayout({ children }: { children: ReactNode }) {

@@ -51,10 +51,10 @@ Riot gives no number for "small".
 > rating, and players are never ranked by it. Nothing calls out a worst player, a losing
 > streak or a demotion. There is no betting, and the bot is free.
 >
-> Endpoints: account-v1 (Riot ID to PUUID, once when a player links), match-v5 (match ids,
-> match and timeline for finished ranked games), league-v4 (rank after a ranked game). Each
-> match is fetched once and stored. Requests go through a rate limiter that honors
-> Retry-After.
+> Endpoints: account-v1 (Riot ID to PUUID, once when a player links), match-v5 (match ids, and
+> the match and timeline of finished games), league-v4 (rank after a ranked game). Each match is
+> fetched once. Ranked games, and games linked friends played as a team, are stored. Requests go
+> through a rate limiter that honors Retry-After.
 >
 > Each server can turn on a private web page showing the same information, reached by an
 > unguessable link.

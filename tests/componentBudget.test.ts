@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
+import { night, nightPlayer, report, reportMember } from './factories.ts'
 
 // Stops the import chain at champions.ts, which reaches logger -> env (zod-parsed
 // at load) and would otherwise fetch a Data Dragon version over the network.
@@ -9,6 +10,7 @@ vi.mock('../src/discord/render/champions.ts', () => ({
   championKey: (champion: string) => champion,
 }))
 
+vi.mock('../src/env.ts', () => ({ env: { REPORT_STYLE: 'container' } }))
 vi.mock('../src/logger.ts', () => ({
   logger: { warn: vi.fn(), error: vi.fn(), info: vi.fn(), debug: vi.fn() },
 }))
@@ -19,7 +21,7 @@ const {
   squadReportContainer,
   sessionRecapContainer,
   recordsContainer,
-  donnieContainer,
+  roadContainer,
   duoBoardContainer,
   profileContainer,
   stackContainer,
@@ -30,7 +32,10 @@ const { addBoardButton } = await import('../src/discord/render/boardLinks.ts')
 const { cardEditorContainer } = await import('../src/discord/render/cardEditor.ts')
 const { MOMENT_KEYS } = await import('../src/features/momentRules.ts')
 const { nextRungs } = await import('../src/features/alertRules.ts')
-const { soloForm } = await import('../src/features/goldRules.ts')
+const { FRAME_KEYS } = await import('../src/features/frameRules.ts')
+const { PERSONAL_AWARDS } = await import('../src/features/awardRules.ts')
+const { roadTo, soloForm } = await import('../src/features/roadRules.ts')
+const { pictureContainer, reportPicture } = await import('../src/discord/render/pictures.ts')
 const { parseStackPageButton, stackPagerRow } = await import(
   '../src/discord/render/stackPager.ts'
 )
@@ -40,19 +45,12 @@ const soloGames = Array.from({ length: 8 }, () => ({
   champion: 'Ahri', win: true, kills: 5, deaths: 3, assists: 7, score: 6.1, startedAt: new Date(),
 }))
 
-const member = (n: number) => ({
-  gameName: `player${n}`,
-  tagLine: 'na1',
-  champion: 'Ahri',
-  role: 'MIDDLE',
-  kills: 10,
-  deaths: 4,
-  assists: 12,
-  score: 7.2,
-  badge: null,
-  isMvp: n === 0,
-  csPerMinute: 7.4,
-  visionScore: 31,
+const fiveStack = report({
+  size: 5, heading: 'FIVE-STACK', goal: { wins: 4, target: 5 },
+  teamCard: { title: 'Never Surrender', names: ['a', 'b', 'c', 'd', 'e'] },
+  members: [0, 1, 2, 3, 4].map((n) => reportMember({
+    gameName: `player${n}`, isMvp: n === 0, honor: { label: 'MVP', color: '#fff200' }, line: '8.1 CS a minute',
+  })),
 })
 
 describe('the 40-component budget', () => {
@@ -66,23 +64,22 @@ describe('the 40-component budget', () => {
     ).toBe(4)
   })
 
+  it('counts what is folded away', () => {
+    const fold = { type: 24, items: [{ label: 'Full stats', components: [{ type: 10 }] }] }
+    expect(countComponents({ type: 17, components: [fold] })).toBe(3)
+    const picture = pictureContainer('attachment://card.png', reportPicture(null, 'm', fiveStack))
+    expect(JSON.stringify(picture.toJSON())).toContain('Full stats')
+  })
+
   it('fits every card that grows with its data', async () => {
     const containers = [
-      await squadReportContainer({
-        queueId: 440, win: true, durationS: 2_100, isFullSquad: true,
-        teamKills: 44, teamDeaths: 21, teamAssists: 70,
-        dragons: 4, barons: 2, towers: 11, heralds: 2,
-        mvpLine: 'MVP · player0 went 6/2/10 on Ahri',
-        members: [0, 1, 2, 3, 4].map(member),
-      }),
-      await sessionRecapContainer({
-        games: 9, wins: 5, startedAt: new Date(), endedAt: new Date(),
-        highlight: 'Game 2 · player0 had 14 assists on Ahri',
-        players: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => ({
-          gameName: `player${n}`, games: 9,
-          avgScore: 6.1, mvps: 2, isCarry: n === 0,
-        })),
-      }),
+      await squadReportContainer(fiveStack),
+      await sessionRecapContainer(night({
+        story: 'They took 8 kills in a row from 12:04.',
+        players: Array.from({ length: 10 }, (_, n) => nightPlayer(`player${n}`, { isCarry: n === 0 })),
+        stacks: Array.from({ length: 6 }, (_, n) => ({ names: ['a', `b${n}`], games: 2, wins: 1, queueIds: [440] })),
+        cards: MOMENT_KEYS.map((kind, number) => ({ kind, number, gameName: 'player0' })),
+      })),
       recordsContainer({
         rows: Array.from({ length: 10 }, (_, n) => ({
           label: `Record ${n}`, gameName: `player${n}`, value: '123', setAt: new Date(),
@@ -90,11 +87,13 @@ describe('the 40-component budget', () => {
       }),
       cardEditorContainer({
         gameName: 'player0', tagLine: 'na1', title: 'THIEF', champion: 'Ahri', quote: 'one more game', titles: MOMENT_KEYS,
-        champions: Array.from({ length: 24 }, (_, n) => `Champion${n}`),
+        champions: Array.from({ length: 24 }, (_, n) => `Champion${n}`), frame: 'BLUE', frames: FRAME_KEYS, skin: 2,
+        skins: Array.from({ length: 30 }, (_, num) => ({ num, name: `Skin ${num}` })),
       }),
-      await donnieContainer({
-        gameName: 'player0', tagLine: 'na1', champion: 'Ahri',
-        road: { rank: 'Silver I', lp: 58, toGo: 42, progress: 0.9, climbed: { lp: 77, since: new Date() } },
+      await roadContainer({
+        gameName: 'player0', tagLine: 'na1', owner: 'player0', champion: 'Ahri', skin: 0, title: null, frame: null,
+        quote: 'one more game', goal: 'GOLD', voice: null,
+        road: roadTo('GOLD', [{ tier: 'SILVER', division: 'I', lp: 58, capturedAt: new Date() }]),
         form: soloForm(soloGames),
         games: soloGames.slice(0, 5).map((game) => ({ ...game, championTag: 'Ahri' })),
         opggUrl: 'https://op.gg/lol/summoners/na/player0-na1',
@@ -132,13 +131,12 @@ describe('the 40-component budget', () => {
         bestRun: 3,
       }),
       await weeklyAwardsContainer({
-        rows: Array.from({ length: 6 }, (_, n) => ({
-          emoji: '🏅', label: `Award ${n}`, subject: `player${n}`, value: '8.8/10', champion: 'Ahri',
-        })),
+        since: new Date(0), until: new Date(), also: ['player9'], goal: { wins: 3, target: 5 },
+        awards: PERSONAL_AWARDS.map((key, n) => ({ key, subject: `player${n}`, value: '8.8 score', champion: 'Ahri' })),
       }),
       profileContainer({
         gameName: 'player0', tagLine: 'na1', title: 'UNTOUCHABLE', champion: 'Ahri', quote: 'one more game',
-        rank: 'Gold II · 44 LP', collection: MOMENT_KEYS.map((kind) => ({ kind, count: 2 })),
+        skin: 0, frame: null, rank: 'Gold II · 44 LP', collection: MOMENT_KEYS.map((kind) => ({ kind, count: 2 })),
         quests: nextRungs({ games: 54, mvps: 4, championsWonOn: 11 }),
         opggUrl: 'https://op.gg/lol/summoners/na/player0-na1',
       }),
@@ -159,16 +157,7 @@ describe('the 40-component budget', () => {
   })
 
   it('leaves room for the web page button on a five-player report', async () => {
-    const cards = [
-      await squadReportContainer({
-        queueId: 440, win: true, durationS: 2_100, isFullSquad: true,
-        teamKills: 44, teamDeaths: 21, teamAssists: 70,
-        dragons: 4, barons: 2, towers: 11, heralds: 2,
-        mvpLine: 'MVP · player0 went 6/2/10 on Ahri',
-        members: [0, 1, 2, 3, 4].map(member),
-      }),
-    ]
-    for (const container of cards) {
+    for (const container of [await squadReportContainer(fiveStack)]) {
       addBoardButton({ kind: 'container', container }, { base: 'https://recap.example', webToken: 't' }, 'games')
       const json = container.toJSON()
       expect(JSON.stringify(json)).toContain('https://recap.example/s/t#games')

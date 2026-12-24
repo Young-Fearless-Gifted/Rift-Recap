@@ -1,9 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import {
+  championName,
   codeBlock,
   kdaRatio,
+  list,
+  ordinal,
   padLeft,
   padRight,
+  proudScore,
   queueName,
   resultColor,
   winRate,
@@ -11,11 +15,23 @@ import {
 } from '../src/discord/render/tokens.ts'
 
 describe('tokens', () => {
-  it('names the three tracked queues and falls back for anything else', () => {
+  it('names every mode, and never shows a number for one it does not know', () => {
     expect(queueName(420)).toBe('Ranked Solo/Duo')
-    expect(queueName(440)).toBe('Ranked Flex')
     expect(queueName(710)).toBe('Ranked 5s')
-    expect(queueName(1700)).toBe('Queue 1700')
+    expect(queueName(1700)).toBe('Arena')
+    expect(queueName(2400)).toBe('ARAM: Mayhem')
+    expect(queueName(99_999)).toBe('Special mode')
+  })
+
+  it('keeps a low score to itself', () => {
+    expect(proudScore(7.26)).toBe('7.3')
+    expect(proudScore(5)).toBe('5.0')
+    expect(proudScore(4.99)).toBeNull()
+  })
+
+  it('writes places and lists the way people do', () => {
+    expect([1, 2, 3, 4, 11, 22].map(ordinal)).toEqual(['1st', '2nd', '3rd', '4th', '11th', '22nd'])
+    expect([list([]), list(['a']), list(['a', 'b']), list(['a', 'b', 'c'])]).toEqual(['', 'a', 'a and b', 'a, b and c'])
   })
 
   it('calls a deathless game Perfect rather than dividing by zero', () => {
@@ -41,6 +57,17 @@ describe('tokens', () => {
   it('has no win rate to report before a game is played', () => {
     expect(winRate(0, 0)).toBe('—')
     expect(winRate(3, 1)).toBe('75%')
+  })
+})
+
+describe('champion names', () => {
+  it('are written the way the game writes them', () => {
+    const written: Record<string, string> = {
+      LeeSin: 'Lee Sin', MissFortune: 'Miss Fortune', TahmKench: 'Tahm Kench', Kaisa: 'Kai’Sa', Belveth: 'Bel’Veth',
+      DrMundo: 'Dr. Mundo', JarvanIV: 'Jarvan IV', MonkeyKing: 'Wukong', Leblanc: 'LeBlanc', KSante: 'K’Sante',
+      Nunu: 'Nunu & Willump', Renata: 'Renata Glasc', Ahri: 'Ahri',
+    }
+    for (const [key, name] of Object.entries(written)) expect(championName(key)).toBe(name)
   })
 })
 

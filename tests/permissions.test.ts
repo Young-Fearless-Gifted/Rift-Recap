@@ -8,7 +8,7 @@ import { REQUIRED_POST_PERMISSIONS, inviteUrl } from '../src/discord/permissions
  * one and not the other would send people an invite that still fails the check.
  */
 describe('setchannel invite', () => {
-  it('asks for exactly the permissions the guard requires', () => {
+  it('asks for the permissions the guard requires, and a reaction', () => {
     const url = new URL(inviteUrl('123'))
     const granted = BigInt(url.searchParams.get('permissions') ?? '0')
 
@@ -16,14 +16,16 @@ describe('setchannel invite', () => {
       expect(granted & flag, `invite is missing ${label}`).toBe(flag)
     }
     const demanded = REQUIRED_POST_PERMISSIONS.reduce((bits, entry) => bits | entry.flag, 0n)
-    expect(granted, 'invite grants more than the guard requires').toBe(demanded)
+    expect(granted, 'invite grants more than it says').toBe(demanded | PermissionFlagsBits.AddReactions)
   })
 
-  it('requires view, send and embed — the three an embed post needs', () => {
+  it('requires what a picture that replies to another post needs', () => {
     expect(REQUIRED_POST_PERMISSIONS.map((entry) => entry.flag)).toEqual([
       PermissionFlagsBits.ViewChannel,
       PermissionFlagsBits.SendMessages,
       PermissionFlagsBits.EmbedLinks,
+      PermissionFlagsBits.AttachFiles,
+      PermissionFlagsBits.ReadMessageHistory,
     ])
   })
 

@@ -81,10 +81,10 @@ export class RiotClient {
   /**
    * Ranked League match ids, newest first.
    *
-   * `type=ranked` covers every queue the bot tracks in one request, Ranked 5s
-   * included (checked against live data 2026-12-21), and leaves out the ARAMs
-   * that would otherwise be fetched only to be thrown away. Riot returns at
-   * most `MATCH_IDS_PAGE` ids per request.
+   * `type=ranked` covers all three ranked queues in one request, Ranked 5s
+   * included (checked against live data 2026-12-21). Used by `/link`, which reads
+   * a newcomer's ranked history. Riot returns at most `MATCH_IDS_PAGE` ids per
+   * request.
    */
   async getRankedMatchIds(
     puuid: string,
@@ -93,9 +93,12 @@ export class RiotClient {
     return this.matchIds(puuid, { type: 'ranked' }, query)
   }
 
-  /** Match ids from one queue, newest first. For the normal queues `type=ranked` leaves out. */
-  async getQueueMatchIds(puuid: string, queueId: number, query: MatchIdQuery): Promise<string[]> {
-    return this.matchIds(puuid, { queue: String(queueId) }, query)
+  /**
+   * Match ids from every mode, newest first. Riot leaves out the modes it keeps
+   * private: ARAM: Mayhem is never in the list, and asking for one is a 403.
+   */
+  async getMatchIds(puuid: string, query: MatchIdQuery): Promise<string[]> {
+    return this.matchIds(puuid, {}, query)
   }
 
   private async matchIds(

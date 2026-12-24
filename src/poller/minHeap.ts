@@ -89,7 +89,12 @@ export const byNextPollAt = (a: PollEntry, b: PollEntry): number => a.nextPollAt
 
 /** Active = a game finished in the last hour. */
 export const ACTIVE_POLL_MS = 2 * 60_000
-export const IDLE_POLL_MS = 20 * 60_000
+/**
+ * How long the first game of a night can go unnoticed. It was 20 minutes, and
+ * one in ten of them took nearly that long. A check with nothing new is one
+ * request, so eight idle players cost under two of the key's fifty a minute.
+ */
+export const IDLE_POLL_MS = 5 * 60_000
 export const ACTIVE_WINDOW_MS = 60 * 60_000
 
 /**
@@ -98,8 +103,8 @@ export const ACTIVE_WINDOW_MS = 60 * 60_000
  * The window runs from when the last game *ended*, not when it began. Measured
  * from the start, a 45-minute game would leave a player "active" for only the
  * 15 minutes after they actually stopped playing — exactly when they are most
- * likely to queue again — and the next game would then wait up to 20 minutes
- * to be noticed instead of 2.
+ * likely to queue again — and the next game would then wait for an idle check
+ * instead of an active one.
  */
 export function pollIntervalFor(lastMatchEndedAt: Date | null, now: number): number {
   if (!lastMatchEndedAt) return IDLE_POLL_MS

@@ -10,6 +10,7 @@ import { pageOf, withBoardLink } from '../boardLink.ts'
 import { replyOptions } from '../poster.ts'
 import { renderRecords, withPicture } from '../render/index.ts'
 import { recordsPicture } from '../render/pictures.ts'
+import { championName } from '../render/tokens.ts'
 import type { Command } from './index.ts'
 
 /** Postgres only — reads the records table the match pipeline writes. */
@@ -45,7 +46,7 @@ export const records: Command = {
                 value:
                   formatRecordValue(key, record.value) +
                   (record.champion && !CAREER_RECORDS.includes(key)
-                    ? ` on ${record.champion === 'MonkeyKing' ? 'Wukong' : record.champion}`
+                    ? ` on ${championName(record.champion)}`
                     : ''),
                 setAt: record.setAt,
               },

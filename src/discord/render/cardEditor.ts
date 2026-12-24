@@ -15,17 +15,31 @@ import {
   TextDisplayBuilder,
   escapeMarkdown,
 } from 'discord.js'
+import { milestoneLabel } from '../../features/alertRules.ts'
+import { FRAMES } from '../../features/frameRules.ts'
 import { MOMENTS } from '../../features/momentRules.ts'
 import { momentAlert, type CardEditorView, type MomentView } from '../embeds.ts'
-import { COLORS } from './tokens.ts'
+import { COLORS, championName } from './tokens.ts'
 
-export const CARD_IDS = { title: 'card:title', champion: 'card:champion', quote: 'card:quote' } as const
+export const CARD_IDS = {
+  title: 'card:title', champion: 'card:champion', skin: 'card:skin', frame: 'card:frame', quote: 'card:quote',
+} as const
 export const NO_CHOICE = 'none'
 
 const text = (content: string): TextDisplayBuilder => new TextDisplayBuilder().setContent(content)
-const championName = (champion: string): string => (champion === 'MonkeyKing' ? 'Wukong' : champion)
 
 const quoteLine = (quote: string): string => `> *“${escapeMarkdown(quote)}”*`
+
+/** Discord allows 25 choices in a menu. No champion has more skins than that yet. */
+const CHOICES = 25
+
+const menu = (
+  id: string,
+  options: readonly { readonly label: string; readonly value: string; readonly description?: string; readonly default?: boolean }[],
+): ActionRowBuilder<StringSelectMenuBuilder> =>
+  new ActionRowBuilder<StringSelectMenuBuilder>().addComponents(
+    new StringSelectMenuBuilder().setCustomId(id).addOptions(...options.slice(0, CHOICES)),
+  )
 
 export function cardEditorContainer(view: CardEditorView): ContainerBuilder {
   const container = new ContainerBuilder()
@@ -35,29 +49,45 @@ export function cardEditorContainer(view: CardEditorView): ContainerBuilder {
   if (view.titles.length === 0) {
     container.addTextDisplayComponents(text('-# Do something special in a game and its name unlocks here.'))
   } else {
-    container.addActionRowComponents(
-      new ActionRowBuilder<StringSelectMenuBuilder>().addComponents(
-        new StringSelectMenuBuilder().setCustomId(CARD_IDS.title).addOptions(
-          { label: 'No title', value: NO_CHOICE, default: view.title === null },
-          ...view.titles.map((kind) => ({
-            label: MOMENTS[kind].title, description: MOMENTS[kind].how, value: kind, default: view.title === kind,
-          })),
-        ),
-      ),
-    )
+    container.addActionRowComponents(menu(CARD_IDS.title, [
+      { label: 'No title', value: NO_CHOICE, default: view.title === null },
+      ...view.titles.map((kind) => ({
+        label: MOMENTS[kind].title, description: MOMENTS[kind].how, value: kind, default: view.title === kind,
+      })),
+    ]))
+  }
+
+  container.addTextDisplayComponents(text('**Frame** · from quests you’ve finished'))
+  if (view.frames.length === 0) {
+    container.addTextDisplayComponents(text('-# Finish a quest and it unlocks one. `/profile` has yours.'))
+  } else {
+    container.addActionRowComponents(menu(CARD_IDS.frame, [
+      { label: 'No frame', value: NO_CHOICE, default: view.frame === null },
+      ...view.frames.map((key) => ({
+        label: FRAMES[key].title,
+        description: milestoneLabel({ key: FRAMES[key].quest, detail: String(FRAMES[key].rung) }),
+        value: key,
+        default: view.frame === key,
+      })),
+    ]))
   }
 
   if (view.champions.length > 0) {
-    container.addTextDisplayComponents(text('**Champion art** · from champions you’ve played')).addActionRowComponents(
-      new ActionRowBuilder<StringSelectMenuBuilder>().addComponents(
-        new StringSelectMenuBuilder().setCustomId(CARD_IDS.champion).addOptions(
-          { label: 'My most played', value: NO_CHOICE, default: !view.champions.includes(view.champion ?? '') },
-          ...view.champions.map((champion) => ({
-            label: championName(champion), value: champion, default: view.champion === champion,
-          })),
-        ),
-      ),
-    )
+    container
+      .addTextDisplayComponents(text('**Champion art** · from champions you’ve played'))
+      .addActionRowComponents(menu(CARD_IDS.champion, [
+        { label: 'My most played', value: NO_CHOICE, default: !view.champions.includes(view.champion ?? '') },
+        ...view.champions.map((champion) => ({
+          label: championName(champion), value: champion, default: view.champion === champion,
+        })),
+      ]))
+  }
+  if (view.skins.length > 1) {
+    container.addActionRowComponents(menu(CARD_IDS.skin, view.skins.map((skin) => ({
+      label: skin.name, value: String(skin.num), default: skin.num === view.skin,
+    }))))
+  } else if (view.champions.length > 0 && !view.champion) {
+    container.addTextDisplayComponents(text('-# Pick a champion and you can pick a skin too.'))
   }
 
   return container

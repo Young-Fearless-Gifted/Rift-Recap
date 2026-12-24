@@ -374,7 +374,9 @@ const LINEUP_ORDER = new Map(['TOP', 'JUNGLE', 'MIDDLE', 'BOTTOM', 'UTILITY']
   .map((role, index) => [role, index]))
 
 /** Top to Support, then by puuid so a missing role cannot shuffle the row. */
-const inLineupOrder = (players: readonly SquadAppearance[]): SquadAppearance[] =>
+export const inLineupOrder = <T extends { readonly puuid: string; readonly role?: string | null }>(
+  players: readonly T[],
+): T[] =>
   [...players].sort((a, b) =>
     (LINEUP_ORDER.get(a.role ?? '') ?? LINEUP_ORDER.size) -
     (LINEUP_ORDER.get(b.role ?? '') ?? LINEUP_ORDER.size) ||

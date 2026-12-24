@@ -11,12 +11,10 @@ const schema = z.object({
   DATABASE_URL: z.string().min(1),
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace']).default('info'),
   /**
-   * How the auto-posted squad report, session recap and weekly awards are drawn.
-   *
-   * `container` is the default: Discord's Components V2, which is the only
-   * layout that puts a champion portrait beside each player without rendering
-   * anything. `embed` is the classic surface, kept as a fallback. Nothing is
-   * ever posted as a rendered picture.
+   * How everything is drawn. `container` is the default: Discord's Components V2,
+   * holding a picture from the site, or a champion portrait beside each player
+   * when there is no picture. `embed` is the classic surface with neither, kept
+   * as the way back.
    */
   REPORT_STYLE: z.enum(['embed', 'container']).default('container'),
   /** Where the web page in `web/` is hosted. Unset turns `/webpage` off. */

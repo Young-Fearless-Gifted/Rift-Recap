@@ -1,338 +1,133 @@
 /**
- * Render every surface, in both styles, without touching Discord.
+ * Render every surface, in every form, without touching Discord.
  *
- * Runs on sample data by default, so it needs no database and no Riot key —
- * which is the point: the pentakill alert, the rank-up alert and the weekly
- * awards have never fired in a real server, and this is the only way to look
- * at them before they do. It is also where the README screenshots come from.
+ * Runs on the sample data in `web/lib/sampleViews.ts`, so it needs no database
+ * and no Riot key — which is the point: a pentakill and the year in review have
+ * never fired in a real server, and this is the only way to look at them before
+ * they do. It is also where the README screenshots and demo videos come from.
  *
  * ```
- * npm run preview                 # dump the embed/container JSON
- * npm run preview -- --post       # also post them into the bot test server
+ * npm run preview                 # the messages as JSON, and every picture as a PNG
+ * npm run preview:post            # also post them into the bot test server
  * ```
  *
  * `--post` goes to BOT_TEST_CHANNEL below and nowhere else. Previews are
  * noisy by nature and the other server has people reading it.
  */
-import { mkdir, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { Client, GatewayIntentBits, type ContainerBuilder } from 'discord.js'
 import { env } from '../src/env.ts'
 import { logger } from '../src/logger.ts'
-import { BADGES } from '../src/matches/badges.ts'
-import { AWARD_EMOJI, AWARD_LABELS } from '../src/features/awardRules.ts'
-import { RECORD_LABELS, nextRungs } from '../src/features/alertRules.ts'
-import { roadToGold, soloForm } from '../src/features/goldRules.ts'
-import { MOMENT_KEYS } from '../src/features/momentRules.ts'
+import { RECORD_LABELS, formatRecordValue } from '../src/features/alertRules.ts'
 import {
-  donnieEmbed,
-  momentAlert,
-  highlightAlert,
-  profileEmbed,
   duoDetailEmbed,
+  highlightAlert,
+  momentAlert,
+  profileEmbed,
   rateEmbed,
+  roadEmbed,
   sessionRecap,
   squadReport,
   weeklyAwardsEmbed,
-  type CardEditorView,
-  type DonnieView,
-  type MomentView,
+  wrappedEmbed,
   type DuoBoardView,
   type DuoDetailView,
-  type HighlightView,
-  type ProfileView,
   type RateView,
   type RecordsView,
-  type SessionRecapView,
-  type SquadReportView,
-  type StackView,
-  type WeeklyAwardsView,
+  type RoadView,
 } from '../src/discord/embeds.ts'
 import {
-  donnieContainer,
   duoBoardContainer,
   duoDetailContainer,
   highlightContainer,
   profileContainer,
   rateContainer,
   recordsContainer,
+  roadContainer,
   sessionRecapContainer,
   squadReportContainer,
   stackContainer,
   weeklyAwardsContainer,
+  wrappedContainer,
 } from '../src/discord/render/container.ts'
 import { cardEditorContainer, momentContainer } from '../src/discord/render/cardEditor.ts'
 import { addBoardButton, addBoardLine, type BoardTarget } from '../src/discord/render/boardLinks.ts'
-import { COLORS, opggProfileUrl } from '../src/discord/render/tokens.ts'
+import {
+  awardsPicture,
+  duoPicture,
+  pictureContainer,
+  profilePicture,
+  rankUpPicture,
+  ratePicture,
+  recapPicture,
+  recordsPicture,
+  reportPicture,
+  roadPicture,
+  stackPicture,
+  wrappedPicture,
+  type Picture,
+} from '../src/discord/render/pictures.ts'
+import { COLORS, championName, opggProfileUrl } from '../src/discord/render/tokens.ts'
 import { describeBuild } from '../src/discord/render/build.ts'
 import { championTags } from '../src/discord/render/championEmoji.ts'
 import { championIconUrl } from '../src/discord/render/champions.ts'
 import { post, setPosterClient } from '../src/discord/poster.ts'
+import * as sample from '../web/lib/sampleViews.ts'
 
 /** The bot test server's channel. Previews never go anywhere else. */
 const BOT_TEST_CHANNEL = '1578357068124127354'
-const BOT_TEST_GUILD = '1578277111326707824'
 
 const OUT = 'preview'
 const shouldPost = process.argv.includes('--post')
 
-/* ------------------------------------------------------------ sample data */
-
-const squadView = async (): Promise<SquadReportView> => ({
-  queueId: 710,
-  win: true,
-  durationS: 1_844,
-  isFullSquad: true,
-  heading: '⚔️ THE FIVE',
-  teamKills: 27,
-  teamDeaths: 16,
-  teamAssists: 31,
-  dragons: 3,
-  barons: 2,
-  towers: 9,
-  heralds: 1,
-  thumbnailUrl: await championIconUrl('Aphelios'),
-  members: [
-    { gameName: 'notkael', tagLine: 'kale', champion: 'Aphelios', role: 'BOTTOM', kills: 3, deaths: 2, assists: 8, score: 7.5, badge: 'MVP', isMvp: true, csPerMinute: 8.1, visionScore: 24, badgeLabel: '👑 MVP' },
-    { gameName: 'mimumashin', tagLine: 'NA1', champion: 'Fiora', role: 'TOP', kills: 9, deaths: 4, assists: 4, score: 6.3, badge: 'PLAYMAKER', isMvp: false, csPerMinute: 7.4, visionScore: 15, badgeLabel: '🤝 In the Fight' },
-    { gameName: 'bibi', tagLine: 'NA0', champion: 'Ahri', role: 'MIDDLE', kills: 11, deaths: 3, assists: 2, score: 6.0, badge: 'DAMAGE_DEALER', isMvp: false, csPerMinute: 7.9, visionScore: 18, badgeLabel: '🔥 Big Damage' },
-    { gameName: 'fumu', tagLine: 'aeri', champion: 'Hecarim', role: 'JUNGLE', kills: 4, deaths: 2, assists: 7, score: 4.4, badge: 'FRONTLINE', isMvp: false, csPerMinute: 5.2, visionScore: 21, badgeLabel: '🛡 Frontline' },
-    { gameName: 'Graupel', tagLine: '11037', champion: 'Rell', role: 'UTILITY', kills: 0, deaths: 5, assists: 10, score: 3.8, badge: 'VISION_KING', isMvp: false, csPerMinute: 1.1, visionScore: 52, badgeLabel: `${BADGES.VISION_KING.emoji} ${BADGES.VISION_KING.label}` },
-  ],
-  mvpLine: '👑 MVP · notkael on Aphelios · 8.1 CS/m',
-})
-
-/**
- * The sample recap links its Game 3 to the sample squad report. With `--post`
- * that is the report message just posted; without, the channel itself, so the
- * link in `preview/*.json` still goes somewhere real.
- */
-const recapView = (reportMessageId?: string | null): SessionRecapView => ({
-  games: 3,
-  wins: 2,
-  startedAt: new Date('2026-12-05T03:10:00Z'),
-  endedAt: new Date('2026-12-05T05:15:00Z'),
-  players: [
-    { gameName: 'bibi', games: 3, avgScore: 7.0, mvps: 1, isCarry: false, champions: ['Ekko', 'Ahri'] },
-    { gameName: 'fumu', games: 3, avgScore: 7.5, mvps: 2, isCarry: true, champions: ['Sona'] },
-  ],
-  highlight: '**Game 3** · fumu recorded 54 vision score on Sona',
-  gameLinks: [{
-    number: 3,
-    url: `https://discord.com/channels/${BOT_TEST_GUILD}/${BOT_TEST_CHANNEL}${reportMessageId ? `/${reportMessageId}` : ''}`,
-  }],
-})
-
-const awardsView = (): WeeklyAwardsView => ({
-  since: new Date('2026-11-29T02:00:00Z'),
-  until: new Date('2026-12-06T02:00:00Z'),
-  rows: ([
-    { key: 'BEST_SINGLE_GAME', subject: 'bibi', value: '8.8/10 on Ekko · 14 kills', champion: 'Ekko' },
-    { key: 'LONGEST_WIN_STREAK', subject: 'bibi', value: '5 wins in a row', champion: 'Ahri' },
-    { key: 'MOST_MVPS', subject: 'notkael', value: '4 MVPs', champion: 'Aphelios' },
-    { key: 'BIGGEST_LP_CLIMB', subject: 'fumu', value: 'Emerald IV → Emerald III' },
-    { key: 'MOST_IMPROVED', subject: 'Graupel', value: '+0.8 avg. performance score' },
-    { key: 'DUO_OF_THE_WEEK', subject: 'bibi + notkael', value: '6W 3L' },
-  ] as const).map((award) => ({
-    emoji: AWARD_EMOJI[award.key], label: AWARD_LABELS[award.key], ...award,
-  })),
-})
-
-/** Sample post-game alerts. */
-const alertViews = (): Record<string, HighlightView> => ({
-  pentakill: {
-    emoji: '🔥',
-    heading: 'PENTAKILL',
-    detail: '**bibi** on Ahri · 11 kills that game',
-    accent: COLORS.pentakill,
-    champion: 'Ahri',
-  },
-  'quadra-kill': {
-    emoji: '🔥',
-    heading: 'QUADRA KILL',
-    detail: '**notkael** on Aphelios · 12 kills that game',
-    accent: COLORS.pentakill,
-    champion: 'Aphelios',
-  },
-  'rank-up': {
-    emoji: '🏆',
-    heading: 'RANK UP',
-    detail: '**fumu** · Gold III → **Gold II** · 34 LP · Ranked Solo/Duo',
-    accent: COLORS.rankUp,
-  },
-  'server-record': {
-    emoji: '📜',
-    heading: 'NEW SERVER RECORD',
-    detail: '**notkael** · Most kills in a game: 17 · previous record: 14',
-    accent: COLORS.record,
-    champion: 'Aphelios',
-  },
-  milestone: {
-    emoji: '🏅',
-    heading: 'MILESTONE',
-    detail: '**bibi** · Won on 5 champions\n-# Next: Won on 10 champions',
-    accent: COLORS.milestone,
-    champion: 'Ekko',
-  },
-})
-
-const profileView = (): ProfileView => ({
-  gameName: 'fumu',
-  tagLine: 'aeri',
-  title: 'UNTOUCHABLE',
-  champion: 'Riven',
-  quote: 'one more game',
-  rank: 'Platinum IV · 29 LP',
-  collection: MOMENT_KEYS.map((kind) => ({
-    kind, count: { HISTORY: 4, UNTOUCHABLE: 2, EVERYWHERE: 2, LOCKED_IN: 1 }[kind as string] ?? 0,
-  })),
-  quests: nextRungs({ games: 54, mvps: 4, championsWonOn: 11 }),
-  opggUrl: opggProfileUrl('fumu', 'aeri'),
-})
+/* ------------------------------------------------ what only the words need */
 
 /** A real Sona build, drawn as icons when `npm run emoji:sync` has run. */
-const sampleBuild = await describeBuild({
+const build = await describeBuild({
   keystone: 8214, secondaryTree: 8300, spells: [4, 3],
   items: [3870, 3158, 6617, 3504], trinket: 3364,
 })
+const opggUrl = opggProfileUrl('fumu', 'aeri')
 
-const rateView = (): RateView => ({
-  gameName: 'fumu',
-  tagLine: 'aeri',
-  champion: 'Sona',
-  role: 'UTILITY',
-  win: false,
-  kills: 0,
-  deaths: 4,
-  assists: 12,
-  score: 6.1,
+const rate: RateView = {
+  ...sample.lastGame, tagLine: 'aeri', badge: 'MVP', build, opggUrl,
   scoring: {
-    combat: 0.52, vision: 0.74, objectives: 0.56, utility: 0.62,
-    phases: { early: 0.48, mid: 0.61 },
-    championSampleSize: 28,
+    combat: 0.82, vision: 0.94, objectives: 0.56, utility: 0.88, phases: { early: 0.68, mid: 0.81 }, championSampleSize: 28,
   },
-  badge: null,
-  isMvp: false,
-  killParticipation: 0.48,
-  damageShare: 0.07,
-  csPerMinute: 1.0,
-  visionPerMinute: 3.52,
+  killParticipation: 0.88, damageShare: 0.07, csPerMinute: 1.0, visionPerMinute: 2.13,
   startedAt: new Date(Date.now() - 2 * 86_400_000),
-  queueId: 420,
-  build: sampleBuild,
-  opggUrl: opggProfileUrl('fumu', 'aeri'),
-})
+}
 
-const duoBoardView = (): DuoBoardView => ({
+const duoBoard: DuoBoardView = {
+  crowned: { nameA: 'bibi', nameB: 'fumu', games: 24, wins: 15, losses: 9, avgScore: 6.4 },
   pairs: [
-    { nameA: 'fumu', nameB: 'bibi', games: 7, wins: 4, losses: 3, avgScore: 6.4 },
+    { nameA: 'bibi', nameB: 'notkael', games: 9, wins: 6, losses: 3, avgScore: 6.9 },
     { nameA: 'mimumashin', nameB: 'Graupel', games: 4, wins: 2, losses: 2, avgScore: 5.8 },
   ],
-  crowned: { nameA: 'bibi', nameB: 'notkael', games: 9, wins: 6, losses: 3, avgScore: 6.9 },
   minGamesToCrown: 3,
-})
+}
 
-const duoDetailView = (): DuoDetailView => ({
-  nameA: 'fumu',
-  nameB: 'ODD EYE CIRCLE',
-  games: 7,
-  wins: 3,
-  losses: 4,
-  avgScore: 5.3,
-  bestGame: {
-    avgScore: 7.2,
-    queueId: 440,
-    startedAt: new Date('2026-12-06T04:18:00Z'),
-    championA: 'Rengar',
-    championB: 'Ezreal',
-  },
-})
+const duoDetail: DuoDetailView = {
+  ...duoBoard.crowned!,
+  bestGame: { ...sample.duo.best!, championA: 'Ekko', championB: 'Sona' },
+}
 
-// Fictional handles keep this sample distinct from a real match result.
-const stackView = (): StackView => ({
-  games: 9,
-  wins: 4,
-  losses: 5,
-  avgScore: 6.2,
-  page: 0,
-  totalLineups: 3,
-  bestFive: {
-    names: ['notkael', 'Graupel', 'bibi', 'mimumashin', 'fumu'],
-    games: 7,
-    wins: 4,
-    losses: 3,
-    avgScore: 6.2,
-    hours: 3.9,
-    bestRun: 3,
-    lastPlayedAt: new Date('2026-12-04T02:11:00Z'),
-    milestones: {
-      earned: ['5 games together', '3 wins together', '3 wins in a row'],
-      next: '7 of 10 games together',
-    },
-    featuredGame: {
-      win: true,
-      avgScore: 7.4,
-      startedAt: new Date('2026-12-04T02:11:00Z'),
-      durationS: 1_938,
-      queueId: 440,
-      mvpName: 'mimumashin',
-      objectives: { kills: 29, dragons: 3, barons: 1, heralds: 1, towers: 8 },
-      players: [
-        { gameName: 'mimumashin', champion: 'Fiora', role: 'TOP', isMvp: true },
-        { gameName: 'fumu', champion: 'MonkeyKing', role: 'JUNGLE' },
-        { gameName: 'bibi', champion: 'Ezreal', role: 'MIDDLE' },
-        { gameName: 'notkael', champion: 'Graves', role: 'BOTTOM' },
-        { gameName: 'Graupel', champion: 'Rengar', role: 'UTILITY' },
-      ],
-    },
-    crowned: false,
-    isMostPlayed: true,
-  },
-  minGamesToCrown: 3,
-  totals: { kills: 251, deaths: 270, assists: 406, objectives: 108, vision: 1675, hours: 5.0 },
-  bestRun: 3,
-})
+const records: RecordsView = {
+  rows: sample.records.map(({ key, gameName, value, champion, setAt }) => ({
+    label: RECORD_LABELS[key], gameName, setAt,
+    value: `${formatRecordValue(key, value)}${champion ? ` on ${championName(champion)}` : ''}`,
+  })),
+}
 
-const momentView = (): MomentView => ({
-  gameName: 'Sample Bot', champion: 'Vayne', kind: 'UNTOUCHABLE', line: 'Won without dying', number: 29, times: 2,
-  kills: 11, deaths: 0, assists: 7, queueId: 420, pictureUrl: 'https://rift-recap.example/card/sample',
-})
-const cardEditorView = (): CardEditorView => ({
-  gameName: 'Sample Bot', tagLine: 'DEMO', title: 'MENACE', champion: 'Yasuo', quote: 'mid gap',
-  titles: ['UNTOUCHABLE', 'MENACE'], champions: ['Yasuo', 'Ashe', 'Malzahar'],
-})
-
-/** Newest first. */
-const donnieGames = (['Ashe', 'Ashe', 'Yasuo', 'Malzahar', 'Yasuo', 'Yasuo'] as const).map((champion, n) => ({
-  champion, win: n !== 3, kills: 9 - n, deaths: 2 + n, assists: 7 + n, score: 7.1 - n / 2,
-  startedAt: new Date(Date.now() - (n + 1) * 2 * 3_600_000),
-}))
-const donnieTags = await championTags(donnieGames.map((game) => game.champion))
-const donnieView = (): DonnieView => ({
-  gameName: 'Sample Donnie',
-  tagLine: 'DEMO',
-  champion: 'Yasuo',
-  road: roadToGold([
-    { tier: 'SILVER', division: 'II', lp: 81, capturedAt: new Date(Date.now() - 9 * 86_400_000) },
-    { tier: 'SILVER', division: 'I', lp: 58, capturedAt: new Date(Date.now() - 3_600_000) },
-  ]),
-  form: soloForm([...donnieGames].reverse()),
-  games: donnieGames.slice(0, 5).map((game, n) => ({ ...game, championTag: donnieTags[n] ?? game.champion })),
-})
-
-const recordsView = (): RecordsView => ({
-  rows: [
-    { label: RECORD_LABELS.HIGHEST_SCORE, gameName: 'fumu', value: '8.4 on Sona', setAt: new Date(Date.now() - 5 * 86_400_000) },
-    { label: RECORD_LABELS.MOST_KILLS, gameName: 'bibi', value: '19 kills on Corki', setAt: new Date(Date.now() - 2 * 86_400_000) },
-    { label: RECORD_LABELS.LONGEST_WIN_STREAK, gameName: 'notkael', value: '3 wins', setAt: new Date(Date.now() - 86_400_000) },
-    { label: RECORD_LABELS.MOST_MVPS, gameName: 'bibi', value: '8 MVPs', setAt: new Date(Date.now() - 86_400_000) },
-  ],
-})
+const withTags = async (road: typeof sample.road): Promise<RoadView> => {
+  const tags = await championTags(road.games.map((game) => game.champion))
+  return { ...road, games: road.games.map((game, n) => ({ ...game, championTag: tags[n] ?? game.champion })) }
+}
+const [road, donnie] = [await withTags(sample.road), await withTags(sample.donnie)]
 
 /* ----------------------------------------------------------------- render */
 
 await mkdir(OUT, { recursive: true })
-
-const squad = await squadView()
 const written: string[] = []
 
 const json = async (name: string, value: unknown): Promise<void> => {
@@ -343,50 +138,81 @@ const json = async (name: string, value: unknown): Promise<void> => {
 
 /** Cards as they look in a server whose web page is on. */
 const PAGE = { base: 'https://rift-recap.example', webToken: 'sample' }
-const linked = (container: ContainerBuilder, to: BoardTarget): unknown => {
+const linked = (container: ContainerBuilder, to: BoardTarget): ContainerBuilder => {
   addBoardLine({ kind: 'container', container }, PAGE, to)
-  return container.toJSON()
+  return container
 }
-const withButton = (container: ContainerBuilder, to: BoardTarget): unknown => {
+const withButton = (container: ContainerBuilder, to: BoardTarget): ContainerBuilder => {
   addBoardButton({ kind: 'container', container }, PAGE, to)
-  return container.toJSON()
+  return container
 }
 
-// Style one: embeds.
-await json('squad-report.embed', squadReport(squad).toJSON())
-await json('session-recap.embed', sessionRecap(recapView()).toJSON())
-await json('weekly-awards.embed', weeklyAwardsEmbed(awardsView(), await championIconUrl('Ekko')).toJSON())
-for (const [name, view] of Object.entries(alertViews())) {
-  await json(`${name}.embed`, highlightAlert(view).toJSON())
+// What people normally see: a picture, and what goes under it. The pictures
+// themselves are drawn by `web/scripts/pictures.tsx`, under the same names.
+const drawn = (picture: Picture): ContainerBuilder => pictureContainer('attachment://card.png', picture)
+const pictures: Readonly<Record<string, ContainerBuilder>> = {
+  'squad-report': withButton(drawn(reportPicture(PAGE, 'm', sample.comebackReport)), 'games'),
+  'aram-report': withButton(drawn(reportPicture(PAGE, 'm', sample.aramReport)), 'games'),
+  moment: withButton(momentContainer(sample.momentDrop, 'attachment://card.png'), 'binder'),
+  'rank-up': withButton(drawn(rankUpPicture(PAGE, {
+    puuid: 'p', queue: 'RANKED_SOLO_5x5', gameName: sample.rankUp.gameName, from: sample.rankUp.from, to: sample.rankUp.rank,
+  })), 'cards'),
+  'session-recap': withButton(drawn(recapPicture(PAGE, 's', sample.nightRecap)), 'games'),
+  'solo-recap': withButton(drawn(recapPicture(PAGE, 's', sample.soloRecap)), 'games'),
+  'weekly-awards': withButton(drawn(awardsPicture(PAGE, 0, sample.weekAwards)), 'week'),
+  'wrapped-everyone': withButton(drawn(wrappedPicture(PAGE, sample.serverYear)), 'cards'),
+  wrapped: linked(drawn(wrappedPicture(PAGE, sample.year, 'p')), 'cards'),
+  profile: linked(drawn(profilePicture(PAGE, 'p', sample.profile)), sample.profile),
+  rate: linked(drawn(ratePicture(PAGE, 'p', sample.lastGame, { build, opggUrl })), sample.profile),
+  road: linked(drawn(roadPicture(PAGE, 'p', road)), road),
+  donnie: linked(drawn(roadPicture(PAGE, 'p', donnie)), donnie),
+  duo: linked(drawn(duoPicture(PAGE, sample.duo, { others: duoBoard.pairs })), 'duos'),
+  stack: linked(drawn(stackPicture(PAGE, sample.stack)), 'games'),
+  records: linked(drawn(recordsPicture(PAGE, records)), 'records'),
 }
+for (const [name, container] of Object.entries(pictures)) await json(`${name}.picture`, container.toJSON())
 
-// Style two: Components V2.
-await json('squad-report.container', withButton(await squadReportContainer(squad), 'games'))
-await json('session-recap.container', withButton(await sessionRecapContainer(recapView()), 'games'))
-await json('profile.container', linked(profileContainer(profileView()), profileView()))
-for (const [name, view] of Object.entries(alertViews())) {
+// The same in words, for a server with no page or a site that does not answer.
+const words: Record<string, ContainerBuilder> = {
+  'squad-report': withButton(await squadReportContainer(sample.comebackReport), 'games'),
+  'aram-report': withButton(await squadReportContainer(sample.aramReport), 'games'),
+  'session-recap': withButton(await sessionRecapContainer(sample.nightRecap), 'games'),
+  'solo-recap': withButton(await sessionRecapContainer(sample.soloRecap), 'games'),
+  'weekly-awards': withButton(await weeklyAwardsContainer(sample.weekAwards), 'week'),
+  wrapped: linked(wrappedContainer(sample.year), 'cards'),
+  profile: linked(profileContainer(sample.profile), sample.profile),
+  rate: linked(await rateContainer(rate), rate),
+  road: linked(await roadContainer(road), road),
+  donnie: linked(await roadContainer(donnie), donnie),
+  'duo-board': linked(duoBoardContainer(duoBoard), 'duos'),
+  'duo-detail': linked(await duoDetailContainer(duoDetail), 'duos'),
+  stack: linked(await stackContainer(sample.stack), 'games'),
+  records: linked(recordsContainer(records), 'records'),
+  card: linked(cardEditorContainer(sample.cardEditor), sample.cardEditor),
+}
+for (const [name, view] of Object.entries(sample.alerts)) {
   const card = await highlightContainer(view)
-  await json(`${name}.container`, view.accent === COLORS.record ? withButton(card, 'records') : card.toJSON())
+  words[name] = view.accent === COLORS.record ? withButton(card, 'records') : card
 }
-await json('rate.container', linked(await rateContainer(rateView()), rateView()))
-await json('duo-board.container', linked(duoBoardContainer(duoBoardView()), 'duos'))
-await json('duo-detail.container', linked(await duoDetailContainer(duoDetailView()), 'duos'))
-const stackCard = await stackContainer(stackView())
-await json('stack.container', linked(await stackContainer(stackView()), 'games'))
-const awardsCard = await weeklyAwardsContainer(awardsView())
-await json('weekly-awards.container', withButton(await weeklyAwardsContainer(awardsView()), 'week'))
-await json('records.container', linked(recordsContainer(recordsView()), 'records'))
-await json('moment.container', withButton(momentContainer(momentView(), 'https://rift-recap.example/card/sample'), 'binder'))
-await json('moment.embed', highlightAlert(momentAlert(momentView())).toJSON())
-await json('card.container', linked(cardEditorContainer(cardEditorView()), cardEditorView()))
-await json('donnie.container', linked(await donnieContainer(donnieView()), donnieView()))
-await json('donnie.embed', donnieEmbed(donnieView()).toJSON())
-await json('profile.embed', profileEmbed(profileView()).toJSON())
-await json('duo-detail.embed', duoDetailEmbed(duoDetailView()).toJSON())
-await json('rate.embed', rateEmbed(rateView()).toJSON())
+for (const [name, container] of Object.entries(words)) await json(`${name}.container`, container.toJSON())
 
-for (const line of written) logger.info({ file: line }, 'wrote')
-logger.info({ style: env.REPORT_STYLE }, 'preview rendered')
+// And as embeds, the last resort.
+const embeds = {
+  'squad-report': squadReport(sample.comebackReport),
+  'session-recap': sessionRecap(sample.nightRecap),
+  'weekly-awards': weeklyAwardsEmbed(sample.weekAwards, await championIconUrl('Ekko')),
+  moment: highlightAlert(momentAlert(sample.momentDrop)),
+  road: roadEmbed(road),
+  donnie: roadEmbed(donnie),
+  wrapped: wrappedEmbed(sample.year),
+  profile: profileEmbed(sample.profile),
+  'duo-detail': duoDetailEmbed(duoDetail),
+  rate: rateEmbed(rate),
+  ...Object.fromEntries(Object.entries(sample.alerts).map(([name, view]) => [name, highlightAlert(view)])),
+}
+for (const [name, embed] of Object.entries(embeds)) await json(`${name}.embed`, embed.toJSON())
+
+logger.info({ files: written.length, folder: OUT, style: env.REPORT_STYLE }, 'preview rendered')
 
 /* ------------------------------------------------------------------- post */
 
@@ -395,25 +221,11 @@ if (shouldPost) {
   await client.login(env.DISCORD_TOKEN)
   setPosterClient(client)
 
-  await post(BOT_TEST_CHANNEL, { kind: 'embed', embed: squadReport(squad) })
-  const reportId = await post(BOT_TEST_CHANNEL, { kind: 'container', container: await squadReportContainer(squad) })
-  await post(BOT_TEST_CHANNEL, {
-    kind: 'container',
-    container: await sessionRecapContainer(recapView(reportId)),
-  })
-  await post(BOT_TEST_CHANNEL, { kind: 'container', container: awardsCard })
-  await post(BOT_TEST_CHANNEL, { kind: 'container', container: profileContainer(profileView()) })
-  await post(BOT_TEST_CHANNEL, { kind: 'container', container: await rateContainer(rateView()) })
-  await post(BOT_TEST_CHANNEL, { kind: 'container', container: duoBoardContainer(duoBoardView()) })
-  await post(BOT_TEST_CHANNEL, {
-    kind: 'container',
-    container: await duoDetailContainer(duoDetailView()),
-  })
-  await post(BOT_TEST_CHANNEL, { kind: 'container', container: stackCard })
-  await post(BOT_TEST_CHANNEL, { kind: 'container', container: recordsContainer(recordsView()) })
-  for (const view of Object.values(alertViews())) {
-    await post(BOT_TEST_CHANNEL, { kind: 'container', container: await highlightContainer(view) })
+  for (const [name, container] of Object.entries(pictures)) {
+    const files = [{ name: 'card.png', attachment: await readFile(`${OUT}/${name}.png`) }]
+    await post(BOT_TEST_CHANNEL, { kind: 'container', container, files })
   }
+  for (const container of Object.values(words)) await post(BOT_TEST_CHANNEL, { kind: 'container', container })
 
   logger.info({ channelId: BOT_TEST_CHANNEL }, 'preview posted')
   await client.destroy()

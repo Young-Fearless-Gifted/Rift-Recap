@@ -1,6 +1,6 @@
 /**
- * The replies that are a picture: what the site draws, what goes under it, and
- * what it says to someone who cannot see it.
+ * The posts and replies that are a picture: what the site draws, what goes
+ * under it, and what it says to someone who cannot see it.
  *
  * Every one has a version in words as well. `withPicture` in `index.ts` uses
  * that when the page is off or the site does not answer.
@@ -12,26 +12,38 @@ import {
   MediaGalleryItemBuilder,
   TextDisplayBuilder,
   type ButtonBuilder,
+  type CollapsibleBuilder,
 } from 'discord.js'
+import { QUEUE_LABELS } from '../../features/alertRules.ts'
+import { AWARD_LABELS } from '../../features/awardRules.ts'
 import { lineupHeading } from '../../features/duoRules.ts'
 import type { DuoCard } from '../../features/duo.ts'
+import type { RankUpHighlight } from '../../features/highlights.ts'
 import type { LastGame } from '../../features/lastGame.ts'
 import { MOMENTS } from '../../features/momentRules.ts'
 import {
-  donnieDescription,
+  awardsNotes,
   profileDescription,
-  sessionLinksLine,
-  type DonnieView,
+  reportNotes,
+  resultLabel,
+  roadDescription,
+  sessionNotes,
+  wrappedLines,
+  wrappedTitle,
   type DuoPairView,
   type ProfileView,
   type RecordsView,
+  type RoadView,
   type SessionRecapView,
+  type SquadReportView,
   type StackView,
+  type WeeklyAwardsView,
+  type WrappedView,
 } from '../embeds.ts'
 import type { BoardPage } from './boardLinks.ts'
-import { opggRow } from './container.ts'
+import { opggRow, statsFold } from './container.ts'
 import { stackPagerRow } from './stackPager.ts'
-import { COLORS, championName, kda, pictureUrl, proudRecord, score } from './tokens.ts'
+import { COLORS, championName, kda, list, pictureUrl, proudRecord, proudScore, queueName } from './tokens.ts'
 
 export interface Picture {
   /** Where the site draws it. Null when it cannot be drawn. */
@@ -40,6 +52,8 @@ export interface Picture {
   readonly alt: string
   /** Small text under it, for what does not fit. */
   readonly text?: string | null
+  /** The numbers behind it, folded away under the text. */
+  readonly fold?: CollapsibleBuilder | null
   readonly row?: ActionRowBuilder<ButtonBuilder> | null
   /** Everything it shows, for one worth keeping. Without it, it is drawn each time. */
   readonly shows?: string
@@ -47,7 +61,7 @@ export interface Picture {
 
 type Page = BoardPage | null
 
-export function pictureContainer(src: string, { alt, text, row }: Omit<Picture, 'url' | 'shows'>): ContainerBuilder {
+export function pictureContainer(src: string, { alt, text, fold, row }: Omit<Picture, 'url' | 'shows'>): ContainerBuilder {
   const container = new ContainerBuilder()
     .setAccentColor(COLORS.gold)
     .addMediaGalleryComponents(
@@ -55,6 +69,7 @@ export function pictureContainer(src: string, { alt, text, row }: Omit<Picture, 
       new MediaGalleryBuilder().addItems(new MediaGalleryItemBuilder().setURL(src).setDescription(alt.slice(0, 1_024))),
     )
   if (text) container.addTextDisplayComponents(new TextDisplayBuilder().setContent(text))
+  if (fold) container.addCollapsibleComponents(fold)
   return row ? container.addActionRowComponents(row) : container
 }
 
@@ -69,10 +84,10 @@ export const profilePicture = (page: Page, puuid: string, view: ProfileView): Pi
   row: view.opggUrl ? opggRow(view.opggUrl) : null,
 })
 
-export const donniePicture = (page: Page, puuid: string, view: DonnieView): Picture => ({
+export const roadPicture = (page: Page, puuid: string, view: RoadView): Picture => ({
   // It draws a climb, so there is no picture until there is a rank and a game.
-  url: page && view.road && view.games.length > 0 ? pictureUrl(page, 'donnie', puuid) : null,
-  alt: donnieDescription(view),
+  url: page && view.road && view.games.length > 0 ? pictureUrl(page, view.voice ? 'donnie' : 'road', puuid) : null,
+  alt: roadDescription(view),
   row: view.opggUrl ? opggRow(view.opggUrl) : null,
 })
 
@@ -86,7 +101,7 @@ export const ratePicture = (
   url: page && pictureUrl(page, 'rate', puuid),
   alt: sentences(
     `${game.gameName} on ${championName(game.champion)}: ${kda(game.kills, game.deaths, game.assists)}, ${game.win ? 'a win' : 'a loss'}`,
-    `${score(game.score)} performance score`,
+    proudScore(game.score) && `${proudScore(game.score)} performance score`,
     ...game.standouts.map(({ value, label }) => `${value} ${label}`),
     game.card && `Earned ${MOMENTS[game.card.kind].title}, card No. ${game.card.number}`,
   ),
@@ -145,27 +160,61 @@ export const recordsPicture = (page: Page, { rows }: RecordsView): Picture => ({
   alt: sentences(...rows.map((row) => `${row.label}: ${row.value}, ${row.gameName}`)),
 })
 
-const list = (items: readonly string[]): string =>
-  items.length < 2 ? items.join('') : `${items.slice(0, -1).join(', ')} and ${items.at(-1)}`
-
+/** Everyone and every stack is on the picture, so only the small print goes under it. */
 export function recapPicture(page: Page, sessionId: string, view: SessionRecapView): Picture {
   const carry = view.players.find((player) => player.isCarry)
-  const others = view.players
-    .filter((player) => !player.isCarry)
-    .map(({ gameName, champions = [] }) =>
-      champions.length > 0 ? `**${gameName}** on ${list(champions.map(championName))}` : `**${gameName}**`,
-    )
-  const links = sessionLinksLine(view.gameLinks)
   return {
-    url: page && view.carryGame ? pictureUrl(page, 'recap', sessionId) : null,
+    // Games typed in by hand have no champions to draw.
+    url: page && view.players.length > 0 ? pictureUrl(page, 'recap', sessionId) : null,
     alt: sentences(
-      `${games(view.games)}, ${view.wins} win${view.wins === 1 ? '' : 's'}`,
+      [games(view.games), proudRecord(view.wins, view.games - view.wins)].filter(Boolean).join(', '),
       carry && `Carry of the Night: ${carry.gameName}`,
-      ...(view.cards ?? []).map((card) => `${card.gameName} earned ${MOMENTS[card.kind].title}`),
+      ...view.players.map(({ gameName, best, honor, line }) =>
+        [`${gameName} ${kda(best.kills, best.deaths, best.assists)} on ${championName(best.champion)}`, honor?.label, line].filter(Boolean).join(', '),
+      ),
+      ...view.stacks.map((stack) =>
+        [`${list(stack.names)}, ${games(stack.games)} together`, proudRecord(stack.wins, stack.games - stack.wins)].filter(Boolean).join(', '),
+      ),
+      view.story?.replace(/\.$/, ''),
     ),
-    text: [
-      others.length > 0 ? `-# Also there: ${others.join(' · ')}` : null,
-      links && `-# ${links}`,
-    ].filter(Boolean).join('\n') || null,
+    text: sessionNotes(view, true).join('\n') || null,
   }
 }
+
+/** A game friends played together. Everyone's numbers are a tap away under it. */
+export const reportPicture = (page: Page, matchId: string, view: SquadReportView): Picture => ({
+  url: page && pictureUrl(page, 'report', matchId),
+  alt: sentences(
+    `${view.heading}, ${resultLabel(view).toLowerCase()} in ${queueName(view.queueId)}`,
+    view.line?.replace(/\.$/, ''),
+    ...view.members.map((member) =>
+      [
+        `${member.gameName} ${kda(member.kills, member.deaths, member.assists)} on ${championName(member.champion)}`,
+        member.honor?.label, member.line,
+      ].filter(Boolean).join(', '),
+    ),
+  ),
+  text: reportNotes(view).join('\n') || null,
+  fold: statsFold(view.members),
+})
+
+export const rankUpPicture = (
+  page: Page,
+  { puuid, queue, gameName, from, to }: Pick<RankUpHighlight, 'puuid' | 'queue' | 'gameName' | 'from' | 'to'>,
+): Picture => ({
+  url: page && pictureUrl(page, 'rankup', puuid, queue),
+  alt: `${gameName} is ${to}, up from ${from} in ${QUEUE_LABELS[queue] ?? queue}`,
+})
+
+/** `at` is when they were worked out, so the site works out the very same week. */
+export const awardsPicture = (page: Page, at: number, view: WeeklyAwardsView): Picture => ({
+  url: page && pictureUrl(page, 'awards', String(at)),
+  alt: sentences(...view.awards.map((award) => `${AWARD_LABELS[award.key]}: ${award.subject}, ${award.value}`)),
+  text: awardsNotes(view, true).join('\n') || null,
+})
+
+/** Without a player it is the whole server's year. */
+export const wrappedPicture = (page: Page, view: WrappedView, puuid?: string): Picture => ({
+  url: page && pictureUrl(page, 'wrapped', String(view.year), ...(puuid ? [puuid] : [])),
+  alt: sentences(wrappedTitle(view), ...wrappedLines(view).map((line) => line.replaceAll('**', ''))),
+})

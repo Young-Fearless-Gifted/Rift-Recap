@@ -22,6 +22,7 @@ export const BACKUP_TABLES = [
   'moments',
   'sessions',
   'session_matches',
+  'typed_games',
 ] as const
 
 export interface BackupHeader {
@@ -103,9 +104,12 @@ export async function restoreBackup(client: Client, text: string): Promise<Backu
     }
     for (const table of BACKUP_TABLES) {
       const lines = rows.get(table) ?? []
+      if (lines.length === 0) continue
+      // Only the columns the backup has, so one added since then gets its default.
+      const columns = Object.keys(JSON.parse(lines[0]!) as object).map((name) => `"${name}"`).join(', ')
       for (let at = 0; at < lines.length; at += CHUNK) {
         await client.query(
-          `INSERT INTO "${table}" SELECT * FROM json_populate_recordset(NULL::"${table}", $1::json)`,
+          `INSERT INTO "${table}" (${columns}) SELECT ${columns} FROM json_populate_recordset(NULL::"${table}", $1::json)`,
           [`[${lines.slice(at, at + CHUNK).join(',')}]`],
         )
       }

@@ -21,11 +21,13 @@ const world = vi.hoisted(() => ({
   player: { historyCheckedAt: null as Date | null, createdAt: new Date(0), lastMatchAt: null },
   fetched: [] as string[],
   listed: [] as { start?: number; count: number; since?: Date }[],
-  /** Normal draft games, and who of my friends is linked. */
-  normalIds: [] as string[],
+  /** Who of my friends is linked. */
   memberships: [] as { guildId: string; puuid: string }[],
   processed: [] as { matchId: string; post: boolean }[],
   catchingUp: [] as boolean[],
+  /** What happened to a game, in order. */
+  steps: [] as string[],
+  unsaved: false,
   ranked: [] as string[][],
 }))
 const rows = world.rows as Map<string, Row>
@@ -33,15 +35,16 @@ const rows = world.rows as Map<string, Row>
 vi.mock('../src/logger.ts', () => ({
   logger: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() },
 }))
+const listIds = async (_: string, query: { start?: number; count: number; since?: Date }) => {
+  world.listed.push(query)
+  const from = query.since?.getTime() ?? 0
+  const inWindow = world.riotIds.filter((id) => (world.startedAt.get(id) ?? 0) >= from)
+  return inWindow.slice(query.start ?? 0, (query.start ?? 0) + query.count)
+}
 vi.mock('../src/riot/riot.ts', () => ({
   riot: {
-    getRankedMatchIds: async (_: string, query: { start?: number; count: number; since?: Date }) => {
-      world.listed.push(query)
-      const from = query.since?.getTime() ?? 0
-      const inWindow = world.riotIds.filter((id) => (world.startedAt.get(id) ?? 0) >= from)
-      return inWindow.slice(query.start ?? 0, (query.start ?? 0) + query.count)
-    },
-    getQueueMatchIds: async () => world.normalIds,
+    getRankedMatchIds: listIds,
+    getMatchIds: listIds,
     getMatch: async (matchId: string) => {
       world.fetched.push(matchId)
       const fail = world.failing.get(matchId)
@@ -86,20 +89,25 @@ vi.mock('../src/matches/performances.ts', () => ({
 vi.mock('../src/matches/processMatch.ts', () => ({
   processMatch: async (matchId: string, _: unknown, { post }: { post: boolean }) => {
     world.processed.push({ matchId, post })
+    world.steps.push('report')
   },
 }))
 vi.mock('../src/features/alerts.ts', () => ({
-  runAlerts: async (_: string, __: unknown, { catchingUp }: { catchingUp: boolean }) => {
+  recordEarned: async (_: string, __: unknown, { catchingUp }: { catchingUp: boolean }) => {
+    if (world.unsaved) throw new Error('no database')
     world.catchingUp.push(catchingUp)
+    world.steps.push('written')
+    return []
   },
+  announce: async () => { world.steps.push('announced') },
 }))
 vi.mock('../src/features/rank.ts', () => ({
   refreshRanksOf: async (puuids: string[]) => { world.ranked.push(puuids) },
 }))
 
-const { pollPlayer } = await import('../src/matches/ingest.ts')
+const { importGame, pollPlayer } = await import('../src/matches/ingest.ts')
 
-const QUEUES: Record<string, number> = { other: 1700, normal: 400 }
+const QUEUES: Record<string, number> = { arena: 1700, normal: 400, custom: 0 }
 
 function rawGame(matchId: string, queueId = QUEUES[matchId.replace(/\d+$/, '')] ?? 420) {
   const match = matchOf([
@@ -125,11 +133,11 @@ function played(count: number, hoursAgo: number, prefix = 'g'): string[] {
 beforeEach(() => {
   rows.clear()
   world.riotIds = []
-  world.normalIds = []
   world.memberships = []
+  world.unsaved = false
   world.startedAt.clear()
   world.failing.clear()
-  for (const list of [world.fetched, world.listed, world.processed, world.catchingUp, world.ranked]) list.length = 0
+  for (const list of [world.fetched, world.listed, world.processed, world.catchingUp, world.ranked, world.steps]) list.length = 0
   Object.assign(world.player, {
     historyCheckedAt: null, createdAt: new Date(now - 30 * 24 * HOUR), lastMatchAt: null,
   })
@@ -212,42 +220,70 @@ describe('what may be announced', () => {
   })
 })
 
-it('fetches a game from an untracked queue once', async () => {
-  played(1, 1, 'other')
+it('writes down what a game earned, then posts the report, then the rest', async () => {
+  played(1, 1)
   await pollPlayer(ME)
-  await pollPlayer(ME)
-  expect(world.fetched).toEqual(['other1'])
+  // The report shows the cards, so they have to be there first.
+  expect(world.steps).toEqual(['written', 'report', 'announced'])
 })
 
-describe('normal games', () => {
+it('still posts the report when what the game earned could not be saved', async () => {
+  played(1, 1)
+  world.unsaved = true
+  await pollPlayer(ME)
+  expect(world.steps).toEqual(['report', 'announced'])
+})
+
+describe('games that are not ranked', () => {
   const linked = (...puuids: string[]) => puuids.map((puuid) => ({ guildId: 'g', puuid }))
 
-  it('keeps and reports one played with a linked friend', async () => {
-    world.normalIds = ['normal1']
-    world.startedAt.set('normal1', now - HOUR)
+  it.each(['normal', 'arena'])('are kept and reported when a linked friend was on the team: %s', async (mode) => {
+    const [id] = played(1, 1, mode)
     world.memberships = linked(ME, 'friend')
-    expect((await pollPlayer(ME)).newMatchIds).toEqual(['normal1'])
-    expect(world.processed).toEqual([{ matchId: 'normal1', post: true }])
+    expect((await pollPlayer(ME)).newMatchIds).toEqual([id])
+    expect(world.processed).toEqual([{ matchId: id, post: true }])
   })
 
-  it('does not keep one played alone, or against a friend, and does not fetch it again', async () => {
-    for (const memberships of [linked(ME), linked(ME, 'rival')]) {
-      const id = `normal${memberships.length}`
-      world.normalIds = [id]
+  it('are not kept when played alone, or against a friend, and not fetched twice', async () => {
+    for (const [n, memberships] of [linked(ME), linked(ME, 'rival')].entries()) {
+      world.riotIds = []
+      const [id] = played(1, 1, `normal${n}`)
       world.memberships = memberships
       await pollPlayer(ME)
       await pollPlayer(ME)
-      expect(rows.has(id)).toBe(false)
+      expect(rows.has(id!)).toBe(false)
       expect(world.fetched.filter((fetched) => fetched === id)).toHaveLength(1)
     }
   })
 
-  it('never asks Riot for ranks after an old one', async () => {
-    world.normalIds = ['normal5']
-    world.startedAt.set('normal5', now - 20 * HOUR)
+  it('are never kept from a custom lobby, whoever was in it', async () => {
+    played(1, 1, 'custom')
+    world.memberships = linked(ME, 'friend')
+    expect((await pollPlayer(ME)).newMatchIds).toEqual([])
+  })
+
+  it('never have Riot asked for ranks, however old', async () => {
+    played(1, 20, 'normal')
     world.memberships = linked(ME, 'friend')
     await pollPlayer(ME)
     expect(world.ranked).toEqual([])
+  })
+})
+
+describe('adding a game from before the bot was watching', () => {
+  beforeEach(() => { world.memberships = [ME, 'friend'].map((puuid) => ({ guildId: 'g', puuid })) })
+
+  it('stores one friends played together, without a post', async () => {
+    const [id] = played(1, 900 * 24, 'normal')
+    expect(await importGame(id!)).toBe(true)
+    expect(rows.has(id!)).toBe(true)
+    expect(world.processed).toEqual([{ matchId: id, post: false }])
+  })
+
+  it('leaves ranked ones to /link, because every stat comes from those', async () => {
+    const [id] = played(1, 900 * 24)
+    expect(await importGame(id!)).toBe(false)
+    expect(rows.has(id!)).toBe(false)
   })
 })
 

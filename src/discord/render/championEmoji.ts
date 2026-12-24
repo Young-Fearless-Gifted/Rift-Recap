@@ -6,10 +6,11 @@
 import { appEmojis } from '../emoji.ts'
 import { logger } from '../../logger.ts'
 import { gameData } from './gameData.ts'
+import { championName } from './tokens.ts'
 
 /** "<:Graves_c104:…> Graves" for each champion, in order. */
 export async function championTags(champions: readonly string[]): Promise<string[]> {
-  const fallback = champions.map((champion) => (champion === 'MonkeyKing' ? 'Wukong' : champion))
+  const fallback = champions.map(championName)
   if (champions.length === 0) return []
 
   try {

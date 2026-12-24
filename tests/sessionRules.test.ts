@@ -4,7 +4,10 @@ import {
   carryOfTheNight,
   isDueForRecap,
   joinsSession,
+  proudGames,
   rankSessionStats,
+  stacksOf,
+  worthARecap,
 } from '../src/sessions/sessionRules.ts'
 import { POST_FRESHNESS_MS } from '../src/matches/squad.ts'
 
@@ -125,5 +128,52 @@ describe('carry of the night', () => {
       { ...stat('b', 8), gameName: 'Bard' },
     ])
     expect(ranked.map((row) => row.gameName)).toEqual(['Bard', 'Ashe'])
+  })
+})
+
+describe('a night worth a recap', () => {
+  it('has two games in it, together or alone', () => {
+    expect(worthARecap({ games: 2, wins: 0, friends: 2 })).toBe(true)
+    expect(worthARecap({ games: 2, wins: 1, friends: 1 })).toBe(true)
+    expect(worthARecap({ games: 1, wins: 1, friends: 5 })).toBe(false)
+  })
+
+  it('is not one somebody lost all of on their own', () => {
+    expect(worthARecap({ games: 4, wins: 0, friends: 1 })).toBe(false)
+  })
+
+  it('lists every game, or only the good ones when it went badly', () => {
+    const game = (win: boolean, kills: number, deaths: number, assists: number) => ({ win, kills, deaths, assists })
+    const [won, close, rough] = [game(true, 2, 6, 3), game(false, 7, 4, 1), game(false, 1, 6, 6)]
+    expect(proudGames([won, rough])).toEqual([won, rough])
+    expect(proudGames([rough, won, close, rough])).toEqual([won, close])
+    // The one good game is already on their card.
+    expect(proudGames([rough, won, rough])).toEqual([])
+  })
+})
+
+describe('who played together', () => {
+  /** One team in one game, "ab" for two friends. */
+  const team = (game: string, puuids: string, win: boolean, queueId = 440, side = 100) =>
+    [...puuids].map((puuid) => ({ game, side, puuid, win, queueId }))
+
+  it('is every group of two or more, most games first', () => {
+    expect(stacksOf([
+      ...team('1', 'ba', true), ...team('2', 'ab', false), ...team('3', 'abc', true, 480), ...team('4', 'd', true),
+    ])).toEqual([
+      { puuids: ['a', 'b'], games: 2, wins: 1, queueIds: [440] },
+      { puuids: ['a', 'b', 'c'], games: 1, wins: 1, queueIds: [480] },
+    ])
+  })
+
+  it('does not count friends on opposite sides', () => {
+    expect(stacksOf([...team('1', 'a', true, 400, 100), ...team('1', 'b', false, 400, 200)])).toEqual([])
+  })
+
+  it('adds the games they typed in to the ones Riot listed', () => {
+    const typed = [{ puuids: ['b', 'a'], queueId: 2400, wins: 2, losses: 1 }, { puuids: ['c'], queueId: 2400, wins: 3, losses: 0 }]
+    expect(stacksOf(team('1', 'ab', false), typed)).toEqual([
+      { puuids: ['a', 'b'], games: 4, wins: 2, queueIds: [2400, 440] },
+    ])
   })
 })

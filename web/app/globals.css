@@ -127,8 +127,15 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .turned .front { --turn: 180deg; visibility: hidden; }
 .turned .back { --turn: 0deg; visibility: visible; }
 .slot:target .side { box-shadow: 0 0 0 5px var(--cyan), 0 10px 22px rgb(0 0 0 / .22); }
+/* A frame somebody unlocked by finishing a quest, around both sides of their card. */
+.framed .side {
+  border: 11px solid transparent; border-radius: 22px;
+  background: linear-gradient(var(--white), var(--white)) padding-box, var(--frame) border-box;
+  box-shadow: inset 0 0 0 3px var(--black), 0 0 0 3px var(--black), 0 10px 22px rgb(0 0 0 / .22);
+}
+.framed .front { padding: .7rem .7rem .75rem; }
 .art { position: relative; isolation: isolate; flex: 1; aspect-ratio: 4 / 4.6; overflow: hidden; border: 2px solid var(--black); border-radius: 9px; background: var(--crimson); }
-.art img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: 50% 12%; }
+.art img { display: block; width: 100%; height: 100%; object-fit: cover; }
 .foil {
   position: absolute; inset: 0; opacity: .18; mix-blend-mode: screen; transition: opacity .3s;
   background: linear-gradient(115deg, transparent 25%, rgb(0 162 232 / .6) 38%, rgb(255 242 0 / .5) 47%, rgb(237 28 36 / .5) 56%, transparent 72%) var(--shine, 30%) 50% / 260% 100%;
@@ -161,6 +168,8 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .rung progress::-webkit-progress-bar { background: var(--white); }
 .rung progress::-webkit-progress-value { background: var(--cyan); }
 .rung progress::-moz-progress-bar { background: var(--cyan); }
+.prize { flex-basis: 100%; font-size: .8125rem; color: var(--quiet); }
+.prize i { display: inline-block; width: .7rem; height: .9rem; border: 1px solid var(--black); border-radius: 3px; vertical-align: -.1rem; }
 
 /* What someone chose for their own card, and the name of a moment card. */
 .ribbon {
@@ -210,6 +219,11 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .record.open { justify-content: center; border: 2px dashed #6d6d78; background: none; }
 
 /* this week */
+.goal { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .25rem 1rem; margin-bottom: 2.25rem; font-size: 1.25rem; font-weight: 700; }
+.goal progress { flex-basis: 100%; appearance: none; height: 1.4rem; border: 3px solid var(--black); border-radius: var(--wobble); overflow: hidden; background: var(--white); }
+.goal progress::-webkit-progress-bar { background: var(--white); }
+.goal progress::-webkit-progress-value { background: var(--yellow); }
+.goal progress::-moz-progress-bar { background: var(--yellow); }
 .week { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(24rem, 100%), 1fr)); gap: 2rem 3rem; align-items: center; }
 .poster { position: relative; isolation: isolate; overflow: hidden; display: flex; align-items: flex-end; min-height: 26rem; padding: 1.75rem; border: 10px solid var(--white); outline: 3px solid var(--black); border-radius: 18px; background: var(--black); color: var(--white); }
 .poster > img { position: absolute; inset: 0; z-index: -1; width: 100%; height: 100%; object-fit: cover; object-position: 70% 15%; mask-image: linear-gradient(15deg, transparent 4%, #000 60%); }

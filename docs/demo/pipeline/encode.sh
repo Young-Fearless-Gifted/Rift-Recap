@@ -35,13 +35,13 @@ VF="fade=t=in:st=0:d=0.45,fade=t=out:st=${FOUT}:d=0.7"
 
 ffmpeg -y -v error -ss "$HEAD" -to "$TAIL" -i "$SRC" \
   -vf "$VF" \
-  -c:v libx264 -preset slow -crf 20 -pix_fmt yuv420p \
+  -c:v libx264 -preset slow -crf 25 -pix_fmt yuv420p \
   -profile:v high -level 4.1 -movflags +faststart -an \
   "$OUT_DIR/$NAME.mp4"
 
 ffmpeg -y -v error -ss "$HEAD" -to "$TAIL" -i "$SRC" \
   -vf "scale=1280:720:flags=lanczos,${VF}" \
-  -c:v libx264 -preset slow -crf 23 -pix_fmt yuv420p \
+  -c:v libx264 -preset slow -crf 28 -pix_fmt yuv420p \
   -movflags +faststart -an \
   "$OUT_DIR/$NAME-720p.mp4"
 

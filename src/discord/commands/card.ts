@@ -11,13 +11,16 @@ import {
   type StringSelectMenuInteraction,
 } from 'discord.js'
 import { prisma } from '../../db.ts'
+import { framesUnlocked } from '../../features/frameRules.ts'
 import { MOMENT_KEYS, QUOTE_LIMIT, cleanQuote, type MomentKey } from '../../features/momentRules.ts'
 import { PLAIN_CARD, cardStyles } from '../../features/moments.ts'
 import { withBoardLink } from '../boardLink.ts'
 import type { CardEditorView } from '../embeds.ts'
 import { replyOptions } from '../poster.ts'
 import { CARD_IDS, NO_CHOICE } from '../render/cardEditor.ts'
+import { dataDragonVersion } from '../render/champions.ts'
 import { renderCardEditor } from '../render/index.ts'
+import { skinsOf } from '../render/skins.ts'
 import type { Command } from './index.ts'
 
 /** Discord allows 25 choices in a menu, and the first one is "no choice". */
@@ -37,8 +40,9 @@ async function editorFor(owner: Owner): Promise<CardEditorView | null> {
   if (!member) return null
   const { puuid, player } = member
 
-  const [styles, earned, played] = await Promise.all([
+  const [styles, milestones, earned, played] = await Promise.all([
     cardStyles(guildId, puuid),
+    prisma.milestone.findMany({ where: { guildId, puuid }, select: { key: true, detail: true } }),
     prisma.moment.findMany({ where: { guildId, puuid }, distinct: ['kind'], select: { kind: true } }),
     prisma.performance.groupBy({
       by: ['champion'],
@@ -49,12 +53,15 @@ async function editorFor(owner: Owner): Promise<CardEditorView | null> {
     }),
   ])
   const kinds = new Set<MomentKey>(earned.map((moment) => moment.kind))
+  const style = styles.get(puuid) ?? PLAIN_CARD
 
   return {
     ...player,
-    ...(styles.get(puuid) ?? PLAIN_CARD),
+    ...style,
     titles: MOMENT_KEYS.filter((kind) => kinds.has(kind)),
     champions: played.map((row) => row.champion),
+    skins: style.champion ? await skinsOf(await dataDragonVersion(), style.champion) : [],
+    frames: framesUnlocked(milestones),
   }
 }
 
@@ -63,11 +70,11 @@ async function replyFor(owner: Owner): Promise<ReturnType<typeof replyOptions> |
   return view && replyOptions(await withBoardLink(owner.guildId, view, await renderCardEditor(view)))
 }
 
-/** Make your card your own: a title you earned, a champion you played, a line of your own. */
+/** Make your card your own: a title and a frame you earned, a champion you played, a line of your own. */
 export const card: Command = {
   data: new SlashCommandBuilder()
     .setName('card')
-    .setDescription('Pick the title, champion and quote on your player card')
+    .setDescription('Pick the title, frame, champion, skin and quote on your player card')
     .addUserOption((option) =>
       option.setName('remove_quote_of').setDescription('Server managers only: take someone’s quote off their card'),
     ),
@@ -137,9 +144,16 @@ export async function handleCardInteraction(
       if (title || picked === NO_CHOICE) await prisma.guildMember.updateMany({ where: owner, data: { cardTitle: title } })
     } else if (interaction.customId === CARD_IDS.champion) {
       const champion = view.champions.find((name) => name === picked) ?? null
+      // A skin belongs to the champion it was picked for.
       if (champion || picked === NO_CHOICE) {
-        await prisma.guildMember.updateMany({ where: owner, data: { cardChampion: champion } })
+        await prisma.guildMember.updateMany({ where: owner, data: { cardChampion: champion, cardSkin: null } })
       }
+    } else if (interaction.customId === CARD_IDS.skin) {
+      const skin = view.skins.find(({ num }) => String(num) === picked)
+      if (skin) await prisma.guildMember.updateMany({ where: owner, data: { cardSkin: skin.num } })
+    } else if (interaction.customId === CARD_IDS.frame) {
+      const frame = view.frames.find((key) => key === picked) ?? null
+      if (frame || picked === NO_CHOICE) await prisma.guildMember.updateMany({ where: owner, data: { cardFrame: frame } })
     }
   }
 

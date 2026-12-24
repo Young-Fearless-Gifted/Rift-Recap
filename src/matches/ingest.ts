@@ -4,21 +4,16 @@ import { logger } from '../logger.ts'
 import { pollIntervalFor } from '../poller/minHeap.ts'
 import { MATCH_IDS_PAGE, RiotApiError } from '../riot/client.ts'
 import { riot } from '../riot/riot.ts'
-import { matchSummary, type MatchSummary, type ScoringContext } from '../riot/schemas.ts'
+import { matchSummary, type GameStory, type MatchSummary, type ScoringContext } from '../riot/schemas.ts'
 import { recordPerformances } from './performances.ts'
 import { processMatch } from './processMatch.ts'
-import { runAlerts } from '../features/alerts.ts'
+import { announce, recordEarned, type Earned } from '../features/alerts.ts'
 import { refreshRanksOf } from '../features/rank.ts'
 import { historySince, pendingGames, readAllPages } from './recovery.ts'
-import {
-  NORMAL_QUEUE_IDS,
-  isFreshEnoughToPost,
-  isNormalQueue,
-  isRankedQueue,
-  playedTogether,
-} from './squad.ts'
+import { isFreshEnoughToPost, isFriendsQueue, isRankedQueue, playedTogether } from './squad.ts'
 import { REMAKE_THRESHOLD_S } from './scoreLeague.ts'
 import { championBaselines, timelinePhaseScores } from './scoringContext.ts'
+import { storyOf } from './story.ts'
 
 /**
  * How far back a freshly linked player is read.
@@ -31,7 +26,13 @@ export const BACKFILL_FETCH_COUNT = 20
 const CHAMPION_HISTORY_MS = 90 * 24 * 60 * 60_000
 const CHAMPION_HISTORY_LIMIT = 1_200
 
-async function matchScoringContext(matchId: string, match: MatchSummary, startedAt: Date): Promise<ScoringContext> {
+/** What the bot adds to Riot's own record of a game: the scoring context, and how the game went. */
+interface Extras {
+  readonly riftRecapScoring: ScoringContext
+  readonly riftRecapStory?: GameStory
+}
+
+async function readExtras(matchId: string, match: MatchSummary, startedAt: Date): Promise<Extras> {
   const [timeline, history] = await Promise.allSettled([
     riot.getMatchTimeline(matchId),
     prisma.performance.findMany({
@@ -60,10 +61,13 @@ async function matchScoringContext(matchId: string, match: MatchSummary, started
     logger.warn({ matchId, error: history.reason }, 'champion baselines unavailable; using role benchmarks')
   }
   return {
-    phases: timeline.status === 'fulfilled' ? timelinePhaseScores(match, timeline.value) : {},
-    championBaselines: history.status === 'fulfilled' ? championBaselines(history.value.map((row) => ({
-      ...row, kda: (row.kills + row.assists) / Math.max(row.deaths, 1),
-    }))) : {},
+    riftRecapScoring: {
+      phases: timeline.status === 'fulfilled' ? timelinePhaseScores(match, timeline.value) : {},
+      championBaselines: history.status === 'fulfilled' ? championBaselines(history.value.map((row) => ({
+        ...row, kda: (row.kills + row.assists) / Math.max(row.deaths, 1),
+      }))) : {},
+    },
+    riftRecapStory: timeline.status === 'fulfilled' ? storyOf(match, timeline.value) : undefined,
   }
 }
 
@@ -91,7 +95,7 @@ const untrackedIds = new Set<string>()
 
 /**
  * Fetch every ranked game this player has finished since they were last
- * checked, and every normal one they played with a linked friend, and store
+ * checked, and every other game they played with a linked friend, and store
  * any we have not seen.
  *
  * However long the bot was away, the next poll reads the whole gap. Games
@@ -136,7 +140,10 @@ export async function pollPlayer(puuid: string, options: PollOptions = {}): Prom
   for (const [index, { matchId, isStored }] of pending.entries()) {
     try {
       const match = isStored ? await storedMatch(matchId) : await fetchMatch(matchId)
-      if (!match) continue
+      if (!match) {
+        untrackedIds.add(matchId)
+        continue
+      }
       if (!isStored) stored.push(matchId)
 
       // A game that was already stored has been announced already, if it was
@@ -175,29 +182,14 @@ export async function pollPlayer(puuid: string, options: PollOptions = {}): Prom
 /** More than one poll normally finds, so worth a line in the log. */
 const MANY_GAMES = 2
 
-/**
- * Every id since then: normal games first, so that once the list is turned
- * oldest first the ranked ones, which records are read from, stay in order.
- */
-async function idsSince(puuid: string, since: Date): Promise<string[]> {
-  const normal: string[] = []
-  for (const queueId of Object.values(NORMAL_QUEUE_IDS)) {
-    normal.push(...(await readAllPages(
-      (start) => riot.getQueueMatchIds(puuid, queueId, { start, count: MATCH_IDS_PAGE, since }),
-      MATCH_IDS_PAGE,
-    )))
-  }
-  const ranked = await readAllPages(
-    (start) => riot.getRankedMatchIds(puuid, { start, count: MATCH_IDS_PAGE, since }),
-    MATCH_IDS_PAGE,
-  )
-  return [...normal, ...ranked]
-}
+/** Every id since then, whatever the mode. The list does not say which mode, so the game has to. */
+const idsSince = (puuid: string, since: Date): Promise<string[]> =>
+  readAllPages((start) => riot.getMatchIds(puuid, { start, count: MATCH_IDS_PAGE, since }), MATCH_IDS_PAGE)
 
-/** Every ranked game, and a normal one that linked friends played on the same team. */
+/** Every ranked game, and any other that linked friends played on the same team. */
 async function isKept(match: MatchSummary): Promise<boolean> {
   if (isRankedQueue(match.info.queueId)) return true
-  if (!isNormalQueue(match.info.queueId)) return false
+  if (!isFriendsQueue(match.info.queueId)) return false
 
   const { participants } = match.info
   return playedTogether(
@@ -209,22 +201,21 @@ async function isKept(match: MatchSummary): Promise<boolean> {
   )
 }
 
-/** Fetch and store one match. Null when it is not one the bot keeps. */
-async function fetchMatch(matchId: string): Promise<MatchSummary | null> {
+/** Fetch and store one match. Null when it is not one to keep. */
+async function fetchMatch(matchId: string, keep = isKept): Promise<MatchSummary | null> {
   const raw = await riot.getMatch(matchId)
   const match = matchSummary.parse(raw)
 
-  if (!(await isKept(match))) {
+  if (!(await keep(match))) {
     logger.debug({ matchId, queueId: match.info.queueId }, 'not a game the bot keeps')
-    untrackedIds.add(matchId)
     return null
   }
 
   const { startedAt } = gameTimes(match)
-  const riftRecapScoring = match.info.gameDuration >= REMAKE_THRESHOLD_S
-    ? await matchScoringContext(matchId, match, startedAt)
+  const extras = match.info.gameDuration >= REMAKE_THRESHOLD_S
+    ? await readExtras(matchId, match, startedAt)
     : undefined
-  const storedRaw = riftRecapScoring ? { ...(raw as object), riftRecapScoring } : raw
+  const storedRaw = extras ? { ...(raw as object), ...extras } : raw
   const row = await prisma.match.upsert({
     where: { matchId },
     create: {
@@ -240,6 +231,19 @@ async function fetchMatch(matchId: string): Promise<MatchSummary | null> {
     select: { raw: true },
   })
   return matchSummary.parse(row.raw)
+}
+
+/**
+ * Add one game from before the bot was watching, with everything it earned and
+ * not a word in the channel. False when friends did not play it together.
+ *
+ * Ranked games stay out. Every stat comes from those, and `/link` already
+ * decides how far back someone's go.
+ */
+export async function importGame(matchId: string): Promise<boolean> {
+  const match = await fetchMatch(matchId, async (found) => !isRankedQueue(found.info.queueId) && isKept(found))
+  if (match) await processGame(matchId, match, { post: false, catchingUp: true })
+  return match !== null
 }
 
 async function storedMatch(matchId: string): Promise<MatchSummary> {
@@ -264,8 +268,14 @@ async function processGame(
   const scored = await recordPerformances(matchId, match)
   if (scored > 0) {
     logger.debug({ matchId, scored }, 'scored linked players')
+    // Written before the report goes out, because the report shows the cards it earned.
+    // It can only be posted once, so a card that would not save must not cost it.
+    const earned = await recordEarned(matchId, match, options).catch((error: unknown): Earned[] => {
+      logger.error({ error, matchId }, 'what this game earned was not saved; a rescore will')
+      return []
+    })
     await processMatch(matchId, match, { post: options.post })
-    await runAlerts(matchId, match, options)
+    await announce(matchId, match, earned, options)
   }
 
   // Everyone linked who played in this game becomes Active, not just whoever
@@ -281,7 +291,7 @@ async function processGame(
   return { fresh: isFreshEnoughToPost(startedAt) }
 }
 
-/** A game ended in the last hour polls every 2 minutes; otherwise every 20. */
+/** A game ended in the last hour polls every 2 minutes; otherwise every 5. */
 async function scheduleNextPoll(puuid: string, historyCheckedAt: Date | null): Promise<Date> {
   const player = await prisma.player.findUnique({
     where: { puuid },

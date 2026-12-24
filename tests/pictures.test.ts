@@ -1,7 +1,8 @@
 import { EmbedBuilder } from 'discord.js'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { DonnieView, ProfileView, SessionRecapView, StackView } from '../src/discord/embeds.ts'
+import type { ProfileView, RoadView, StackView } from '../src/discord/embeds.ts'
 import type { LastGame } from '../src/features/lastGame.ts'
+import { night, nightPlayer, report } from './factories.ts'
 
 const env = vi.hoisted(() => ({ REPORT_STYLE: 'container' as 'container' | 'embed' }))
 vi.mock('../src/env.ts', () => ({ env }))
@@ -9,20 +10,23 @@ vi.mock('../src/logger.ts', () => ({
   logger: { warn: vi.fn(), error: vi.fn(), info: vi.fn(), debug: vi.fn() },
 }))
 
-const { renderDonnie, renderProfile, withPicture } = await import('../src/discord/render/index.ts')
+const { renderProfile, renderRoad, withPicture } = await import('../src/discord/render/index.ts')
 const {
-  donniePicture, duoPicture, pictureContainer, profilePicture, ratePicture, recapPicture, recordsPicture, stackPicture,
+  awardsPicture, duoPicture, pictureContainer, profilePicture, rankUpPicture, ratePicture, recapPicture, recordsPicture,
+  reportPicture, roadPicture, stackPicture,
 } = await import('../src/discord/render/pictures.ts')
 const { pictureUrl, proudRecord } = await import('../src/discord/render/tokens.ts')
 const { editReplyOptions, replyOptions } = await import('../src/discord/poster.ts')
+const { sessionNotes } = await import('../src/discord/embeds.ts')
 const { nextRungs } = await import('../src/features/alertRules.ts')
 const { MOMENT_KEYS } = await import('../src/features/momentRules.ts')
-const { roadToGold, soloForm } = await import('../src/features/goldRules.ts')
+const { DONNIE_QUOTES, roadTo, soloForm } = await import('../src/features/roadRules.ts')
 
 const PAGE = { base: 'https://recap.example', webToken: 'secret-token' }
 
 const profile = (overrides: Partial<ProfileView> = {}): ProfileView => ({
-  gameName: 'Two-Word Name', tagLine: 'NA1', title: 'UNTOUCHABLE', champion: 'Riven', quote: 'one more game',
+  gameName: 'Two-Word Name', tagLine: 'NA1', title: 'UNTOUCHABLE', champion: 'Riven', skin: 0, frame: null,
+  quote: 'one more game',
   rank: 'Gold II · 44 LP',
   collection: MOMENT_KEYS.map((kind) => ({ kind, count: kind === 'UNTOUCHABLE' ? 2 : 0 })),
   quests: nextRungs({ games: 54, mvps: 4, championsWonOn: 11 }),
@@ -66,7 +70,7 @@ describe('a reply with a picture', () => {
     const post = await reply()
 
     expect(post).not.toHaveProperty('files')
-    expect(said(post)).toContain('1 of 9')
+    expect(said(post)).toContain(`1 of ${MOMENT_KEYS.length}`)
     expect(said(post)).toContain('Untouchable ×2')
     expect(said(post)).toContain('Get 5 MVPs · 4/5')
   })
@@ -88,7 +92,7 @@ describe('a reply with a picture', () => {
     const empty = profile({
       title: null, quote: null, rank: null, collection: MOMENT_KEYS.map((kind) => ({ kind, count: 0 })),
     })
-    expect(said(await renderProfile(empty))).toContain('0 of 9')
+    expect(said(await renderProfile(empty))).toContain(`0 of ${MOMENT_KEYS.length}`)
   })
 })
 
@@ -109,32 +113,40 @@ describe('a record in large type', () => {
   })
 })
 
-describe('/donnie', () => {
+describe('/road and /donnie', () => {
   const game = { champion: 'Yasuo', win: true, kills: 7, deaths: 4, assists: 7, score: 5.6, startedAt: new Date(0) }
-  const view: DonnieView = {
-    gameName: 'Sample', tagLine: 'NA1', champion: 'Yasuo',
-    road: roadToGold([{ tier: 'SILVER', division: 'I', lp: 58, capturedAt: new Date(0) }]),
+  const view: RoadView = {
+    gameName: 'Sample', tagLine: 'NA1', owner: 'Sample', champion: 'Yasuo', skin: 0, title: null, frame: null, quote: null,
+    goal: 'GOLD', voice: null, road: roadTo('GOLD', [{ tier: 'SILVER', division: 'I', lp: 58, capturedAt: new Date(0) }]),
     form: soloForm([game, game]), games: [{ ...game, championTag: 'Yasuo' }, { ...game, championTag: 'Yasuo' }],
     opggUrl: 'https://op.gg/x',
   }
 
-  it('describes the climb, and says it in words too', async () => {
-    expect(donniePicture(PAGE, 'p', view).alt).toContain('Donnie is 42 LP from Gold. Sample, Silver I, 58 LP. 2 wins in 2')
-    expect(said(await renderDonnie(view))).toContain('# 42 LP TO GOLD')
+  it('describe the climb, and say it in words too', async () => {
+    expect(roadPicture(PAGE, 'p', view).alt).toContain('Sample is 42 LP from Gold. Sample, Silver I, 58 LP. 2 wins in 2')
+    expect(said(await renderRoad(view))).toContain('# 42 LP TO GOLD')
   })
 
-  it('has no picture before there is a rank and a game', () => {
-    expect(donniePicture(PAGE, 'p', view).url).not.toBeNull()
-    expect(donniePicture(PAGE, 'p', { ...view, road: null }).url).toBeNull()
-    expect(donniePicture(PAGE, 'p', { ...view, games: [] }).url).toBeNull()
+  it('are two pictures, and only his has his own words on it', async () => {
+    const his: RoadView = { ...view, owner: 'Donnie', quote: DONNIE_QUOTES.intro, voice: DONNIE_QUOTES }
+    expect(roadPicture(PAGE, 'p', view).url).toBe('https://recap.example/s/secret-token/road/p')
+    expect(roadPicture(PAGE, 'p', his).url).toBe('https://recap.example/s/secret-token/donnie/p')
+    expect(said(await renderRoad(his))).toContain('DONNIE’S ROAD TO GOLD')
+    expect(said(await renderRoad(his))).toContain('flow.')
+    expect(said(await renderRoad(view))).not.toContain('flow.')
+  })
+
+  it('have no picture before there is a rank and a game', () => {
+    expect(roadPicture(PAGE, 'p', { ...view, road: null }).url).toBeNull()
+    expect(roadPicture(PAGE, 'p', { ...view, games: [] }).url).toBeNull()
   })
 })
 
 describe('/rate', () => {
   const game: LastGame = {
     gameName: 'Sample', champion: 'MonkeyKing', role: 'TOP', win: true, kills: 11, deaths: 0, assists: 7, score: 7.19,
-    isMvp: false, queueId: 420, durationS: 1_530, standouts: [{ value: '72%', label: 'of the kills' }],
-    card: { kind: 'UNTOUCHABLE', number: 20 }, quest: null,
+    isMvp: false, queueId: 420, durationS: 1_530, standouts: [{ value: '72%', label: 'of the kills', did: 'was in on 72% of the kills' }],
+    card: { kind: 'UNTOUCHABLE', number: 20 }, quest: null, frame: null,
   }
 
   it('keeps the build in text under the picture, with the OP.GG button', () => {
@@ -143,6 +155,11 @@ describe('/rate', () => {
     expect(sent).toContain('**Build**')
     expect(sent).toContain('https://op.gg/x')
     expect(picture.alt).toBe('Sample on Wukong: 11/0/7, a win. 7.2 performance score. 72% of the kills. Earned Untouchable, card No. 20')
+  })
+
+  it('does not mention a low score, even to someone who cannot see the picture', () => {
+    const picture = ratePicture(PAGE, 'p', { ...game, score: 3.4, card: null }, { opggUrl: 'https://op.gg/x' })
+    expect(picture.alt).toBe('Sample on Wukong: 11/0/7, a win. 72% of the kills')
   })
 })
 
@@ -214,29 +231,68 @@ describe('/records', () => {
   })
 })
 
-describe('the session recap', () => {
-  const player = (gameName: string, champions: string[], isCarry = false) => ({
-    gameName, champions, isCarry, games: 3, avgScore: 3.5, mvps: 0,
-  })
-  const view: SessionRecapView = {
-    games: 3, wins: 2, startedAt: new Date(0), endedAt: new Date(1), highlight: null,
-    players: [player('a', ['Fiora'], true), player('b', ['Briar', 'MonkeyKing', 'Vayne']), player('c', [])],
+describe('the night’s recap', () => {
+  const view = night({
+    games: 5, wins: 3, friends: 2, story: 'a and b took 9 kills in a row from 12:04.',
+    players: [
+      nightPlayer('a', { isCarry: true }),
+      nightPlayer('b', { best: { champion: 'MonkeyKing', kills: 3, deaths: 5, assists: 14 }, honor: { label: 'Thief', color: '#22b14c' }, line: '1 objective stolen' }),
+    ],
+    stacks: [{ names: ['a', 'b'], games: 4, wins: 3, queueIds: [440] }],
     gameLinks: [{ number: 1, url: 'https://discord.com/channels/1/2/3' }],
-    carryGame: { champion: 'Fiora', kills: 15, deaths: 6, assists: 4 },
     cards: [{ kind: 'THIEF', number: 35, gameName: 'b' }],
-  }
-
-  it('names everyone else with what they played, and nobody’s score', () => {
-    const picture = recapPicture(PAGE, 'night', view)
-    expect(picture.text).toBe(
-      '-# Also there: **b** on Briar, Wukong and Vayne · **c**\n' +
-      '-# Reports · [Game 1](https://discord.com/channels/1/2/3)',
-    )
-    expect(picture.text).not.toContain('3.5')
-    expect(picture.alt).toBe('3 games, 2 wins. Carry of the Night: a. b earned Thief')
+    goal: { wins: 3, target: 5 },
   })
 
-  it('goes back to words without a scored game to put on the card', () => {
-    expect(recapPicture(PAGE, 'night', { ...view, carryGame: null }).url).toBeNull()
+  it('puts only the small print under the picture, because everyone is on it', () => {
+    expect(recapPicture(PAGE, 'night', view).text).toBe(
+      '-# Cards · Thief for b\n-# Reports · [Game 1](https://discord.com/channels/1/2/3)',
+    )
+    // The goal is a bar on the picture, so only the words have to say it.
+    expect(sessionNotes(view)).toContain('-# Weekly goal: 3 of 5 wins together')
+  })
+
+  it('tells someone who cannot see it about everyone and every stack', () => {
+    expect(recapPicture(PAGE, 'night', view).alt).toBe(
+      '5 games, 3–2. Carry of the Night: a. a 9/2/8 on Fiora, 34% of the damage. b 3/5/14 on Wukong, Thief, 1 objective stolen. ' +
+      'a and b, 4 games together, 3–1. a and b took 9 kills in a row from 12:04',
+    )
+  })
+
+  it('does not say that nothing was won', () => {
+    expect(recapPicture(PAGE, 'night', night({ wins: 0 })).alt).toMatch(/^3 games\. a 9\/2\/8/)
+  })
+
+  it('is said in words when every game was typed in, with no champions to draw', () => {
+    expect(recapPicture(PAGE, 'night', night({ players: [] })).url).toBeNull()
+  })
+})
+
+describe('a report, a rank-up and the weekly awards', () => {
+  it('fold everyone’s numbers away under a report', () => {
+    const picture = reportPicture(PAGE, 'NA1_1', report())
+    expect(picture.url).toBe('https://recap.example/s/secret-token/report/NA1_1')
+    expect(picture.alt).toBe(
+      'DUO, win in Ranked Flex. They took 3 dragons and a Baron. fumu 13/6/16 on Rengar, MVP, 54 vision score. ' +
+      'ODD EYE CIRCLE 12/4/13 on Lillia, Clean Farm, 7.1 CS a minute',
+    )
+    const sent = pictureContainer('attachment://card.png', picture).toJSON()
+    expect(sent.components.map((part) => part.type)).toEqual([12, 24])
+    expect(JSON.stringify(sent)).toContain('54')
+  })
+
+  it('name the rank and the queue it was in', () => {
+    const picture = rankUpPicture(PAGE, { puuid: 'p', queue: 'RANKED_FLEX_SR', gameName: 'fumu', from: 'Gold I', to: 'Platinum IV' })
+    expect(picture.url).toBe('https://recap.example/s/secret-token/rankup/p/RANKED_FLEX_SR')
+    expect(picture.alt).toBe('fumu is Platinum IV, up from Gold I in Ranked Flex')
+  })
+
+  it('give the site the moment the awards were worked out, so it draws the same week', () => {
+    const picture = awardsPicture(PAGE, 1_796_600_000_000, {
+      since: new Date(0), until: new Date(1), goal: null, also: ['c'],
+      awards: [{ key: 'MOST_KILLS', subject: 'a', value: '19 kills on Corki', champion: 'Corki' }],
+    })
+    expect(picture.url).toBe('https://recap.example/s/secret-token/awards/1796600000000')
+    expect(picture).toMatchObject({ alt: 'Most Kills in a Game: a, 19 kills on Corki', text: '-# Also on the Rift this week: c' })
   })
 })

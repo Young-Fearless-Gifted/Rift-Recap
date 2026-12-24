@@ -52,7 +52,7 @@ html, body {
 .side-user { margin-top: auto; height: 52px; background: #232428; display: flex; align-items: center;
         gap: 8px; padding: 0 8px; }
 .side-user .av { width: 32px; height: 32px; border-radius: 16px;
-        background: linear-gradient(135deg,#c89b3c,#7b5cff); flex: none; }
+        background: #00a2e8; flex: none; }
 .side-user .nm { font-size: 14px; font-weight: 600; color: var(--text-str); }
 .side-user .st { font-size: 12px; color: var(--text-mut); }
 
@@ -103,6 +103,8 @@ html, body {
 .container > :first-child.h1, .container > :first-child.h2, .container > :first-child.h3,
 .section-body > :first-child.h2, .section-body > :first-child.h3 { margin-top: 0; }
 .container .sub { font-size: 12px; line-height: 1.33; color: var(--text-mut); }
+.container .quote { border-left: 4px solid #4e5058; border-radius: 2px; padding-left: 12px; }
+.container .row + .sub { margin-top: 10px; }
 .container b { font-weight: 700; color: var(--text-str); }
 .container i { font-style: italic; }
 .container a { color: #00a8fc; text-decoration: none; }
@@ -134,6 +136,28 @@ html, body {
 .btn.disabled { opacity: .5; }
 .btn.pressed { filter: brightness(1.35); }
 .ext { width: 16px; height: 16px; opacity: .8; }
+
+.gallery img { display: block; width: 100%; border-radius: 8px; }
+.gallery + .t, .gallery + .sub { margin-top: 10px; }
+.container pre { background: #1e1f22; border: 1px solid #3f4147; border-radius: 4px; padding: 8px; font-size: 14px;
+        line-height: 1.3; font-family: ui-monospace, Menlo, monospace; }
+.select { display: flex; justify-content: space-between; align-items: center; width: 100%; height: 40px; padding: 0 12px;
+        background: #1e1f22; border-radius: 8px; font-size: 16px; }
+.chev { width: 8px; height: 8px; border-right: 2px solid var(--text-mut); border-bottom: 2px solid var(--text-mut);
+        transform: rotate(45deg) translate(-2px, -2px); transition: transform .2s; }
+
+/* the fold-out with everyone's numbers */
+.fold { margin-top: 12px; border: 1px solid #3f4147; border-radius: 8px; }
+.fold-head { display: flex; align-items: center; gap: 12px; padding: 9px 14px; font-size: 14px; font-weight: 600; color: var(--text-str); }
+.fold .chev { transform: rotate(-45deg); }
+.fold-body { display: none; padding: 0 12px 12px; }
+.fold.open .fold-body { display: block; }
+.fold.open .chev { transform: rotate(45deg) translate(-2px, -2px); }
+
+/* a reaction, and a reply with no card around it */
+.cheer { display: inline-flex; gap: 6px; margin-top: 6px; padding: 3px 8px; border-radius: 8px; font-size: 14px;
+        background: rgba(88,101,242,.24); border: 1px solid var(--blurple); color: #dee0fc; }
+.plain .container { background: none; border: 0; padding: 0; }
 
 /* --------------------------------------------------------- message input */
 .composer { padding: 0 16px 24px; flex: none; }
@@ -184,32 +208,30 @@ html, body {
 .no-anim { animation: none !important; }
 
 /* ------------------------------------------------------------ title cards */
-.titlecard { position: fixed; inset: 0; background: #0d1117; z-index: 50;
-        display: grid; place-items: center; text-align: center; }
-.titlecard .inner { max-width: 1100px; padding: 0 40px; }
-.titlecard h1 { font-size: 86px; line-height: 1.02; font-weight: 800; letter-spacing: -.03em;
-        background: linear-gradient(100deg,#c89b3c 10%,#f0e6d2 45%,#7b5cff 92%);
-        -webkit-background-clip: text; background-clip: text; color: transparent; }
-.titlecard h2 { font-size: 40px; font-weight: 700; color: var(--text-str); letter-spacing: -.02em; }
-.titlecard p { font-size: 26px; color: #9aa4b2; margin-top: 20px; line-height: 1.5; }
-.titlecard .kicker { font-size: 15px; font-weight: 700; letter-spacing: .22em;
-        text-transform: uppercase; color: #c89b3c; margin-bottom: 22px; }
-.titlecard .grid { display: grid; grid-template-columns: repeat(2, auto); gap: 14px 56px;
-        margin-top: 42px; text-align: left; justify-content: center; }
-.titlecard .grid div { font-size: 21px; color: #9aa4b2; }
-.titlecard .grid b { color: var(--text-str); font-weight: 600; }
+.titlecard { position: fixed; inset: 0; background: linear-gradient(90deg, #0b0b0d 68%, #880015 68%); z-index: 50;
+        display: grid; align-items: center; font-family: 'Barlow', sans-serif; }
+.titlecard .inner { width: 1040px; padding-left: 110px; }
+.titlecard .face { position: absolute; right: 110px; top: 50%; width: 300px; transform: translateY(-50%) rotate(4deg);
+        filter: drop-shadow(0 18px 30px rgba(0,0,0,.5)); }
+.titlecard h1, .titlecard h2 { font-family: 'Dela Gothic One', sans-serif; font-weight: 400; color: #fff; line-height: 1.08; }
+.titlecard h1 { font-size: 104px; }
+.titlecard h2 { font-size: 60px; }
+.titlecard p { font-size: 32px; font-weight: 500; color: #f3cdd3; margin-top: 24px; line-height: 1.35; }
+.titlecard .kicker { font-size: 26px; font-weight: 700; color: #fff200; margin-bottom: 14px; }
+.titlecard .grid { display: grid; grid-template-columns: auto 1fr; gap: 14px 36px; margin-top: 34px; }
+.titlecard .grid div { font-size: 25px; font-weight: 500; color: #f3cdd3; }
+.titlecard .grid b { color: #fff; font-weight: 700; }
 .fade { animation: fadein .5s ease both; }
 @keyframes fadein { from { opacity: 0 } to { opacity: 1 } }
 
 /* lower-third caption over the chat */
 .caption { position: fixed; left: 0; right: 0; bottom: 0; z-index: 40; padding: 44px 56px 24px;
-        background: linear-gradient(transparent, rgba(5,6,8,.92) 58%);
+        background: linear-gradient(transparent, rgba(11,11,13,.94) 52%); font-family: 'Barlow', sans-serif;
         opacity: 0; transition: opacity .32s ease; }
 .caption.on { opacity: 1; }
-.caption .k { font-size: 12px; font-weight: 700; letter-spacing: .2em; text-transform: uppercase;
-        color: #c89b3c; margin-bottom: 8px; }
-.caption .l { font-size: 27px; font-weight: 600; color: #fff; letter-spacing: -.015em; }
-.caption .d { font-size: 17px; color: #b6bdc8; margin-top: 7px; }
+.caption .k { font-size: 20px; font-weight: 700; color: #fff200; margin-bottom: 4px; }
+.caption .l { font-family: 'Dela Gothic One', sans-serif; font-size: 32px; color: #fff; }
+.caption .d { font-size: 22px; font-weight: 500; color: #f3cdd3; margin-top: 6px; }
 
 /* ------------------------------------------------------------ member list */
 .members { width: 240px; background: var(--bg-side); flex: none; padding: 16px 8px; overflow: hidden; }

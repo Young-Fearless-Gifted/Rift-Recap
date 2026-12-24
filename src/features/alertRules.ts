@@ -12,6 +12,19 @@
 
 /* ---------------------------------------------------------------- rank-ups */
 
+/** Riot's queueType values for the queues this bot tracks. */
+export const RANKED_QUEUES = [
+  'RANKED_SOLO_5x5',
+  'RANKED_FLEX_SR',
+  'RANKED_PREMADE_5x5',
+] as const
+
+export const QUEUE_LABELS: Record<string, string> = {
+  RANKED_SOLO_5x5: 'Ranked Solo/Duo',
+  RANKED_FLEX_SR: 'Ranked Flex',
+  RANKED_PREMADE_5x5: 'Ranked 5s',
+}
+
 /** Low to high. Riot's own vocabulary; an unknown tier is simply not ranked. */
 export const TIERS = [
   'IRON',
@@ -36,37 +49,72 @@ export interface RankPosition {
 
 /**
  * A single comparable number for a rank, or null if Riot sent a tier we do not
- * know. Apex tiers only ever use division I, which this handles without a case.
+ * know. Master and up have no divisions, but Riot sends "I" for them. Read as a
+ * division it would put Master three steps above the top of Diamond.
  */
 export function rankValue(position: RankPosition): number | null {
   const tier = TIERS.indexOf(position.tier.toUpperCase() as (typeof TIERS)[number])
   if (tier === -1) return null
+  if (tier >= TIERS.indexOf('MASTER')) return tier * DIVISIONS.length
 
   const division = DIVISIONS.indexOf(position.division.toUpperCase() as (typeof DIVISIONS)[number])
   return tier * DIVISIONS.length + (division === -1 ? 0 : division)
 }
 
-/**
- * Whether a player climbed.
- *
- * One-directional by construction: there is no demotion counterpart to call,
- * because a demotion post is the LP-shaming the bot must never do. The first
- * snapshot is never a promotion either — otherwise every player would be
- * congratulated the first time the bot ever saw their rank.
- */
-export function isPromotion(before: RankPosition | null, after: RankPosition): boolean {
-  if (before === null) return false
-
-  const from = rankValue(before)
-  const to = rankValue(after)
-  if (from === null || to === null) return false
-
-  return to > from
+export interface SeasonRank extends RankPosition {
+  /** Riot's count of ranked games this season. It only falls when a new one starts. */
+  readonly seasonGames?: number | null
 }
 
-/** "GOLD II" — display form, used in the alert. */
-export const rankLabel = (position: RankPosition): string =>
-  `${position.tier.charAt(0)}${position.tier.slice(1).toLowerCase()} ${position.division}`
+/** Without that count, only a fall this long is taken for a new season's reset. */
+const RESET_DIVISIONS = DIVISIONS.length
+
+/**
+ * The highest rank held this season, or null before the first one is known.
+ * Takes one queue's ranks, oldest first.
+ */
+export function seasonBest<T extends SeasonRank>(history: readonly T[]): T | null {
+  let best: { readonly rank: T; readonly value: number } | null = null
+  let last: { readonly value: number; readonly games: number | null } | null = null
+  for (const rank of history) {
+    const value = rankValue(rank)
+    if (value === null) continue
+    const games = rank.seasonGames ?? null
+    const reset = last !== null &&
+      (games !== null && last.games !== null ? games < last.games : last.value - value >= RESET_DIVISIONS)
+    if (best === null || reset || value > best.value) best = { rank, value }
+    last = { value, games }
+  }
+  return best?.rank ?? null
+}
+
+/** The same as a number to compare with. */
+export function seasonPeak(history: readonly SeasonRank[]): number | null {
+  const best = seasonBest(history)
+  return best && rankValue(best)
+}
+
+/**
+ * Whether a player reached a rank they had not held this season.
+ *
+ * Climbing back to one they already had is not announced: everyone saw the
+ * first post, so a second one only tells the channel they dropped. Half of the
+ * first six rank-ups were that. There is no demotion counterpart to call, and
+ * the first rank ever seen is not a climb, or everyone would be congratulated
+ * for being looked up.
+ */
+export function isNewPeak(history: readonly SeasonRank[], after: SeasonRank): boolean {
+  const last = history.at(-1)
+  const [from, to] = [last ? rankValue(last) : null, rankValue(after)]
+  if (from === null || to === null || to <= from) return false
+  return to > (seasonPeak(history) ?? to)
+}
+
+/** "Gold II" — display form, used in the alert. Master and up are just the name. */
+export const rankLabel = (position: RankPosition): string => {
+  const tier = `${position.tier.charAt(0)}${position.tier.slice(1).toLowerCase()}`
+  return (rankValue(position) ?? 0) >= TIERS.indexOf('MASTER') * DIVISIONS.length ? tier : `${tier} ${position.division}`
+}
 
 /* ------------------------------------------------------------- multi-kills */
 
@@ -121,6 +169,17 @@ export const RECORD_LABELS: Record<RecordKey, string> = {
   LONGEST_WIN_STREAK: 'Longest win streak',
   MOST_MVPS: 'Most MVPs',
   MOST_GAMES: 'Most ranked games',
+}
+
+/** What a single-game record counts, short enough to go after the number. */
+export const RECORD_UNITS: Partial<Record<RecordKey, string>> = {
+  HIGHEST_SCORE: 'score',
+  MOST_KILLS: 'kills',
+  MOST_ASSISTS: 'assists',
+  MOST_DAMAGE: 'damage',
+  HIGHEST_VISION: 'vision',
+  BEST_CS_PER_MIN: 'CS a minute',
+  MOST_OBJECTIVES: 'objectives',
 }
 
 /** Which records are career totals rather than one game's worth. */
@@ -368,6 +427,7 @@ const QUESTS: Record<MilestoneKey, (rung: number) => string> = {
 }
 
 export interface NextRung {
+  readonly key: MilestoneKey
   /** The milestone waiting there, as something to go and do: "Play 100 ranked games". */
   readonly label: string
   readonly have: number
@@ -378,7 +438,7 @@ export interface NextRung {
 export function nextRungs(counts: MilestoneCounts): NextRung[] {
   const next = (key: MilestoneKey, have: number): NextRung[] => {
     const need = MILESTONE_LADDERS[key].find((rung) => rung > have)
-    return need === undefined ? [] : [{ label: QUESTS[key](need), have, need }]
+    return need === undefined ? [] : [{ key, label: QUESTS[key](need), have, need }]
   }
 
   return [
