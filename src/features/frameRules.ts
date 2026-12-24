@@ -5,7 +5,7 @@
  * playing. The fills are plain CSS, which the page and the picture engine both
  * understand, so a card looks the same in both.
  */
-import { MILESTONE_LADDERS, type MilestoneKey } from './alertRules.ts'
+import { rungsOnRecord, type MilestoneKey, type StoredMilestone } from './alertRules.ts'
 
 export const FRAME_KEYS = [
   'BLUE', 'HOOD', 'CAUTION', 'FIRE', 'RAINBOW',
@@ -54,17 +54,8 @@ export const FRAMES: Record<FrameKey, Frame> = {
 export const frameAt = (quest: MilestoneKey, rung: number): FrameKey | null =>
   FRAME_KEYS.find((key) => FRAMES[key].quest === quest && FRAMES[key].rung === rung) ?? null
 
-/**
- * Every frame someone has unlocked, from the milestones on record. Only the
- * highest rung is written when a history is read in at once, so a rung counts
- * for every frame below it too.
- */
-export function framesUnlocked(
-  milestones: readonly { readonly key: string; readonly detail: string }[],
-): FrameKey[] {
-  const reached = new Map<string, number>()
-  for (const { key, detail } of milestones) {
-    if (key in MILESTONE_LADDERS) reached.set(key, Math.max(reached.get(key) ?? 0, Number(detail)))
-  }
-  return FRAME_KEYS.filter((key) => (reached.get(FRAMES[key].quest) ?? 0) >= FRAMES[key].rung)
+/** Every frame someone has unlocked, from the milestones on record. */
+export function framesUnlocked(milestones: readonly StoredMilestone[]): FrameKey[] {
+  const onRecord = rungsOnRecord(milestones)
+  return FRAME_KEYS.filter((key) => (onRecord.get(FRAMES[key].quest) ?? 0) >= FRAMES[key].rung)
 }

@@ -103,19 +103,24 @@ export async function seasonStats(guildId: string): Promise<SeasonStat[]> {
 
 /** The back of every linked player's card on the web page, keyed by puuid. */
 export async function cardDetailsOf(guildId: string): Promise<ReadonlyMap<string, CardDetails>> {
-  const performances = await prisma.performance.findMany({
-    where: { player: { memberships: { some: { guildId } } }, match: RANKED_GAME },
-    select: {
-      puuid: true, champion: true, win: true, kills: true, deaths: true, assists: true,
-      score: true, isMvp: true, badge: true, match: { select: { startedAt: true } },
-    },
-  })
+  const [performances, milestones] = await Promise.all([
+    prisma.performance.findMany({
+      where: { player: { memberships: { some: { guildId } } }, match: RANKED_GAME },
+      select: {
+        puuid: true, champion: true, win: true, kills: true, deaths: true, assists: true,
+        score: true, isMvp: true, badge: true, match: { select: { startedAt: true } },
+      },
+    }),
+    prisma.milestone.findMany({ where: { guildId }, select: { puuid: true, key: true, detail: true } }),
+  ])
 
   const games = new Map<string, CardGame[]>()
   for (const { puuid, match, ...game } of performances) {
     games.set(puuid, [...(games.get(puuid) ?? []), { ...game, startedAt: match.startedAt }])
   }
-  return new Map([...games].map(([puuid, played]) => [puuid, cardDetails(played)]))
+  return new Map([...games].map(([puuid, played]) => [
+    puuid, cardDetails(played, milestones.filter((milestone) => milestone.puuid === puuid)),
+  ]))
 }
 
 /** The champion played most. Ties go to whichever name sorts first, for stability. */

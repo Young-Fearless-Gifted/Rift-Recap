@@ -50,7 +50,7 @@ export async function lastGame(guildId: string, puuid: string): Promise<LastGame
       where: { guildId, puuid, matchId: game.matchId },
       select: { kind: true, number: true },
     }),
-    questsOf(puuid),
+    questsOf(guildId, puuid),
     cardStyles(guildId, puuid),
   ])
   const parsed = matchSummary.safeParse(game.match.raw)

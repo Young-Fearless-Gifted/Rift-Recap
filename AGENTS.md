@@ -555,6 +555,9 @@ so `npm run typecheck` and `npm test` pass as the project fills out.
   stands. When a record is beaten, the old card goes back to white by itself.
 - **A frame is a finished quest.** Each one in `FRAMES` belongs to a rung of a milestone ladder
   and is checked when it is shown, like a title. A skin is only a choice of art.
+- **A finished quest stays finished.** The count behind it can drop, because someone who links
+  later can take the MVP of an old game. `nextRungs` starts from the milestones on record, so
+  nobody is sent after a rung they hold, which would announce nothing when they got there.
 - **Nobody takes home two awards.** Six used to go to two people out of eight. `oneEach` gives
   each person the first thing they led the week in, and what they also led is left out rather
   than handed to a runner-up, because an award has to be true. Everyone else who played is

@@ -25,14 +25,15 @@ export interface PlayerCard extends CardStyle {
 }
 
 /** The next milestone on each ladder, nearest first. */
-export async function questsOf(puuid: string): Promise<NextRung[]> {
+export async function questsOf(guildId: string, puuid: string): Promise<NextRung[]> {
   const ranked = { puuid, match: RANKED_GAME }
-  const [games, mvps, wonOn] = await Promise.all([
+  const [games, mvps, wonOn, milestones] = await Promise.all([
     prisma.performance.count({ where: ranked }),
     prisma.performance.count({ where: { ...ranked, isMvp: true } }),
     prisma.performance.groupBy({ by: ['champion'], where: { ...ranked, win: true } }),
+    prisma.milestone.findMany({ where: { guildId, puuid }, select: { key: true, detail: true } }),
   ])
-  return nextRungs({ games, mvps, championsWonOn: wonOn.length })
+  return nextRungs({ games, mvps, championsWonOn: wonOn.length }, milestones)
 }
 
 /** Null for someone who is not linked in this server. */
@@ -56,7 +57,7 @@ export async function playerCard(guildId: string, puuid: string): Promise<Player
       orderBy: [{ _count: { champion: 'desc' } }, { champion: 'asc' }],
       take: 1,
     }),
-    questsOf(puuid),
+    questsOf(guildId, puuid),
   ])
   if (!member) return null
 

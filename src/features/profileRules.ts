@@ -4,7 +4,7 @@
  * Everything here describes one player against themselves. Nothing is ranked
  * against another player, and nothing names a weakest anything.
  */
-import { nextRungs, type NextRung } from './alertRules.ts'
+import { nextRungs, type NextRung, type StoredMilestone } from './alertRules.ts'
 
 export interface ChampionGame {
   readonly champion: string
@@ -73,7 +73,7 @@ export interface CardDetails {
 }
 
 /** The back of a player's card on the web page: what they play, their best, what is next. */
-export function cardDetails(games: readonly CardGame[]): CardDetails {
+export function cardDetails(games: readonly CardGame[], milestones: readonly StoredMilestone[] = []): CardDetails {
   const badges = new Map<string, number>()
   for (const { badge } of games) {
     if (badge && badge !== 'MVP') badges.set(badge, (badges.get(badge) ?? 0) + 1)
@@ -90,7 +90,7 @@ export function cardDetails(games: readonly CardGame[]): CardDetails {
       games: games.length,
       mvps: games.filter((game) => game.isMvp).length,
       championsWonOn: new Set(games.filter((game) => game.win).map((game) => game.champion)).size,
-    }),
+    }, milestones),
   }
 }
 

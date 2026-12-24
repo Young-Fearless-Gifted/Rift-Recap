@@ -1,6 +1,9 @@
 /**
- * Add the games friends played together before the bot kept them: Swiftplay,
- * ARAM, Arena and the rest, as far back as Riot's lists go. Posts nothing.
+ * Add the games friends played together before the bot kept them, as far back
+ * as Riot's lists go: Swiftplay, ARAM and the rest. Posts nothing.
+ *
+ * That is every mode, and most of what it finds are normal drafts. A list does
+ * not say which mode a game was, so there is no telling before it is fetched.
  *
  * Only a game two linked players share is ever fetched, and one that is stored
  * already costs no request, so it is safe to run again.

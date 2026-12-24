@@ -298,6 +298,17 @@ describe('the next rung on every ladder', () => {
     ])
   })
 
+  it('never asks again for one on record, even after an old game’s MVP went to someone else', () => {
+    const milestones = [
+      { key: 'MVP_COUNT', detail: '1' }, { key: 'MVP_COUNT', detail: '5' }, { key: 'FIRST_WIN_ON_CHAMPION', detail: 'Ahri' },
+    ]
+    expect(nextRungs({ games: 0, mvps: 4, championsWonOn: 0 }, milestones)).toContainEqual(
+      { key: 'MVP_COUNT', label: 'Get 10 MVPs', have: 4, need: 10 },
+    )
+    expect(nextRungs({ games: 0, mvps: 99, championsWonOn: 0 }, [{ key: 'MVP_COUNT', detail: '100' }]).map(({ key }) => key))
+      .not.toContain('MVP_COUNT')
+  })
+
   it('leaves out a ladder that is finished', () => {
     const rungs = nextRungs({ games: 1_000, mvps: 100, championsWonOn: 74 })
     expect(rungs.map((rung) => rung.label)).toEqual(['Win on 75 champions'])

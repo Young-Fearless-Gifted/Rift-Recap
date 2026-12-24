@@ -377,6 +377,24 @@ export interface MilestoneHit {
   readonly detail: string
 }
 
+/** A milestone as the database has it. Old rows can hold keys that are no longer shown. */
+export interface StoredMilestone {
+  readonly key: string
+  readonly detail: string
+}
+
+/**
+ * The highest rung on record for each ladder. Only the top one is written when
+ * a whole history is read in at once, so it counts for every rung below it too.
+ */
+export function rungsOnRecord(milestones: readonly StoredMilestone[]): ReadonlyMap<string, number> {
+  const rungs = new Map<string, number>()
+  for (const { key, detail } of milestones) {
+    if (key in MILESTONE_LADDERS) rungs.set(key, Math.max(rungs.get(key) ?? 0, Number(detail)))
+  }
+  return rungs
+}
+
 export interface MilestoneCounts {
   readonly games: number
   readonly mvps: number
@@ -434,10 +452,17 @@ export interface NextRung {
   readonly need: number
 }
 
-/** The next rung of every ladder a player has not finished, nearest first. */
-export function nextRungs(counts: MilestoneCounts): NextRung[] {
+/**
+ * The next rung of every ladder a player has not finished, nearest first.
+ *
+ * A rung on record is finished for good, even when the count behind it has
+ * dropped since: someone who links later can take the MVP of an old game.
+ */
+export function nextRungs(counts: MilestoneCounts, milestones: readonly StoredMilestone[] = []): NextRung[] {
+  const onRecord = rungsOnRecord(milestones)
   const next = (key: MilestoneKey, have: number): NextRung[] => {
-    const need = MILESTONE_LADDERS[key].find((rung) => rung > have)
+    const reached = Math.max(have, onRecord.get(key) ?? 0)
+    const need = MILESTONE_LADDERS[key].find((rung) => rung > reached)
     return need === undefined ? [] : [{ key, label: QUESTS[key](need), have, need }]
   }
 

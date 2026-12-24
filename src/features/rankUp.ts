@@ -2,7 +2,7 @@
 import { prisma } from '../db.ts'
 import { queueName } from '../discord/render/tokens.ts'
 import { RANKED_QUEUE_IDS } from '../matches/squad.ts'
-import { TIERS, rankLabel, seasonBest } from './alertRules.ts'
+import { TIERS, isNewPeak, rankLabel, seasonBest } from './alertRules.ts'
 import { PLAIN_CARD, cardStyles, type CardStyle } from './moments.ts'
 import { isGoal, roadStats, roadTo, soloForm, type Step } from './roadRules.ts'
 
@@ -44,9 +44,10 @@ export async function rankUpCard(guildId: string, puuid: string, queue: string):
     }),
   ])
   const now = history.at(-1)
+  const earlier = now ? history.slice(0, history.findLastIndex((rank) => rankLabel(rank) !== rankLabel(now)) + 1) : []
   // The best they had been before they got here.
-  const before = now && seasonBest(history.slice(0, history.findLastIndex((rank) => rankLabel(rank) !== rankLabel(now)) + 1))
-  if (!member || !now || !before) return null
+  const before = seasonBest(earlier)
+  if (!member || !now || !before || !isNewPeak(earlier, now)) return null
 
   const form = soloForm(played.map(({ match, ...game }) => ({ ...game, startedAt: match.startedAt })))
   const style = styles.get(puuid) ?? PLAIN_CARD
