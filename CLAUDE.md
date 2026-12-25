@@ -201,14 +201,20 @@ works end to end.
       open private page reads the database again every minute. `/webpage` ran in both servers
       the same day and both pages load. The README screenshot and the three demo videos were
       rebuilt on 2026-12-24 from `npm run preview`.
-- [ ] **M10 — Nights, pictures and goals.** Built 2026-12-24 and tested against a local copy of
-      the live data. **Not deployed.** Every game friends play together counts in any mode,
-      every night gets a recap, and reports, rank-ups and the weekly awards are pictures. New:
-      `/road`, `/wrapped`, `/mayhem`, nine kinds of card, frames, skins, the weekly goal and the
-      Crowd Favorite. To ship it, in this order: `npm run backup`, `npm run db:deploy`, deploy
-      `web/`, deploy the bot, `npm run commands:register`, then `stories:backfill`,
-      `friends:backfill`, `moments:backfill` and `rescore`. The site goes before the bot because
-      the bot asks it for the new pictures.
+- [x] **M10 — Nights, pictures and goals.** ✅ Live 2026-12-24: 427 tests, the site, the bot and
+      16 commands deployed, and one of every new card posted to the bot test server from live
+      data. Every game friends play together counts in any mode, every night gets a recap, and
+      reports, rank-ups and the weekly awards are pictures. New: `/road`, `/wrapped`, `/mayhem`,
+      nine kinds of card, frames, skins, the weekly goal and the Crowd Favorite.
+      **Not seen yet**: the bot posting any of it on its own. Nobody had played since.
+      The one-time scripts ran and posted nothing. `friends:backfill` was stopped partway and
+      undone, because it takes every mode and 116 of its first 135 games were normal drafts
+      nobody had asked for. Only 47 Swiftplay and 7 ARAM games were added.
+      The order for a release like this: `npm run backup`, `npm run db:deploy`, deploy `web/`,
+      deploy the bot, `npm run commands:register`, then `stories:backfill`, `moments:backfill`
+      and `rescore`. The site goes before the bot because the bot asks it for the new pictures.
+      The scripts share the bot's Riot key, so a 429 can make one skip a game: run it again.
+      A rescore of 194 games takes about ten minutes from the laptop.
 
 Keep the checkboxes current — tick a milestone only when it runs, not when the code is typed.
 
